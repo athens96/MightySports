@@ -425,7 +425,11 @@ def test_local_court_session_guards_camera_and_ends_without_files(
     ]:
         assert request_local(url, "POST", {**headers, **extra})[0] == 403
     assert request_local(url, "POST", {**headers, "X-Options": "%7B%7D"})[0] == 400
+    ready = studio.models()["tennis"]["ready"]
     status, _, body = request_local(url, "POST", headers)
+    if not ready:
+        assert status == 503, body
+        pytest.skip("테니스와 자세 모델을 설치하면 표본 처리도 검사합니다.")
     assert status == 201, body
     assert json.loads(body)["tennisHistory"] is True
     key = json.loads(body)["id"]

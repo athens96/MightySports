@@ -8,7 +8,13 @@ import pytest
 
 from analyze import main, parse
 from courts.geometry import Settings
+from courts.weights import installed
 from games import recent
+
+
+def needs_model(sport):
+    if not installed(sport):
+        pytest.skip(f"{sport} 모델을 설치하면 영상 파일 분석도 검사합니다.")
 
 
 def test_cli_examples_write_native_games_and_self_contained_coaching_reports(tmp_path):
@@ -46,6 +52,7 @@ def test_cli_examples_write_native_games_and_self_contained_coaching_reports(tmp
 
 
 def test_cli_real_file_honours_court_time_direction_and_team_metadata(tmp_path):
+    needs_model("basketball")
     path = tmp_path / "court.avi"
     writer = cv.VideoWriter(str(path), cv.VideoWriter_fourcc(*"MJPG"), 10, (320, 200))
     assert writer.isOpened()
@@ -120,6 +127,7 @@ def test_mixed_sport_options_never_silently_change_the_game(args):
 def test_cli_defaults_to_auto_registration_without_a_saved_setup(
     tmp_path, sport, capsys
 ):
+    needs_model(sport)
     path = tmp_path / "clip.avi"
     writer = cv.VideoWriter(str(path), cv.VideoWriter_fourcc(*"MJPG"), 5, (320, 200))
     assert writer.isOpened()
