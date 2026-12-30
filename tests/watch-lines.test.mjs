@@ -162,7 +162,7 @@ test('한 장면의 문장은 읽을 만큼 유지하고 장면이 바뀌면 바
   let held = steadyRead(cue(1.6, '패스 전개'), 'basketball', first, true)
   assert.equal(held.read.title, '픽앤롤')
   held = steadyRead(cue(2.2, '', { wait: '선수 위치 확인 중' }), 'basketball', held, true)
-  assert.equal(held.read.title, '픽앤롤', '공을 잠깐 놓쳐도 읽던 문장을 끊지 않습니다.')
+  assert.equal(held.read, null, '볼 수 없게 된 장면의 문장은 남기지 않습니다.')
   assert.equal(steadyRead(cue(2.3, '', { wait: '광고 화면' }), 'basketball', held, true), null)
   assert.equal(steadyRead(cue(2.3, '', { wait: '선수 위치 확인 중', scene: 2 }), 'basketball', held, true), null)
   held = steadyRead(cue(3.6, '패스 전개'), 'basketball', held, true)

@@ -3,7 +3,7 @@ import { followFlank, flankPicture, followOutlet, followChannel, followGroup, fo
 import { repeatedPlays } from './watch-repeat.mjs'
 import { nextChoice, choiceRow, choiceSummary } from './watch-choice.mjs'
 import { briefMarkup, miniMarkup, liveBrief, miniControls, readingFrame, secondLine } from './watch-mini.mjs'
-import { blink, broadcastWait, plainCaption, rowNames, settledState, steadyRead, tacticRead, undecided, unsaid, waitingLine } from './watch-lines.mjs'
+import { broadcastWait, lacking, plainCaption, rowNames, settledState, steadyRead, tacticRead, undecided, unsaid, waitingLine } from './watch-lines.mjs'
 import { layoutPanel, watchLayout } from './watch-layout.mjs'
 import { watchNotes } from './watch-notes.mjs'
 import { voicePanel } from './watch-voice.mjs'
@@ -926,7 +926,7 @@ export function createWatch({
   const on = (id, fn, action = 'click') => $(id).addEventListener(action, fn)
   let source, logOpen = false, entries, current, active = false, recent = [], view, lastTime = -Infinity
   let advance = commentaryClock(), pulse, detail, liveDetail, spacing, suspended, context, held, quietUntil = null
-  let sound = -Infinity, dropped = null
+  let dropped = null, resting = false
   let focus = '', level = 'all', showMap = true, bare = false, teamKey, prior, inert = []
   let returnFocus, proof, native = false, transition = 0, recentKey, whyOpen = false, deskOpen = false
   player.dataset.watchSport = sport
@@ -2030,7 +2030,7 @@ export function createWatch({
     resetDock()
     recent = []
     view = dropped = null
-    sound = -Infinity
+    resting = false
     logOpen = false
     entries=null
     $('History').setAttribute('aria-expanded','false')
@@ -2260,7 +2260,8 @@ export function createWatch({
       stakes.hidden=!c?.stakes
       stakes.replaceChildren(...(c?.stakes?[put('strong',c.stakes.label),put('span',c.stakes.detail)]:[]))
     }
-    if (drawn === view) return
+    // A dropped sentence is hidden at once. Its text leaves with the clock's hold.
+    if (drawn === view || (!view && dropped)) return
     drawn = view
     const c = view?.cue
     text('Club', c && label(c))
@@ -2322,7 +2323,8 @@ export function createWatch({
     host.replaceChildren(put('span',state,'sv-spoken-status'),row)
     host.title=state
   }
-  const withStory = cue => context ? {...cue,playStory:context.story,readAt:stamp(context.frame.at)} : cue
+  const withStory = cue => !context ? cue : {...cue,readAt:stamp(context.frame.at),
+    ...(context.lapsed ? {lapsed:true} : {playStory:context.story})}
   function paint() {
     const deskCapture=!active && source && capture?.()
     const health=shared.sync() || (deskCapture && !deskCapture.paused && !deskCapture.reviewing && deskCapture.health)
@@ -2349,14 +2351,14 @@ export function createWatch({
     $('DeskFeed').title=health?.detail || ''
     text('DeskFeed',liveFeed || '')
     $('DeskFeed').hidden=!liveFeed
-    const interrupted = !context && (placement.status || broadcastWait(cue.wait)) && cue.wait &&
+    const interrupted = (!context || context.lapsed) && (placement.status || broadcastWait(cue.wait)) && cue.wait &&
       (!cue.soft || (!pulse && !cue.situation))
     text('Status', interrupted ? cue.wait : opts.source || (opts.live ? '실시간' : '다시보기'))
     const nowLabel = pulse && pulse.phase && (!view || view.cue.phase !== pulse.phase || view.cue.side !== pulse.side)
     const showPulse = nowLabel && level !== 'off' && (level !== 'key' || priority(pulse) >= 2)
     const flow = visibleFlow(cue,pulse,level)
     const trend = flow?.matches?.length ? `${flow.title} ${flow.matches.filter(Boolean).length}/${flow.matches.length}` : ''
-    const statusStory = context?.live || context?.story
+    const statusStory = context?.lapsed || resting ? null : context?.live || context?.story
     const state = statusStory ? [statusStory.previous?'직전':'지금',label({...cue,side:statusStory.side}),statusStory.title].filter(Boolean).join(' · ') :
       cue.situation || (showPulse || trend ?
       [showPulse ? '지금':'최근',showPulse ? label(pulse) : flow?.scope || label(pulse),showPulse && pulse.phase,trend,trend && flow?.space?.short].filter(Boolean).join(' · ') : '')
@@ -2536,26 +2538,32 @@ export function createWatch({
     if(quietUntil!=null && t>=quietUntil)quietUntil=null
     const next=advance(cue,Boolean(options.playing),quietUntil==null?level:'off',readable,source.pausedHere)
     // The clock spaces the sentences and may still be holding one. The viewer
-    // sees it only while the play can be read, apart from a blink. A confirmed
-    // answer to an earlier question stands on its own evidence.
-    const unsure=undecided(cue)
-    if(!cue.wait && !unsure)sound=t
-    if((unsure || (cue.wait && (!options.playing || t-sound>blink))) && !next.view?.cue.reply)dropped=next.view
+    // sees it only while the play can be read. Two sentences stand on evidence
+    // of their own: the confirmed answer to an earlier question, and the one
+    // whose players the viewer has asked to keep marked on the picture.
+    const lost=lacking(cue)
+    const marked=locating && cue.soft && cue.wait==='경기장 기준점 부족' && cue.board?.screen && next.view?.cue.board?.screen
+    if(!next.view)dropped=null
+    else if(lost && !next.view.cue.reply && !marked)dropped=next.view
     view=next.view===dropped ? null : next.view
     const lastPick=choices.history()[0]
     choices.update(cue,next,readable && level==='all' && !options.endLabel)
     if(lastPick!==choices.history()[0])notes.newChoice()
-    pulse=next.pulse
+    pulse=lost ? null : next.pulse
+    const told=lost ? null : next.detail
     recent=next.recent
     // This optional view does not advance the clock or open a dialogue.
     context=options.endLabel ? null : readingFrame(cue,context,options.playing,level)
     held=options.endLabel ? null : steadyRead(withStory(cue),sport,held,options.playing)
-    const quiet=context && (!next.detail || next.detail.inconclusive || next.detail.passive)
+    // While the card says it is waiting, the status line does not name a play.
+    resting=!view && !!held && !held.read
+    if(resting)pulse=null
+    const quiet=context && !context.lapsed && (!told || told.passive)
     const layout=quiet ? shapeDetail(context) :
-      level==='all' && !next.detail && !options.endLabel && measuredLayout(cue)
+      level==='all' && !told && !options.endLabel && measuredLayout(cue)
     if(!layout || !options.playing || !spacing || spacing.scene!==cue.scene ||
        spacing.period!==cue.period || spacing.playStory!==layout.playStory || t-spacing.t>=1)spacing=layout||null
-    liveDetail=quiet ? spacing : next.detail || spacing
+    liveDetail=quiet ? spacing : told || spacing
     if (deskOpen && !cue.reviewPeriod && (level==='off'||(cue.wait && !cue.soft)||
         (cue.period!=null && detail?.period!=null && cue.period!==detail.period)))toggleDetails(true,false)
     if (!deskOpen)detail=liveDetail

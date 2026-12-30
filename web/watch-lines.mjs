@@ -16,6 +16,10 @@ export const publicWait = (wait) => broadcastWait(wait) || waitingLine
 // different: that one was confirmed.
 const deciding = /확인 중|미확인|보류/
 export const undecided = (cue) => !!cue && !cue.reply && (!!cue.inconclusive || deciding.test(cue.phase || ''))
+// Between two pitches to the same batter nothing is missing: the last play was
+// confirmed and the next one has not begun. Every other wait is lost evidence.
+export const lacking = (cue) =>
+  undecided(cue) || (!!cue?.wait && !(cue.soft && cue.wait === '다음 동작 대기'))
 export const settledState = (state) => (deciding.test(state || '') ? '' : state)
 // How a position was measured is an analysis note. That it is an estimate is not.
 export const plainCaption = (value) =>
@@ -245,13 +249,11 @@ export const unsaid = (line, shown) =>
 
 const shortest = 2.4
 const rest = 0.8
-// A tracker drops the ball for a frame or two all the time. Past this, the play
-// can no longer be read and nothing said about it may stay on screen.
-export const blink = 0.65
 
-// A reading stays up long enough to finish the sentence, and through a blink in
-// the same shot. A scene the reader has not decided, a cut, a break or a seek
-// clears it. The waiting line then rests briefly so the card does not flicker.
+// A reading stays up long enough to finish the sentence, but only while the
+// scene can still be read. The waiting line then rests briefly, because a
+// tracker drops the ball for a frame or two all the time and the card would
+// flicker. A new major play does not wait.
 export function steadyRead(cue, sport, previous, playing) {
   const read = tacticRead(cue, sport)
   const same =
@@ -262,11 +264,11 @@ export function steadyRead(cue, sport, previous, playing) {
     cue.period === previous.period &&
     cue.revision === previous.revision
   const fresh = { read, scene: cue.scene, period: cue.period, revision: cue.revision, since: cue.t, seen: cue.t }
-  if (!read && undecided(cue)) return playing ? fresh : null
-  if (same && !previous.read) return cue.t - previous.since < rest && (cue.priority ?? 1) < 2 ? previous : read ? fresh : null
-  if (same && !read)
-    return !previous.read.timed && cue.t - previous.seen <= blink && !broadcastWait(cue.wait) ? previous : null
-  if (!read) return null
+  if (!read) return same && !broadcastWait(cue.wait) ? { ...fresh, last: previous.read?.title ?? previous.last } : null
+  if (same && !previous.read) {
+    const news = (cue.priority ?? 1) >= 2 && read.title !== previous.last
+    return !news && cue.t - previous.since < rest ? previous : fresh
+  }
   // readingFrame already times the sentences about a team shape.
   if (!same || read.timed || previous.read.timed) return fresh
   const urgent = (cue.priority ?? 1) >= 2 && read.title !== previous.read.title
