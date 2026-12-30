@@ -22,9 +22,9 @@ function setup(slot, { compact = false, share = true, board } = {}) {
   slot.classList.add('sv-voice-setup')
   slot.innerHTML = `<label>중계 음성 자막
       <select aria-label="분석할 중계 음성 언어"><option value="">끄기</option>${options}</select>
-    </label><small></small>`
+    </label><small></small><small class="sv-voice-kept">${setupHelp}</small>`
   const menu = slot.querySelector('select')
-  const note = slot.querySelector('small')
+  const [note, kept] = slot.querySelectorAll('small')
   let connected,
     isFile = !share,
     boardChosen = false
@@ -33,16 +33,10 @@ function setup(slot, { compact = false, share = true, board } = {}) {
     boardChosen = true
   })
   function show() {
-    note.hidden = !menu.value || (compact && !connected)
-    note.textContent = !menu.value
-      ? ''
-      : connected
-        ? audioTrack(connected)
-          ? '탭 오디오 연결됨'
-          : noSound
-        : isFile
-          ? setupHelp
-          : instructions
+    note.hidden = !menu.value || (!connected && (compact || isFile))
+    note.textContent = note.hidden ? '' : !connected ? instructions : audioTrack(connected) ? '탭 오디오 연결됨' : noSound
+    // What is said on air is kept with the match. Say so before it starts.
+    kept.hidden = !menu.value || (!!connected && !audioTrack(connected))
     menu.title = (isFile ? '' : instructions + ' ') + setupHelp
   }
   menu.onchange = () => {

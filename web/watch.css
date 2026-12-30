@@ -3131,6 +3131,8 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 .sv-voice-setup label {margin: 0; font-size: 13px; font-weight: 650;}
 .sv-voice-setup select {width: auto; min-width: 80px; min-height: 32px; font: inherit;}
 .sv-voice-setup small {margin: 0; flex-basis: 100%;}
+/* The toolbar of a match that is already open has no room for it. */
+.inputs > .sv-voice-setup > .sv-voice-kept {display: none;}
 .sv-voice-setup[hidden], #watchVoice[hidden], #watchVoice [hidden] {display:none !important;}
 #voiceCaption {
   box-sizing: border-box;
