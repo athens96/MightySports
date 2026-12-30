@@ -18,7 +18,9 @@ function card(raw) {
 }
 
 function preferences(raw) {
-  return { text: card(raw?.text), mini: card(raw?.mini), front: raw?.front === 'mini' ? 'mini' : 'text' }
+  const kept = { text: card(raw?.text), mini: card(raw?.mini), front: raw?.front === 'mini' ? 'mini' : 'text' }
+  if (raw?.status === true) kept.status = true
+  return kept
 }
 
 const anchors = [
@@ -60,6 +62,7 @@ export const layoutPanel = `
       </div>
     </div>
     <p id="watchLayoutHint"></p>
+    <label class="sv-layout-status"><input id="watchLayoutStatus" type="checkbox"> 선수·공 인식 상태도 보기</label>
     <div class="sv-layout-actions">
       <button type="button" id="watchLayoutAuto" aria-pressed="true" title="위치만 자동으로 되돌려 공 가림 줄이기">자동 위치</button>
       <button type="button" id="watchLayoutReset" title="해설과 미니 경기장 배치를 모두 기본값으로">전체 초기화</button>
@@ -126,7 +129,7 @@ function position(el, anchor, width, height) {
   return { el, w, h, x, y }
 }
 
-export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocus }) {
+export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocus, onStatus }) {
   const doc = hud.ownerDocument,
     win = doc.defaultView
   const button = $('Layout'),
@@ -159,6 +162,7 @@ export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocu
     }
     applyStyle()
     updateEditor()
+    $('LayoutStatus').checked = !!state.status
   }
   function save() {
     // A local file or private window can disable storage. Changes still work
@@ -233,9 +237,20 @@ export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocu
   }
   $('LayoutSide').onclick = () => panel.classList.toggle('sv-layout-left')
   $('LayoutDone').onclick = () => close(true)
+  // Detection counts help when a camera angle gives no reading. They are not
+  // commentary, so a viewer has to ask for them.
+  $('LayoutStatus').onchange = (e) => {
+    if (e.target.checked) state.status = true
+    else delete state.status
+    save()
+    onStatus?.()
+  }
   $('LayoutReset').onclick = () => {
+    const was = state.status
     state = preferences()
+    $('LayoutStatus').checked = false
     change()
+    if (was) onStatus?.()
   }
   $('LayoutAuto').onclick = () => {
     state[selected].anchor = null
@@ -434,6 +449,9 @@ export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocu
     dispose,
     get open() {
       return panelOpen() || !!drag
+    },
+    get status() {
+      return !!state.status
     }
   }
 }

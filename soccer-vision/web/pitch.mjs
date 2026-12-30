@@ -8,6 +8,7 @@ import {
   tacticalLabels
 } from './stadium.mjs'
 import { visibleRoster } from '../../web/watch-motion.mjs'
+import { pointRing } from '../../web/watch-map.mjs'
 import { sample, atPlayhead, frameIndex, sideOf, playerOf, sideColor, kitColors } from './match.mjs'
 import { reviewedFrame } from './ball.mjs'
 import { fieldMotion, motionBreak, pictureMotion, compatibleBoxes, pitchView } from './motion.mjs'
@@ -491,7 +492,7 @@ function screenBoard(ctx, w, h, r, ed, t, f, opts) {
 }
 
 // Fullscreen owns a second camera. Never drive the analysis camera or seek the video.
-export function watchPitch(canvas, record, edits, mode, { t, smooth, cue }) {
+export function watchPitch(canvas, record, edits, mode, { t, smooth, cue, pointed }) {
   if (!record) return null
   const ed = atPlayhead(edits, t)
   const frame = interpolate(record, ed, t)
@@ -507,6 +508,7 @@ export function watchPitch(canvas, record, edits, mode, { t, smooth, cue }) {
     follow: mode === 'follow',
     animate: smooth,
     smooth,
+    pointed: pointed?.id,
     viewport: { width: 342, height: 222, ratio: 2 }
   })
   return view.mode === 'recent' ? '직전 선수 위치' : '선수·공 위치 추정'
@@ -671,6 +673,9 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
       })
     }
   }
+  const named = !recent && opts.pointed != null && points.find((p) => p[0] === opts.pointed)
+  if (named && !motion?.bodies.get(named[0])?.bridged && targets.some((p) => p.idx === named[0]))
+    pointRing(ctx, project, named.slice(7), { unit: w / 456, size: 0.95 })
   for (const label of labels.sort((a, b) => b.priority - a.priority || a.idx - b.idx))
     playerLabel(ctx, w, h, label, obstacles, slots)
   tacticalLabels(ctx, project, w, h, layer, obstacles, opts.ball, opts.people !== false, slots)

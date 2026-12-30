@@ -1,7 +1,7 @@
 import { courtShapes, currentFrame, isTennisDetection } from './court-schema.mjs'
 import { connected, dist, located, meter, nearest, one, percent, team, onScreen, imagePoint, screenTrail } from './court-math.mjs'
 import { basketContext, optionReason } from './court-hoops.mjs'
-import { tennisContext, phasesTennis, recoveryTarget, contactPosition } from './court-tennis.mjs'
+import { tennisContext, tennisShape, phasesTennis, recoveryTarget, contactPosition } from './court-tennis.mjs'
 
 const hoops = {
   screen: ['공 가진 선수 옆에 동료가 몸을 세웠어요. 수비 한 명을 떼어 줄 기회죠.', '막아 준 선수가 안으로 뛰는지 바깥으로 빠지는지 보세요.'],
@@ -14,7 +14,7 @@ const hoops = {
   extra: ['받자마자 한 번 더 돌렸어요. 공이 움직이는 속도를 수비가 따라갈까요?', '마지막에 받은 선수 앞에 수비가 얼마나 붙었는지 보세요.'],
   drive: ['안쪽까지 파고들었어요. 옆에서 수비가 도우러 나오면 바깥이 열릴 수 있죠.', '골밑 수비가 한 발 나오나요? 외곽에 기다리는 동료도 보세요.'],
   break: ['공을 잡고 빠르게 넘어왔어요. 수비가 대형을 갖추기 전이에요.', '먼저 달린 동료와 직접 마무리 중 어느 쪽이 나을까요?'],
-  shot: ['', '공이 림 근처까지 왔어요. 들어갔는지는 더 봐야 해요. 리바운드는 누가 준비하죠?'],
+  shot: ['', '공이 림 근처까지 왔어요. 리바운드는 누가 준비하죠?'],
   change: ['', '공을 가진 팀이 바뀌었어요. 첫 패스를 어디로 줄지 보세요.']
 }
 const racket = {
@@ -602,9 +602,12 @@ function tennis(c, now, recent, match,history,index,focus,checked) {
   }
   const { label, why, shape, recovery, owner } = tennisContext(now, c.side, match)
   if (!shape.players || shape.players > (match === 'doubles' ? 2 : 1)) return { ...c, wait: '선수 위치 확인 중' }
-  c.key = c.phase = label
+  // With the partner out of the picture there is no pair to read, but the player
+  // on screen still has a place on the court to describe.
+  const solo = match === 'doubles' && shape.players === 1 ? tennisShape(now.players, c.side) : null
+  c.key = c.phase = solo ? solo.label : label
   c.state = '대형 관찰'
-  c.facts.push(why)
+  c.facts.push(solo ? '네트까지 ' + meter(solo.distance) : why)
   if (match === 'doubles' && shape.players === 2) {
     c.next = shape.up === 1 ? '앞에 선 선수가 언제 가운데로 치고 나올까요?' : '두 선수가 같은 방향으로 움직이며 빈 곳을 메우는지 보세요.'
     if (shape.spread >= 5) c.good = '좌우를 나눠 잘 벌려 섰어요. 둘 사이로 오는 공은 누가 맡을까요?'
@@ -619,7 +622,7 @@ function tennis(c, now, recent, match,history,index,focus,checked) {
     c.next = '다시 중앙으로 움직이는지 보세요. 상대가 양쪽으로 보낼 각을 좁힐 수 있어요.'
   } else {
     c.priority = 0
-    c.next = shape.distance < 5 ? '네트 앞에서 상대의 다음 공을 기다려요. 머리 위 공간도 보세요.' :
+    c.next = (solo || shape).distance < 5 ? '네트 앞에서 상대의 다음 공을 기다려요. 머리 위 공간도 보세요.' :
       '상대가 칠 때 발이 먼저 어디로 움직이는지 보세요.'
   }
   return c
@@ -879,7 +882,7 @@ export function courtWatch(history, t, focus, checked = false) {
     point:now.ball && [now.ball.u,now.ball.v],
     ...base, side, scene:now.scene, start:Math.max(now.t - 1.5,history.frames[0].t), at:now.t,
     tags:[], facts:[], board:courtMap(history,index,now), priority:1, source:'위치 추정',
-    mapLabel:record.source === 'demo' ? '훈련 위치' : record.source === 'coordinates' ? '경기 좌표' : '투영 위치'
+    mapLabel:record.source === 'demo' ? '훈련 위치' : record.source === 'coordinates' ? '경기 좌표' : '영상 속 위치'
   }
   const result = basket ? basketball(c,now,recent,history) : tennis(c,now,recent,config.match,history,index,focus,checked)
   if (result.wait && !result.soft) return { ...base,wait:result.wait }

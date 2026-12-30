@@ -1,5 +1,6 @@
 import { fence } from './defense-map.mjs'
 import { base, bases, mound, plateGuide, baseDetail, nearBase } from './park-scene.mjs'
+import { pointRing } from '../../../web/watch-map.mjs'
 
 const W = 440,
   H = 300
@@ -462,8 +463,29 @@ export function parkView() {
   }
 }
 
+// The commentary names a role. A second person it could mean leaves nobody, and
+// a batter on the way to first is not the runner who was already on base.
+const batting = (p) => p.role === 'batter' || p.fromBatter
+const roles = {
+  batter: batting,
+  pitcher: (p) => p.role === 'pitcher',
+  runner: (p) => p.fromBatter || (p.role === 'moving' && p.squad !== 'defense')
+}
+function ringRole(c, project, people, pointed) {
+  const found = people.filter(roles[pointed?.role] || (() => false))
+  const [p] = found
+  if (found.length !== 1 || p.estimated || p.opacity < 0.58 || (pointed.role === 'runner' && (p.fromBatter || p.squad !== 'attack')))
+    return
+  const place = (x, z) => project(x, 0, z)
+  const [x, y] = place(p.x, p.z)
+  if (x < 0 || y < 0 || x > W || y > H) return
+  setup(c)
+  pointRing(c, place, [p.x, p.z], { unit: W / 456, size: 0.95 })
+  c.restore()
+}
+
 const watchFields = new WeakMap()
-export function watchPark(canvas, mode, frame) {
+export function watchPark(canvas, mode, frame, pointed) {
   if (!frame || !(frame.people?.length || frame.ball?.length)) {
     watchFields.delete(canvas)
     return null
@@ -489,6 +511,7 @@ export function watchPark(canvas, mode, frame) {
   ctx.drawImage(park.floor, 0, 0)
   const draw = flat ? paintDiamondPlay : paintPlay
   draw(ctx, next, frame)
+  ringRole(ctx, next, frame.people, pointed)
   const basis = frame.people.some(p => p.layout === 'relative') ? '상대 위치 추정' : '선수·심판'
   return [basis + ' ' + frame.people.length + '명', frame.ball.length ? '공 표시' : '공 미확인'].join(' · ')
 }

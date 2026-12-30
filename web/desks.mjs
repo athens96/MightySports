@@ -203,6 +203,7 @@ export function workspaces(doc, factory = makeDesk) {
         asOf: target.asOf ?? view === 'kick'
       })
       if (target.watch && current === sport) await api.watch?.(true)
+      if (target.play && current === sport) await api.play?.(target.key)
     } catch (err) {
       if(target.watch && current===sport && item.app && !item.app.active()) show('home')
       if (!item.app) {

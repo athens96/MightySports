@@ -64,10 +64,10 @@
         <button id="pauseJob">일시 정지</button>
         <button id="finish" class="danger">종료 후 복기</button>
       </div>
-      <section id="configure" class="configure sv-setup" hidden aria-label="영상 설정">
+      <section id="configure" class="configure sv-setup" hidden aria-label="경기 준비">
         <div class="panel setup-view sv-setup-scene">
           <div class="section-title sv-setup-title">
-            <h2>분석할 장면</h2>
+            <h2>경기 화면</h2>
             <span class="muted" id="sourceName"></span>
           </div>
           <div id="previewHome">
@@ -94,11 +94,12 @@
             <div id="areaTools" class="toolbar" hidden>
               <button id="pickArea" aria-pressed="false">영상 영역 지정</button>
               <button id="clearArea">공유 화면 전체</button>
+              <button id="freezeAgain" hidden>장면 갱신</button>
               <span id="areaHint" class="muted" aria-live="polite"></span>
             </div>
             <div id="scrubSetup">
               <label for="startAt">시작</label
-              ><input id="startAt" type="number" min="0" step=".1" value="0" aria-label="분석 시작 초" />
+              ><input id="startAt" type="number" min="0" step=".1" value="0" aria-label="시작 초" />
               <input
                 id="seekSetup"
                 type="range"
@@ -109,86 +110,91 @@
                 aria-label="기준 장면 선택"
               />
               <label for="stopAt">종료</label
-              ><input id="stopAt" type="number" min="0" step=".1" value="0" aria-label="분석 종료 초" />
+              ><input id="stopAt" type="number" min="0" step=".1" value="0" aria-label="종료 초" />
               <button id="shortRun">30초만</button><button id="whole">끝까지</button>
-            </div>
-            <div class="guide">
-              <canvas id="mini" width="620" height="350" aria-label="코트 기준점 1번부터 4번 안내"></canvas>
-              <div>
-                <strong id="anchorStatus">코트 자동 탐색</strong>
-                <p id="anchorHelp">영상을 연결한 후 바로 분석을 시작하세요. 직접 보정하려면 네 점을 선택하세요.</p>
-                <div class="toolbar">
-                  <button id="backPoint">한 점 취소</button><button id="resetPoints">자동으로</button
-                  ><button id="freezeAgain" hidden>장면 갱신</button>
-                </div>
-              </div>
             </div>
           </div>
         </div>
         <div class="panel setup-controls sv-setup-controls">
           <div class="section-title sv-setup-title">
-            <h2>분석 설정</h2>
+            <h2 id="setupTitle">분석 준비</h2>
             <button class="link" id="cancelSetup">돌아가기</button>
           </div>
+          <label id="matchLabel"
+            >경기 방식<select id="match">
+              <option value="singles">단식</option>
+              <option value="doubles">복식</option>
+            </select></label
+          >
           <div id="voiceSetup"></div>
-          <label>수동 보정 영역<select id="region"></select></label>
-          <div class="twocol">
-            <label
-              >카메라<select id="camera">
-                <option value="follow">이동 추적</option>
-                <option value="fixed">고정</option>
-                <option value="pan">좌우 회전 · 줌 고정</option>
-              </select></label
-            >
-            <label id="attackLabel"
-              >A팀 공격 방향<select id="attack">
-                <option value="0">판정 보류</option>
-                <option value="1">오른쪽 골대 →</option>
-                <option value="-1">← 왼쪽 골대</option>
-              </select></label
-            >
-            <label id="matchLabel"
-              >경기 방식<select id="match">
-                <option value="singles">단식</option>
-                <option value="doubles">복식</option>
-              </select></label
-            >
-          </div>
-          <div class="twocol">
-            <label
-              >처리 방식<select id="mode">
-                <option value="auto">기본</option>
-                <option value="fast">빠르게</option>
-                <option value="detail">정밀</option>
-              </select></label
-            >
-            <label>초당 표본 수<input type="number" id="fps" min="2" max="60" step="1" value="10" /></label>
-          </div>
-          <div class="twocol">
-            <label
-              ><span class="color-a">A</span><input type="text" id="nameA" maxlength="50" placeholder="팀 A"
-            /></label>
-            <label
-              ><span class="color-b">B</span><input type="text" id="nameB" maxlength="50" placeholder="팀 B"
-            /></label>
-          </div>
-          <div class="toolbar" id="shirtControls">
-            <button data-shirt="0">A 유니폼 찍기</button><button data-shirt="1">B 유니폼 찍기</button>
-            <button id="autoShirt">자동</button>
-          </div>
-          <p id="shirtNote" class="muted"></p>
-          <details>
-            <summary>고급 설정 · 설정 파일</summary>
-            <label class="line-check"><input id="screenOnly" type="checkbox" /> 코트 자동 탐색 끄고 화면 위치만 보기</label>
-            <div class="toolbar">
-              <button id="configRead">파일 열기</button><button id="configSave">설정 저장</button>
+          <button id="begin" class="primary" disabled>분석 시작</button>
+          <p class="muted" id="beginNote" role="status" hidden></p>
+          <details id="setupMore" class="sv-setup-more" open>
+            <summary>분석 설정</summary>
+            <div class="sv-setup-list">
+              <div class="guide">
+                <canvas id="mini" width="620" height="350" aria-label="코트 기준점 1번부터 4번 안내"></canvas>
+                <div>
+                  <strong id="anchorStatus">코트 자동 탐색</strong>
+                  <p id="anchorHelp">영상을 연결한 후 바로 분석을 시작하세요. 직접 보정하려면 네 점을 선택하세요.</p>
+                  <div class="toolbar">
+                    <button id="backPoint">한 점 취소</button><button id="resetPoints">자동으로</button>
+                  </div>
+                </div>
+              </div>
+              <label>수동 보정 영역<select id="region"></select></label>
+              <div class="twocol">
+                <label
+                  >카메라<select id="camera">
+                    <option value="follow">이동 추적</option>
+                    <option value="fixed">고정</option>
+                    <option value="pan">좌우 회전 · 줌 고정</option>
+                  </select></label
+                >
+                <label id="attackLabel"
+                  >A팀 공격 방향<select id="attack">
+                    <option value="0">판정 보류</option>
+                    <option value="1">오른쪽 골대 →</option>
+                    <option value="-1">← 왼쪽 골대</option>
+                  </select></label
+                >
+              </div>
+              <div class="twocol">
+                <label
+                  >처리 방식<select id="mode">
+                    <option value="auto">기본</option>
+                    <option value="fast">빠르게</option>
+                    <option value="detail">정밀</option>
+                  </select></label
+                >
+                <label>초당 표본 수<input type="number" id="fps" min="2" max="60" step="1" value="10" /></label>
+              </div>
+              <div class="twocol">
+                <label
+                  ><span class="color-a">A</span><input type="text" id="nameA" maxlength="50" placeholder="팀 A"
+                /></label>
+                <label
+                  ><span class="color-b">B</span><input type="text" id="nameB" maxlength="50" placeholder="팀 B"
+                /></label>
+              </div>
+              <div class="toolbar" id="shirtControls">
+                <button data-shirt="0">A 유니폼 찍기</button><button data-shirt="1">B 유니폼 찍기</button>
+                <button id="autoShirt">자동</button>
+              </div>
+              <p id="shirtNote" class="muted"></p>
+              <details>
+                <summary>고급 설정 · 설정 파일</summary>
+                <label class="line-check"><input id="screenOnly" type="checkbox" /> 코트 자동 탐색 끄고 화면 위치만 보기</label>
+                <div class="toolbar">
+                  <button id="configRead">파일 열기</button><button id="configSave">설정 저장</button>
+                </div>
+              </details>
+              <label id="watchSetup" class="line-check" hidden>
+                <input type="checkbox" id="watchAtStart" /> 준비되면 전체창으로 관전
+              </label>
+              <p class="muted" id="modeHelp"></p>
             </div>
           </details>
-          <label id="watchSetup" class="line-check" hidden>
-            <input type="checkbox" id="watchAtStart" /> 첫 분석부터 전체창 관전
-          </label>
-          <button id="begin" class="primary" disabled>분석 시작</button>
-          <p class="muted" id="modeHelp"></p>
         </div>
       </section>
 

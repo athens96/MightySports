@@ -138,6 +138,34 @@ function matchup(c, reading, defence) {
   return c
 }
 
+// Plays whose name says no more than what was seen at the plate.
+const seenPlays = ['투구 동작','투구와 스윙','스윙 동작',
+  '스윙 후 타자 출발','타석에서 나간 공','번트 자세','번트 자세 후 타자 출발']
+// Somebody in motion is a runner only once the uniform belongs to the side at
+// bat, or once they have left the batter's box. Until then a play about the
+// bases has no name, and neither does a ball that is merely in the air.
+const isRunner = e => e.kind === 'run' && (has(e,'batterRun') || e.uniform?.role === 'attack')
+function playName({title,events}) {
+  const runs = signal => events.some(e => isRunner(e) && (!signal || has(e,signal)))
+  const first = runs('batterRun') || runs('firstLane')
+  const covered = events.some(e => has(e,'coverSecond') && e.uniform?.role === 'defense')
+  const names = {
+    '타구 후보와 타자 주루': '타구와 타자 출발',
+    '송구와 선수 이동': '송구',
+    '1루 주변 움직임과 송구': first && '1루 송구와 주자',
+    '1루 주변 플레이': first && '1루 쪽 주루',
+    '2루 접근과 커버 움직임': runs('towardSecond') && (covered ? '2루 접근과 커버' : '2루 접근'),
+    '2루 접근': runs('towardSecond') && title,
+    '슬라이딩 후보': runs('headSlide') && '슬라이딩',
+    '주루·수비 이동': runs() && '주루'
+  }
+  return names[title] || (seenPlays.includes(title) && title) || (events.some(e => e.kind === 'throw') ? '송구' : '')
+}
+// The catcher usually just gives the ball back, and players walk between
+// pitches. The duel at the plate is still the thing to watch.
+const betweenPitches = ({events}) =>
+  events.some(e => e.kind === 'return') || events.every(e => e.kind === 'walk')
+
 function describe(c,card,ms,reading,defence) {
   const list = card.events
   const from = kind => list.find(e=>e.kind === kind)
@@ -146,7 +174,8 @@ function describe(c,card,ms,reading,defence) {
   const when = Math.max(...list.map(ready))
   c.at = when / 1000
   c.start = card.start / 1000
-  c.phase = card.title
+  const name = playName(card)
+  c.phase = name || card.title
   c.source = card.badge
   c.priority = 2
   c.key = card.phase || card.title + '/' + list[0].id
@@ -158,19 +187,23 @@ function describe(c,card,ms,reading,defence) {
   const dot = list.flatMap(e=>e.ball || []).filter(p=>p.ms<=ms && ms-p.ms<220).sort((a,b)=>b.ms-a.ms)[0]
   if (dot) c.point = [dot.x/960,dot.y/540]
   c.mapLabel = c.board?.relative ? '카메라 기준 추정 위치' : '동작 위치 추정'
+  if (!name) return {...c, priority:1, inconclusive:true}
   if (from('bunt')) {
     c.phase = '번트 자세'
     c.guide = '번트는 배트를 짧게 대서 공을 살짝 굴리는 기술이에요. 주자가 먼저 나갈 시간을 벌기도 해요.'
     c.next = defence ? '배트가 앞으로 나왔어요. 모서리 쪽 내야수가 전진하나요?' :
       '배트를 짧게 내밀었어요. 먼저 움직이는 주자가 있나요? 공이 닿는 순간도 보세요.'
-  } else if (flag('towardSecond') && flag('coverSecond')) {
+  } else if (name === '송구') {
+    c.priority = 1
+    c.next = '공을 받을 선수가 어느 베이스에 들어가 있는지 보세요.'
+  } else if (name === '2루 접근과 커버') {
     c.next = '2루 쪽에 두 선수가 모여요. 베이스로 향하는 손과 글러브 중 어느 쪽이 먼저일까요?'
     if (defence) c.good = '2루 쪽으로 한 명이 움직일 때 다른 선수도 근처에 있어요. 커버할 위치를 먼저 잡았을까요?'
-  } else if (from('throw') && (flag('firstLane') || flag('besideThrow') || flag('basePose'))) {
+  } else if (name === '1루 송구와 주자') {
     c.next = defence ? '1루 송구 장면이에요. 포구하는 순간 발이 베이스에 남아 있는지 보세요.' :
       '송구와 주자가 함께 보여요. 글러브가 닫히는 순간과 발이 닿는 순간을 비교해 보세요.'
-  } else if (flag('headSlide')) {
-    c.next = '몸이 낮아졌어요. 손끝과 태그를 나란히 봐야 할 장면이네요.'
+  } else if (name === '슬라이딩') {
+    c.next = '몸을 낮춰 베이스로 들어가요. 손끝과 태그 중 무엇이 먼저인지 보세요.'
   } else if (run && swing && run.ms >= swing.ms) {
     c.guide = '타자 주자는 공을 친 뒤 1루로 향하는 타자예요. 출발 동작과 실제 출루 결과는 따로 확인해요.'
     const seconds = (run.ms - swing.ms) / 1000
@@ -179,8 +212,11 @@ function describe(c,card,ms,reading,defence) {
       c.phase = '후속 주루 움직임'
       c.key='running/'+list[0].id
       c.priority=1
-      c.next='선수들이 계속 달리고 있어요. 공이 오는 쪽과 베이스를 지키는 선수도 함께 보세요.'
-      c.facts.unshift('뒤이은 달리기 동작을 포착했어요. 주자와 수비의 구분은 확인이 필요해요.')
+      if (!list.some(e=>e!==run && isRunner(e))) {
+        c.facts.unshift('뒤이은 달리기 동작을 포착했어요. 주자와 수비의 구분은 확인이 필요해요.')
+        return {...c, inconclusive:true}
+      }
+      c.next='주자가 계속 달려요. 공이 오는 쪽과 베이스를 지키는 수비를 함께 보세요.'
       return c
     }
     if (seconds <= .55 && !defence) {
@@ -189,6 +225,11 @@ function describe(c,card,ms,reading,defence) {
     }
     c.next = defence ? '타자 주자가 출발했어요. 공을 잡는 야수 말고 베이스로 들어가는 선수도 보세요.' :
       '타자가 1루 쪽으로 뛰었어요. 내야를 벗어나는지 공의 다음 위치를 보세요.'
+  } else if (['1루 쪽 주루','2루 접근','주루'].includes(name)) {
+    c.priority = 1
+    c.next = name === '1루 쪽 주루' ? '주자의 발과 송구 중 무엇이 1루에 먼저 닿는지 보세요.' :
+      name === '2루 접근' ? '2루에 누가 들어가 공을 기다리는지 보세요.' :
+      '공을 잡은 수비가 어느 베이스로 던지는지 보세요.'
   } else if (from('contact')) {
     c.next = '공이 타석에서 멀어져요. 내야수가 앞으로 나올지 뒤로 갈지 보세요.'
   } else if (swing) {
@@ -197,17 +238,11 @@ function describe(c,card,ms,reading,defence) {
     c.watchFor={key:'firstStep/'+swing.id,tone:'next',topic:'타자의 첫발'}
     if (pitch && swing.ms >= pitch.ms)
       c.facts.unshift('투구 동작에서 스윙까지 ' + ((swing.ms - pitch.ms)/1000).toFixed(2) + '초')
-  } else if (from('return')) {
-    c.next = '홈 쪽에서 다시 공이 나왔어요. 투수에게 돌려주는 공인지 베이스 쪽인지 살펴보죠.'
   } else if (pitch) {
     c.priority = 1
-    c.next = pitch.ball?.length ? '공이 잡혔어요. 타자가 발을 디디는 순간에 공이 어디까지 왔는지 볼까요?' :
-      '투수의 몸이 먼저 움직였어요. 공이 손을 떠나는 시점은 더 봐야겠네요.'
+    c.next = pitch.ball?.length ? '공이 타석으로 향해요. 타자가 앞발을 딛는 순간 배트가 나오는지 보세요.' :
+      '투수가 던지는 동작에 들어갔어요. 타자가 앞발을 언제 딛는지 보세요.'
     if (pitch.ball?.length) c.facts.unshift('투구 중 공 위치 ' + pitch.ball.length + '회 관측')
-  } else {
-    c.priority = 1
-    c.next = from('throw') ? '송구가 나왔어요. 받을 선수와 다른 주자는 어디로 가고 있죠?' :
-      '선수들이 베이스 주변에서 움직이네요. 공과 함께 보여야 역할을 가릴 수 있어요.'
   }
   return c
 }
@@ -377,7 +412,7 @@ export function diamondWatch(record) {
     }
     const value=scoreAt(c,ms,at,card,stop) ||
       pitchBattle(c,ms,at,focus,card,stop,index,record.counts,pitches,sequence) ||
-      (card ? describe(c,card,ms,at,defence) : matchup(c,at,defence))
+      (card && !(betweenPitches(card) && !playName(card)) ? describe(c,card,ms,at,defence) : matchup(c,at,defence))
     // Finish a readable sentence while the same batter is still verified.
     // Missing graphics or a signal break must never bridge two at-bats.
     if (at.inning && at.side && at.batter) {

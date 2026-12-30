@@ -67,7 +67,7 @@
   <div class="columns" id="reviewColumns">
     <section class="panel player" aria-label="원본 영상과 동작 분석">
       <div class="bar caption">
-        <h2 id="previewLabel" hidden>분석할 장면</h2>
+        <h2 id="previewLabel" hidden>경기 화면</h2>
         <span class="sv-source" id="source">예시 준비 중</span>
         <label class="check overlayControl sv-overlay"><input type="checkbox" id="overlayOn" checked>인식 표시</label>
         <button class="small" id="detach" hidden>화면 연결 해제</button>
@@ -83,7 +83,7 @@
         <canvas id="crop" hidden aria-label="고정 팀명과 각 팀 점수 영역을 차례로 드래그하세요"></canvas>
         <canvas id="targetFrame" hidden aria-label="추적할 공의 중심이나 선수의 헬멧을 누르세요"></canvas>
       </div>
-      <button type="button" id="watchRun" hidden>동작 분석 시작</button>
+      <button type="button" id="watchRun" hidden>관전 시작</button>
       <div id="tracker" class="pad" hidden>
         <div class="bar">
           <h2>짧은 구간 추적</h2>
@@ -183,64 +183,16 @@
       <div id="videoTools" class="sv-toolbox" hidden>
       <div id="controls" class="pad">
         <div id="setupHeading" class="sv-setup-title" hidden>
-          <h2>분석 설정</h2><button type="button" id="hideSettings" class="small">경기장 보기</button>
+          <h2 id="setupTitle">분석 준비</h2><button type="button" id="hideSettings" class="small">경기장 보기</button>
         </div>
         <div id="replayAudio" class="group" hidden>
           <label class="check"><input id="audioEnabled" type="checkbox">원본 소리</label>
           <input id="audioVolume" type="range" min="0" max="1" value="1" step=".05" aria-label="음량">
         </div>
-        <div id="visionBar" class="bar">
-          <div class="group visionLegend"><span>선수 자세</span><span>공 궤적</span></div>
-          <div class="group">
-            <time id="analysisClock" hidden></time>
-            <span id="modelStatus" role="status">동작 모델 준비 중</span>
-            <button class="small" id="stopClip" hidden>구간 재생 중지</button>
-          </div>
-        </div>
-        <div class="bar" id="analysisSettings">
-          <div class="group">
-            <button id="setup" disabled>점수판 설정</button>
-            <label class="check" id="autoBoardControl" hidden title="직접 설정한 점수판이 없을 때만 찾습니다. 국내 좌측 상단 4종과 VTV 하단 등 지원 배치만 인식합니다.">
-              <input type="checkbox" id="autoBoard" checked>점수판 자동 탐색
-            </label>
-            <button id="markEnding" hidden>별도 종료 화면</button>
-            <button id="noEnding" hidden>종료 화면 해제</button>
-            <button id="markAd" disabled>광고 표식 설정</button>
-            <button id="noAd" hidden>광고 표식 해제</button>
-            <label class="check" title="경기 중 여러 배경에서 확인한 상단 고정 표식과 점수판이 모두 사라지면 기록을 보류합니다. 점수판이나 표식이 돌아오면 재개합니다.">
-              <input type="checkbox" id="skipChannel" checked>방송 표식 이탈 시 보류
-            </label>
-            <label class="check" title="경기 자막이 보이지 않고 서로 다른 화면을 나누는 세로 경계가 지속되면 동작과 점수 기록을 잠시 멈춥니다.">
-              <input type="checkbox" id="skipPanels" checked>분할 화면 자동 보류
-            </label>
-            <label class="check" title="득점·안타·실책 집계표를 설정하면 이닝 사이 기록을 보류합니다. 경기 점수판이나 앞서 관찰한 투구 구도가 보이면 자동으로 재개합니다.">
-              <input type="checkbox" id="skipBreaks" checked>이닝 사이 자동 보류
-            </label>
-            <button id="skip" hidden aria-pressed="false">수동 제외</button>
-          </div>
-          <div class="group">
-            <label id="rateLabel" class="group" for="fileRate">검증 속도
-                <select id="fileRate" title="자동은 동작 분석이 늦어지면 파일 재생을 늦추고 여유가 생기면 다시 1배속까지 올립니다.">
-                  <option value="auto">자동 · 최대 1배속</option>
-                  <option value="0.5">0.5배속</option>
-                  <option value="1" selected>1배속</option>
-                  <option value="2">2배속</option>
-                  <option value="4">4배속</option>
-                </select>
-            </label>
-            <label id="watchSetup" class="check" hidden>
-              <input type="checkbox" id="watchAtStart">분석 시작 시 전체창 관전
-            </label>
-            <button id="finish" hidden>검증 종료</button>
-            <button class="solid" id="start" disabled>동작 분석 시작</button>
-          </div>
-        </div>
-        <p class="hint" id="boardSearch" hidden></p>
-        <p class="hint" id="tip" role="status">영상을 준비하고 있습니다.</p>
         <div id="screenArea" hidden>
           <div class="bar">
             <div class="group">
-              <label class="group" for="areaMode">분석 영역
+              <label class="group" for="areaMode">경기 영역
                 <select id="areaMode">
                   <option value="auto">자동 맞춤</option>
                   <option value="full">전체 탭</option>
@@ -252,60 +204,113 @@
             <span id="areaReadout"></span>
           </div>
           <p class="hint" id="areaHelp">공이 작게 보이면 화면에서 경기 영상 전체를 드래그해 여백과 채팅을 빼세요.</p>
-          <p class="hint">같은 중계 형식이면 점수판이 보일 때 설정을 불러오세요. 화면용 설정에는 영상 안의 영역과 팀·명단만 저장합니다.</p>
         </div>
-        <div id="toolActions" class="bar">
-          <div class="group">
-            <button class="small" id="addPlay" disabled>타석 기록</button>
-            <button class="small" id="trackOpen" disabled>수동 정밀 추적</button>
-          </div>
-          <div class="group" id="layoutActions" hidden>
-            <button class="small" id="saveProfile">파일용 설정 저장</button>
-            <button class="small" id="loadProfile">설정 불러오기</button>
-            <input id="profileFile" type="file" accept=".json,application/json" hidden>
-          </div>
+        <div id="startRow" class="group">
+          <button id="finish" hidden>검증 종료</button>
+          <button class="solid" id="start" disabled>동작 분석 시작</button>
         </div>
-        <details id="lineupBox">
-          <summary>출전 명단 <span id="lineupSize">선택 사항</span></summary>
-          <p class="hint">한 줄에 타순, 이름, 등번호 순으로 적으세요. 투수는 타순 대신 P를 씁니다. 대타는 같은 타순에 추가하세요. 명단은 이 영상에만 적용됩니다.</p>
-          <div class="rosterFields">
-            <label>원정팀 명단<textarea id="awayLineup" rows="5" maxlength="4000" placeholder="1,이정수,0&#10;P,김도윤,17"></textarea></label>
-            <label>홈팀 명단<textarea id="homeLineup" rows="5" maxlength="4000" placeholder="4,한이준,00&#10;5,박민수,7"></textarea></label>
-          </div>
-          <div class="group">
-            <button class="small solid" id="useLineup">명단 적용</button>
-            <button class="small" id="loadStarters">KT–삼성 5차전 명단 채우기</button>
-            <button class="small" id="loadImported" hidden>불러온 경기 명단 채우기</button>
-            <button class="small" id="saveLineup" disabled title="적용한 출전 명단과 팀명만 저장합니다. 다른 영상에서 설정 불러오기로 열 수 있습니다.">적용한 명단 저장</button>
-          </div>
-          <p class="hint" id="lineupHint" role="status">점수판 자동 탐색 전에 명단을 적용하세요. 수동 설정에서는 타자명·투수명 영역을 지정해 주세요.</p>
-          <fieldset id="galleryTools" hidden>
-            <legend>이름 자막 후보 <span id="galleryCount"></span></legend>
-            <p class="hint">자막을 누르면 녹화 영상이 해당 장면에서 멈춥니다. 이름을 확인하고 아래 명단에서 선수를 고른 뒤 연결하세요. 구종이나 구속도 섞일 수 있습니다.</p>
+        <p class="hint" id="tip" role="status">영상을 준비하고 있습니다.</p>
+        <details id="setupMore" class="sv-setup-more" open>
+          <summary>분석 설정</summary>
+          <div id="visionBar" class="bar">
+            <div class="group visionLegend"><span>선수 자세</span><span>공 궤적</span></div>
             <div class="group">
-              <label>표시
-                <select id="galleryScope">
-                  <option value="stable">5초 이상</option>
-                  <option value="all">전체</option>
-                  <option value="batter">타자</option>
-                  <option value="pitcher">투수</option>
-                </select>
+              <time id="analysisClock" hidden></time>
+              <span id="modelStatus" role="status">동작 모델 준비 중</span>
+              <button class="small" id="stopClip" hidden>구간 재생 중지</button>
+            </div>
+          </div>
+          <div class="bar" id="analysisSettings">
+            <div class="group">
+              <button id="setup" disabled>점수판 설정</button>
+              <label class="check" id="autoBoardControl" hidden title="직접 설정한 점수판이 없을 때만 찾습니다. 국내 좌측 상단 4종과 VTV 하단 등 지원 배치만 인식합니다.">
+                <input type="checkbox" id="autoBoard" checked>점수판 자동 탐색
               </label>
-              <button class="small" id="galleryReset" disabled>선택 해제</button>
+              <button id="markEnding" hidden>별도 종료 화면</button>
+              <button id="noEnding" hidden>종료 화면 해제</button>
+              <button id="markAd" disabled>광고 표식 설정</button>
+              <button id="noAd" hidden>광고 표식 해제</button>
+              <label class="check" title="경기 중 여러 배경에서 확인한 상단 고정 표식과 점수판이 모두 사라지면 기록을 보류합니다. 점수판이나 표식이 돌아오면 재개합니다.">
+                <input type="checkbox" id="skipChannel" checked>방송 표식 이탈 시 보류
+              </label>
+              <label class="check" title="경기 자막이 보이지 않고 서로 다른 화면을 나누는 세로 경계가 지속되면 동작과 점수 기록을 잠시 멈춥니다.">
+                <input type="checkbox" id="skipPanels" checked>분할 화면 자동 보류
+              </label>
+              <label class="check" title="득점·안타·실책 집계표를 설정하면 이닝 사이 기록을 보류합니다. 경기 점수판이나 앞서 관찰한 투구 구도가 보이면 자동으로 재개합니다.">
+                <input type="checkbox" id="skipBreaks" checked>이닝 사이 자동 보류
+              </label>
+              <button id="skip" hidden aria-pressed="false">수동 제외</button>
             </div>
-            <div id="galleryList" aria-label="녹화에서 찾은 자막"></div>
-            <p class="hint" id="galleryHint" role="status"></p>
-            <p class="hint">자막 이미지는 현재 파일을 보는 동안만 메모리에 보관합니다. 설정에는 직접 연결한 시각과 선수 정보만 남습니다.</p>
-          </fieldset>
-          <div id="nameTools" hidden>
-            <p class="hint">이름을 잘못 읽으면 선수 이름만 선명하게 보이는 장면에서 멈추세요. 아래 명단에서 같은 선수를 골라 자막을 연결하면 같은 글꼴도 비교합니다.</p>
             <div class="group">
-              <label>자막 속 선수 <select id="namePlayer"></select></label>
-              <button class="small" id="linkName">현재 자막 연결</button>
-              <button class="small" id="unlinkName">연결 해제</button>
+              <label id="rateLabel" class="group" for="fileRate">검증 속도
+                  <select id="fileRate" title="자동은 동작 분석이 늦어지면 파일 재생을 늦추고 여유가 생기면 다시 1배속까지 올립니다.">
+                    <option value="auto">자동 · 최대 1배속</option>
+                    <option value="0.5">0.5배속</option>
+                    <option value="1" selected>1배속</option>
+                    <option value="2">2배속</option>
+                    <option value="4">4배속</option>
+                  </select>
+              </label>
+              <label id="watchSetup" class="check" hidden>
+                <input type="checkbox" id="watchAtStart">준비되면 전체창으로 관전
+              </label>
             </div>
-            <p id="nameHint" class="hint" role="status"></p>
           </div>
+          <p class="hint" id="boardSearch" hidden></p>
+          <div id="toolActions" class="bar">
+            <div class="group">
+              <button class="small" id="addPlay" disabled>타석 기록</button>
+              <button class="small" id="trackOpen" disabled>수동 정밀 추적</button>
+            </div>
+            <div class="group" id="layoutActions" hidden>
+              <button class="small" id="saveProfile">파일용 설정 저장</button>
+              <button class="small" id="loadProfile">설정 불러오기</button>
+              <input id="profileFile" type="file" accept=".json,application/json" hidden>
+            </div>
+          </div>
+          <p class="hint" id="layoutHint" hidden>같은 중계 형식이면 점수판이 보일 때 설정을 불러오세요. 화면용 설정에는 영상 안의 영역과 팀·명단만 저장합니다.</p>
+          <details id="lineupBox">
+            <summary>출전 명단 <span id="lineupSize">선택 사항</span></summary>
+            <p class="hint">한 줄에 타순, 이름, 등번호 순으로 적으세요. 투수는 타순 대신 P를 씁니다. 대타는 같은 타순에 추가하세요. 명단은 이 영상에만 적용됩니다.</p>
+            <div class="rosterFields">
+              <label>원정팀 명단<textarea id="awayLineup" rows="5" maxlength="4000" placeholder="1,이정수,0&#10;P,김도윤,17"></textarea></label>
+              <label>홈팀 명단<textarea id="homeLineup" rows="5" maxlength="4000" placeholder="4,한이준,00&#10;5,박민수,7"></textarea></label>
+            </div>
+            <div class="group">
+              <button class="small solid" id="useLineup">명단 적용</button>
+              <button class="small" id="loadStarters">KT–삼성 5차전 명단 채우기</button>
+              <button class="small" id="loadImported" hidden>불러온 경기 명단 채우기</button>
+              <button class="small" id="saveLineup" disabled title="적용한 출전 명단과 팀명만 저장합니다. 다른 영상에서 설정 불러오기로 열 수 있습니다.">적용한 명단 저장</button>
+            </div>
+            <p class="hint" id="lineupHint" role="status">점수판 자동 탐색 전에 명단을 적용하세요. 수동 설정에서는 타자명·투수명 영역을 지정해 주세요.</p>
+            <fieldset id="galleryTools" hidden>
+              <legend>이름 자막 후보 <span id="galleryCount"></span></legend>
+              <p class="hint">자막을 누르면 녹화 영상이 해당 장면에서 멈춥니다. 이름을 확인하고 아래 명단에서 선수를 고른 뒤 연결하세요. 구종이나 구속도 섞일 수 있습니다.</p>
+              <div class="group">
+                <label>표시
+                  <select id="galleryScope">
+                    <option value="stable">5초 이상</option>
+                    <option value="all">전체</option>
+                    <option value="batter">타자</option>
+                    <option value="pitcher">투수</option>
+                  </select>
+                </label>
+                <button class="small" id="galleryReset" disabled>선택 해제</button>
+              </div>
+              <div id="galleryList" aria-label="녹화에서 찾은 자막"></div>
+              <p class="hint" id="galleryHint" role="status"></p>
+              <p class="hint">자막 이미지는 현재 파일을 보는 동안만 메모리에 보관합니다. 설정에는 직접 연결한 시각과 선수 정보만 남습니다.</p>
+            </fieldset>
+            <div id="nameTools" hidden>
+              <p class="hint">이름을 잘못 읽으면 선수 이름만 선명하게 보이는 장면에서 멈추세요. 아래 명단에서 같은 선수를 골라 자막을 연결하면 같은 글꼴도 비교합니다.</p>
+              <div class="group">
+                <label>자막 속 선수 <select id="namePlayer"></select></label>
+                <button class="small" id="linkName">현재 자막 연결</button>
+                <button class="small" id="unlinkName">연결 해제</button>
+              </div>
+              <p id="nameHint" class="hint" role="status"></p>
+            </div>
+          </details>
         </details>
         <form id="playForm" hidden>
           <div class="bar"><b id="playAt"></b><span class="hint">직접 확인한 내용만 기록</span></div>

@@ -7,7 +7,7 @@ import { courtShapes, clock, currentFrame, isCourt, readCourt, validateEdit } fr
 import { CourtHistory, inspectCourt, eventCsv, rosterCsv, planCsv, exchangeCSV } from './court-analysis.mjs'
 import { designEditor, closeDesign } from './court-design.mjs'
 import { putDesign, reviewDesigns, setTeamPlan } from './court-plan.mjs'
-import { chart, courtPlayback, liveCourtMap, renderCourt, renderOriginal, mapClick, nearestDot } from './court-render.mjs'
+import { chart, courtPlayback, liveCourtMap, renderCourt, renderOriginal, ringPlayer, mapClick, nearestDot } from './court-render.mjs'
 import { renderEvents, renderPanel } from './court-panel.mjs'
 import { findScene, openScene, recordingFor } from './court-scenes.mjs'
 import { courtDemo } from './court-demos.mjs'
@@ -147,7 +147,7 @@ export function mountCourt(doc, options = {}) {
         health: s.job.health
       },
     motion: (c) => courtMotion(s.history, c),
-    miniature(canvas, mode, { t, playing, smooth, cue }) {
+    miniature(canvas, mode, { t, playing, smooth, cue, pointed }) {
       const imageFollow = mode === 'follow' && cue?.board?.screen && visual?.frame.status === 'unmapped'
       if (!s.history || !visual || (visual.frame.status !== 'play' && !imageFollow) || visual.decision) {
         miniCamera = null
@@ -167,6 +167,7 @@ export function mountCourt(doc, options = {}) {
       })
       miniCamera = mini?.chart
       if (!mini) return null
+      ringPlayer(canvas, mini, pointed)
       if (mini.chart.screen) return '화면 기준 근접'
       return mini.frame.ball?.estimated ? '공 위치 추정' : '현재 선수 배치'
     },
@@ -827,6 +828,7 @@ export function mountCourt(doc, options = {}) {
   function stopSharing() {
     if (sharing()) onEnded()
   }
+  const onShow = () => !win.frameElement?.closest('[hidden]')
   function setConfig(keepMovie=false) {
     if (s.history) s.history.record.broadcastSpeech = watch.audio.snapshot().broadcastSpeech
     watch.audio.bind()
@@ -967,6 +969,15 @@ export function mountCourt(doc, options = {}) {
               s.history.events.length +
               '개. JSON으로 저장하면 원본 영상 없이도 복기할 수 있습니다.'
           )
+          // A recording is ready once it has been read to the end. Start from
+          // the beginning, unless the viewer has gone back to the home page or
+          // is already watching, reading a report or marking the court.
+          const busy = watch.active || s.pick || doc.querySelector('dialog[open]')
+          if (file && !fault && !job.signal.aborted && $('watchAtStart').checked && onShow() && !busy) {
+            goto(s.start)
+            watch.enter(false)
+            play()
+          }
         }
         if (fault) fail(fault)
       }
@@ -1091,7 +1102,9 @@ export function mountCourt(doc, options = {}) {
     if (offline) throw Error('영상 분석은 로컬 서버에서 시작하세요.')
     clear()
     setConfig()
-    $('watchAtStart').checked=view==='screen' && !!watchWhenReady
+    $('watchAtStart').checked=!!watchWhenReady
+    $('setupMore').open=!watchWhenReady
+    inputs.paint()
     $('choose').hidden = view === 'screen'
     if (match === 'doubles' && !basket) $('match').value = match
     if (file) await inputs.file(file)
@@ -1132,6 +1145,7 @@ export function mountCourt(doc, options = {}) {
   $('recheckVideo').onclick = guard(async () => {
     if (active() || !s.scene?.credit || !hasSource()) return
     setConfig(true)
+    $('setupMore').open = true
     await inputs.preset(s.history.record)
     tip('예시 영상의 기준점과 설정을 불러왔습니다. 종료 시각을 줄이면 일부만 분석할 수 있습니다.')
   })
@@ -1390,7 +1404,11 @@ export function mountCourt(doc, options = {}) {
   )
   ready.catch(fail)
   return { ready, open, active, sharing, pause, snapshot, stopSharing, dispose,
-    watch: (on, native = false) => on ? watch.enter(native) : watch.leave()
+    watch: (on, native = false) => on ? watch.enter(native) : watch.leave(),
+    play(key) {
+      watch.leadIn(key)
+      if (!s.playing) play()
+    }
   }
 }
 

@@ -4,6 +4,7 @@ import { panPositions, steadyPlayers } from './court-stabilize.mjs'
 import { basketAt, nearHandler, sameHandler } from './court-basket-flight.mjs'
 import { flightAt, sightSegment } from './court-flight.mjs'
 import { memory, playerMotion, ballMotion, visibleRoster, courtOrder } from './watch-motion.mjs'
+import { pointRing } from './watch-map.mjs'
 import { courtShapes, currentFrame } from './court-schema.mjs'
 import { clamp, connected, dist, located, one, onScreen, screenTrail } from './court-math.mjs'
 import { basketOptions, decisionTime } from './court-hoops.mjs'
@@ -1293,6 +1294,20 @@ export function renderCourt(canvas, history, t, options = {}) {
   }
   ctx.restore()
   return { ...view, chart: c }
+}
+
+// The commentary's player, on whichever camera has just been drawn.
+export function ringPlayer(canvas, { frame, chart: c }, pointed) {
+  const p = pointed && one(frame, pointed.id)
+  if (!p || p.estimated || p.outside || !(c.screen ? onScreen(p) : located(p))) return
+  const at = c.screen ? [16 * p.u, 9 * p.v] : [p.x, p.y]
+  const place = (x, y) => {
+    const q = c.place(c.screen ? { u: x / 16, v: y / 9 } : { x, y })
+    return [q.x, q.y]
+  }
+  const [x, y] = place(...at)
+  if (x < 0 || y < 0 || x > canvas.width || y > canvas.height) return
+  pointRing(canvas.getContext('2d'), place, at, { unit: canvas.width / 456, size: c.screen ? 0 : 0.95 })
 }
 
 function anchors(ctx, points, active, sz) {

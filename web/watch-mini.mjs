@@ -1,5 +1,7 @@
 // The conversation can pause between observations. The compact broadcast view
 // stays mounted and describes only the current picture, never the last verdict.
+import { publicWait, rowNames, tacticRead, undecided, waitingLine } from './watch-lines.mjs'
+
 const names = { flat: '2D', tilt: '3D', follow: '근접' }
 const sports = { soccer: '축구', baseball: '야구', basketball: '농구', tennis: '테니스' }
 const outlines = {
@@ -13,10 +15,18 @@ const outlines = {
 }
 
 export const briefMarkup = `
-  <div id="watchBrief" hidden role="group" aria-label="현재 경기 설명">
-    <div class="sv-row sv-kicker"><strong id="watchBriefTitle"></strong><span id="watchBriefDetail"></span></div>
-    <p id="watchBriefLine"></p>
-    <p id="watchBriefAngle" class="sv-angle" hidden></p>
+  <div id="watchBrief" hidden role="group" aria-label="지금 경기 해설">
+    <div class="sv-read" data-read="now">
+      <span class="sv-read-name" id="watchBriefNowName">${rowNames.now}</span>
+      <div class="sv-read-body">
+        <div class="sv-row sv-kicker"><strong id="watchBriefTitle"></strong><span id="watchBriefDetail" hidden></span></div>
+        <p id="watchBriefLine"></p>
+      </div>
+    </div>
+    <div class="sv-read" data-read="next" id="watchBriefNext" hidden>
+      <span class="sv-read-name">${rowNames.next}</span>
+      <p id="watchBriefAngle" class="sv-read-body"></p>
+    </div>
   </div>`
 
 export const miniMarkup = `
@@ -46,31 +56,9 @@ function inBounds(point, size) {
   )
 }
 
-function reading(cue, sport, level, end) {
-  const name = cue.sides?.find((s) => s.id === cue.side)?.name
-  const summary = cue.situation || cue.state
-  const team = [name, cue.phase].filter(Boolean).join(' · ')
-  if (end) return [end, summary, '앞선 장면으로 이동하면 그 시점의 전술과 선수 위치를 다시 볼 수 있어요.']
-  if (cue.wait && !cue.soft) {
-    const prompt = /광고|제외|중계 이탈|신호|중단|이닝 사이|휴식/.test(cue.wait)
-      ? '경기 화면이 돌아오면 선수와 공의 움직임을 다시 분석합니다.'
-      : /일시정지|일시 정지|분석 정지/.test(cue.wait)
-        ? '분석을 재개하면 새로 확인한 위치부터 표시합니다.'
-        : '새 장면에서 선수와 공의 위치를 확인하고 있어요.'
-    return [cue.wait, '', cue.waitDetail || prompt]
-  }
-  if (level === 'key') return ['핵심만', summary, '주요 장면을 기다리고 있어요.']
-  const story = sport === 'soccer' && cue.playStory
-  if (story?.lead) {
-    const side = cue.sides?.find((s) => s.id === story.side)?.name
-    const label = [side, story.title].filter(Boolean).join(' · ')
-    const detail = story.steps?.join(' → ') || (story.style ? story.style + ' 유사' :
-      story.motion ? '공의 이동' : story.screen ? '화면에 보이는 배치' : story.shape ? '선수 배치' : cue.state)
-    const point = [story.good, story.caution].find((line) => line && line !== story.lead)
-    const main = point && story.lead.length + point.length <= 80 ? story.lead + ' ' + point : story.lead
-    const angle = secondLine(story, main)
-    return [label, [story.previous && ('직전 장면 ' + (cue.readAt || '')), detail].filter(Boolean).join(' · '), main, angle]
-  }
+// What the analyser can see. This stays out of the commentary unless the
+// viewer turns it on in the layout settings.
+function detection(cue) {
   const board = cue.board
   const players = board?.players?.filter((p) => !p.estimated && !p.outside).length || 0
   // An airborne ball can have a valid image detection but a ground
@@ -78,27 +66,36 @@ function reading(cue, sport, level, end) {
   const onField = !board?.screen && inBounds(board?.ball, board?.size)
   const inPicture = inBounds(cue.point, [1, 1]) || (board?.screen && inBounds(board.ball, board.size))
   const ball = onField ? '공 위치 추정' : inPicture && !board?.ballEstimated ? '영상 속 공 후보' : ''
-  const where = [players && '선수 ' + players + '명', ball].filter(Boolean).join(' · ')
+  return [players && '선수 ' + players + '명', ball].filter(Boolean).join(' · ')
+}
+
+// `read` is the held two-line reading. `past` and `steps` are commentary, so
+// they are always shown; `status` only describes the detection.
+function reading(cue, sport, level, end, read) {
+  if (end) return { title: end, line: '앞선 장면으로 이동하면 그 시점의 전술을 다시 볼 수 있어요.', ended: true }
+  const idle = { line: waitingLine, idle: true }
+  if (cue.wait && !cue.soft && !read) return { ...idle, status: [cue.wait, cue.waitDetail].filter(Boolean).join(' · ') }
+  if (level === 'key') return { ...idle, status: '핵심만' }
+  const story = sport === 'soccer' && cue.playStory
   // A loose ball has no confirmed attacking side. Avoid attributing it to the
-  // default focus team or repeating the player count as the commentary.
-  if (sport === 'basketball' && cue.soft && cue.wait && /공을 잡은 선수/.test(cue.wait)) {
-    return ['공 소유 확인 중', where, '공 쪽으로 수비가 몰리면 반대편에 패스 길이 열리는지 보세요.']
+  // default focus team.
+  const loose = sport === 'basketball' && cue.soft && /공을 잡은 선수/.test(cue.wait || '')
+  const summary = cue.situation || cue.state
+  const past = ('직전 장면 ' + (cue.readAt || '')).trim()
+  const status = [(story?.previous || cue.lapsed) && past, !story && !loose && (summary || cue.wait), detection(cue)]
+    .filter(Boolean)
+    .join(' · ')
+  if (!read) return { ...idle, status }
+  const name = cue.sides?.find((s) => s.id === read.side)?.name
+  return {
+    title: [name, read.title].filter(Boolean).join(' · '),
+    line: read.now,
+    next: read.next,
+    note: story?.previous
+      ? past
+      : story?.steps?.join(' → ') || (story?.style ? story.style + ' 유사' : ''),
+    status
   }
-  const fact = cue.facts?.find(
-    (value) =>
-      typeof value === 'string' && value && value !== summary && value !== team && !/^관측 선수 \d+명$/.test(value)
-  )
-  const explanation = cue.waitDetail || (!cue.wait && (cue.guide || fact))
-  const detail = [summary && summary !== team && summary, where].filter(Boolean).join(' · ')
-  return [
-    team || cue.wait || (sports[sport] || '경기') + ' · 장면 분석',
-    detail,
-    explanation ||
-      (cue.wait && team ? cue.wait : '') ||
-      (where
-        ? '선수 간격과 공의 이동을 보고 다음 전개를 확인하고 있어요.'
-        : '현재 장면에서 움직임을 확인하고 있어요.')
-  ]
 }
 
 export function secondLine(story, main) {
@@ -136,6 +133,7 @@ export function readingFrame(cue, previous, playing, level) {
     prior.scene === cue.scene &&
     prior.period === cue.period &&
     prior.revision === cue.revision
+  if (!fresh && undecided(cue)) return
   const urgent =
     fresh && (cue.playStory.threat || cue.playStory.motion) && previous?.story.title !== cue.playStory.title
   if (same && !urgent && age < (fresh ? 3.8 : 4.4)) {
@@ -155,12 +153,13 @@ export function readingFrame(cue, previous, playing, level) {
       sameReading &&
       ((now.collective && then.collective) ||
         (now.ids?.length === then.ids?.length && then.ids?.every((id) => now.ids.includes(id))))
-    if (stillHere) return previous.story.previous ? { frame: cue, story: now } : previous
+    if (stillHere) return previous.story.previous ? { frame: cue, story: now } : { ...previous, lapsed: false }
 
     // Confirm a new shape across successive observations before changing the
     // live label. Let the earlier sentence finish against its original still.
     const story = previous.story.previous ? previous.story : { ...then, previous: true }
-    if (!fresh) return { frame: prior, story }
+    // Remembered so the same shape can carry on, but not shown meanwhile.
+    if (!fresh) return { frame: prior, story, lapsed: true }
     const at = cue.at ?? cue.t
     const last = previous.candidate
     const continuing =
@@ -180,21 +179,18 @@ export function readingFrame(cue, previous, playing, level) {
   if (fresh) return { frame: cue, story: cue.playStory }
 }
 
-export function liveBrief($, text, visible, cue, sport, level, end) {
+export function liveBrief($, text, visible, cue, sport, level, end, { read = tacticRead(cue, sport), status = false } = {}) {
   const el = $('Brief')
   el.hidden = !visible
+  const view = visible ? reading(cue, sport, level, end, read) : {}
   $('BriefDetail').classList?.toggle('sv-past-reading', visible && !!cue.playStory?.previous)
-  if (!visible) {
-    for (const id of ['BriefTitle', 'BriefDetail', 'BriefLine', 'BriefAngle']) text(id, '')
-    $('BriefAngle').hidden = true
-    return
-  }
-  const [title, detail, line, angle] = reading(cue, sport, level, end)
-  text('BriefTitle', title)
-  text('BriefDetail', detail)
-  text('BriefLine', line)
-  text('BriefAngle', angle || '')
-  $('BriefAngle').hidden = !angle
+  $('BriefDetail').hidden = !(view.note || (status && view.status))
+  $('BriefNowName').hidden = !!(view.idle || view.ended)
+  $('BriefNext').hidden = !view.next
+  text('BriefTitle', view.title || '')
+  text('BriefDetail', view.note || view.status || '')
+  text('BriefLine', view.line || '')
+  text('BriefAngle', view.next || '')
 }
 
 export function miniControls($, text, sport, refresh) {
@@ -218,7 +214,7 @@ export function miniControls($, text, sport, refresh) {
     get camera() {
       return camera
     },
-    display(visible, showing, status, native = '', cropped = false) {
+    display(visible, showing, wait, native = '', cropped = false, status = false) {
       const set = (node, hidden) => {
         if (node.hidden !== hidden) node.hidden = hidden
       }
@@ -226,7 +222,7 @@ export function miniControls($, text, sport, refresh) {
       set(map, !visible || !showing)
       const empty = $('MiniWait')
       set(empty, !visible || showing)
-      text('MiniState', empty.hidden ? '' : status || '위치 확인 중')
+      text('MiniState', empty.hidden ? '' : (status && wait) || publicWait(wait))
       const mode = showing ? native || (cropped ? 'follow' : 'flat') : 'waiting'
       if (frame.dataset.rendering !== mode) frame.dataset.rendering = mode
       const canvas = $('Scene')

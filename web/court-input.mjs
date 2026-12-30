@@ -2,6 +2,7 @@ import { courtShapes, validateConfig, clock } from './court-schema.mjs'
 import { alignOverlay, imageSize, relativePoint, shirtAt } from './court-capture.mjs'
 import { renderGuide, renderOriginal } from './court-render.mjs'
 import { clamp } from './court-math.mjs'
+import { setupWords } from './watch-lines.mjs'
 import { chooseRegion, fitVideo, regionPixels, shadeRegion, suggestRegion } from './court-region.mjs'
 
 // Calibration uses original normalized image coordinates including rotated court views.
@@ -29,6 +30,9 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
   const setup = () => !$('configure').hidden
   const twoD = () => $('screenOnly').checked
   const automatic = () => !twoD() && !points.length
+  // Marking the court by hand belongs to the settings. While they are folded
+  // away a tap on the preview must not start it.
+  const marking = () => $('setupMore').open && !twoD() && points.length < 4
   const coord = (event) => relativePoint(overlay.getBoundingClientRect(), event.clientX, event.clientY)
   const values = () => ({
     sport,
@@ -87,7 +91,7 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
   function paint() {
     if (!setup()) return
     $('emptyInput').hidden = !!reader.type
-    $('sourceName').textContent = screen() ? '공유 화면 · 정지한 기준 장면' : fileName
+    $('sourceName').textContent = screen() ? '공유 화면 · 정지한 미리보기' : fileName
     $('scrubSetup').hidden = reader.type !== 'file'
     $('freezeAgain').hidden = !screen()
     $('areaTools').hidden = !screen() || !reader.fullPreview
@@ -95,6 +99,7 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
     $('pickArea').textContent = selecting ? '선택 취소' : reader.region ? '영역 다시 선택' : '영상 영역 지정'
     $('pickArea').setAttribute('aria-pressed', String(selecting))
     overlay.style.touchAction = selecting ? 'none' : ''
+    overlay.style.cursor = selecting || pick != null || marking() ? 'crosshair' : ''
     $('areaHint').textContent = selecting
       ? '영상 부분만 대각선으로 드래그하세요.'
       : reader.region
@@ -106,11 +111,15 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
         ? regionPixels(video.videoWidth, video.videoHeight, reader.region)
         : [0, 0, reader.reference.width, reader.reference.height]
       const [width, height] = imageSize(w, h, $('mode').value)
-      $('areaHint').textContent += ` 분석 영역 ${width} × ${height}.`
+      if ($('setupMore').open) $('areaHint').textContent += ` 분석 영역 ${width} × ${height}.`
       if (height < 600)
         $('areaHint').textContent += ' 공이 작게 보이면 원본 영상을 크게 재생한 뒤 ‘장면 갱신’을 누르세요.'
     }
-    $('watchSetup').hidden = !screen()
+    const watching = $('watchAtStart').checked
+    const words = setupWords(watching)
+    $('setupTitle').textContent = words.title
+    $('begin').textContent = words.start
+    $('watchSetup').hidden = false
     $('backPoint').disabled = !points.length
     $('resetPoints').disabled = automatic()
     $('region').disabled = twoD()
@@ -150,14 +159,17 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
     } else if (validRange())
       help +=
         ' ' + clock($('stopAt').valueAsNumber - $('startAt').valueAsNumber) + ' 구간을 처음부터 순차 처리합니다.'
+    let note = watching && reader.type === 'file' ? '영상을 먼저 읽은 뒤 처음부터 재생합니다.' : ''
     try {
       ensure()
       $('begin').disabled = false
     } catch (err) {
       $('begin').disabled = true
-      if (reader.type && !loading) help = err.message
+      if (reader.type && !loading) help = note = err.message
     }
     $('modeHelp').textContent = help
+    $('beginNote').textContent = note
+    $('beginNote').hidden = !note
     const shirts = doc.querySelectorAll('[data-shirt]')
     for (const a of shirts) {
       const k = +a.dataset.shirt
@@ -185,7 +197,7 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
     if (pick != null) {
       colors[pick] = shirtAt(screen() ? reader.reference : reader.copy('detail'), p)
       pick = null
-    } else if (points.length < 4 && !twoD()) points.push(p)
+    } else if (marking()) points.push(p)
     paint()
   }
   function setStart(t) {
@@ -253,7 +265,6 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
     loading = false
     $('screenOnly').checked = false
     $('camera').value = 'follow'
-    $('overlay').style.cursor = 'crosshair'
     $('previewHome').append($('media'))
     $('configure').hidden = false
     $('review').hidden = true
@@ -337,7 +348,8 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
   $('matchLabel').hidden = basket
   $('fps').value = basket ? 10 : 25
   $('startAt').step = $('stopAt').step = 'any'
-  for (const key of ['fps', 'stopAt', 'camera', 'attack', 'mode', 'screenOnly', 'match']) $(key).onchange = paint
+  for (const key of ['fps', 'stopAt', 'camera', 'attack', 'mode', 'screenOnly', 'match', 'watchAtStart']) $(key).onchange = paint
+  $('setupMore').ontoggle = paint
   $('stopAt').oninput = paint
   $('region').onchange = () => {
     points = []
@@ -419,7 +431,7 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
       shadeRegion(overlay, [Math.min(x, a), Math.min(y, b), Math.abs(a - x), Math.abs(b - y)])
       return
     }
-    if (!loading && setup() && reader.type && (pick != null || (!twoD() && points.length < 4))) draw(coord(e))
+    if (!loading && setup() && reader.type && (pick != null || marking())) draw(coord(e))
   }
   overlay.onpointerleave = () => {
     if (setup()) draw()

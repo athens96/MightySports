@@ -95,6 +95,10 @@ h2 { font-size: 18px; letter-spacing: -.035em }
 #inningNow b { font-size: 15px; color: var(--gold); overflow-wrap: anywhere }
 #openAtBats { color: #e0ffef; background: #ffffff12; border-color: #ffffff3b }
 #atBatNow, #onBases { margin-top: 5px; color: #c4e9df; font-size: 13px; line-height: 1.6 }
+#startRow { margin-top: 12px; justify-content: flex-end }
+.stats > #videoTools #startRow { margin: 0 }
+.sv-setup-more { margin-top: 16px }
+.stats > #videoTools .sv-setup-more > * + * { margin-top: 13px }
 #lineupBox { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px }
 #lineupBox summary { color: var(--green); font-size: 14px; font-weight: 650 }
 #lineupSize { margin-left: 6px; font-size: 12px; font-weight: 450; color: var(--muted) }
@@ -739,10 +743,11 @@ main.container.coaching { width:min(1440px,96%) }
 .stats > #videoTools #analysisSettings,
 .stats > #videoTools #analysisSettings > .group {width:100%; gap:10px;}
 .stats > #videoTools #analysisSettings > .group:last-child {flex-direction:column; align-items:stretch;}
+.stats > #videoTools #screenArea {margin:0;}
 .stats > #videoTools #rateLabel {justify-content:space-between;}
 .stats > #videoTools #rateLabel select {flex:1; min-width:0;}
 .stats > #videoTools #analysisSettings .check {font-size:13px;}
-.stats > #videoTools #analysisSettings button:not(#start) {font-size:13px; padding:7px 10px;}
+.stats > #videoTools #analysisSettings button {font-size:13px; padding:7px 10px;}
 .stats > #videoTools #analysisSettings > .group:first-child .check:not(#autoBoardControl) {width:100%;}
 .stats > #videoTools #analysisSettings > .group:first-child button {flex:1 0 auto;}
 .stats > #videoTools .hint {font-size:12px; margin:0;}

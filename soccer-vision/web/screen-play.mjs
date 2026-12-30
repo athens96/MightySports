@@ -1148,8 +1148,7 @@ export function screenPlay(record, ed, t, base, focus) {
       layout: screenLane(cue, rows, focus, true) || visiblePair(cue, rows, focus),
       screenCrowd:visibleCrowd(rows,record.info.sampleWidth),
       wait: '경기장 기준점 부족',
-      waitDetail: '지금은 화면 속 위치만 보여요. 경기장 선이 더 보이면 실제 거리와 패스도 짚어 볼게요.',
-      situation: '화면 위치만 표시'
+      waitDetail: '지금은 화면 속 위치만 보여요. 경기장 선이 더 보이면 실제 거리와 패스도 짚어 볼게요.'
     }
   )
 }

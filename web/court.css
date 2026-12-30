@@ -439,6 +439,18 @@ main {
 .guide p {
   margin-top: 4px;
 }
+.sv-setup-list .guide {
+  flex-direction: column;
+  align-items: stretch;
+}
+.sv-setup-list #mini {
+  width: 100%;
+  max-width: 270px;
+  margin: auto;
+}
+.sv-setup-list .twocol:has(> #attackLabel[hidden]) {
+  grid-template-columns: 1fr;
+}
 #mini {
   width: min(42%, 360px);
   height: auto;

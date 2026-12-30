@@ -171,7 +171,7 @@ export function table(book, tab, jump) {
 
 export function display(
   book,
-  { running, paused, complete, reading, live, ready, hasLamps, hasBoard = true, vision }
+  { running, paused, complete, reading, live, ready, hasLamps, hasBoard = true, startLabel, vision }
 ) {
   const { current, status, candidate } = book
   put('awayName', get('awayInput').value.trim() || '원정팀')
@@ -234,11 +234,9 @@ export function display(
       ? '계속'
       : running
         ? '일시정지'
-        : complete
+        : complete && !startLabel
           ? '다시 검증'
-          : hasBoard
-            ? '검증 시작'
-            : '동작 분석 시작'
+          : startLabel || (hasBoard ? '검증 시작' : '동작 분석 시작')
   )
   get('finish').hidden = get('skip').hidden = !running
   get('skip').disabled = paused
