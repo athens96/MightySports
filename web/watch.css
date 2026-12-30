@@ -409,9 +409,43 @@ html.sv-in-watch .sv-watching .sv-watch-stage {
 }
 #watchBriefTitle {color:#95f1cd;}
 #watchBriefDetail {font-size:.85em; color:var(--watchMuted);}
-#watchBriefLine {margin:6px 0 1px;}
+#watchBriefLine {margin:4px 0 1px;}
+/* Every sport answers the same two questions in the same place. */
+#watchBroadcast .sv-read {
+  display:grid;
+  grid-template-columns:max-content minmax(0,1fr);
+  align-items:baseline;
+  gap:10px;
+}
+#watchBroadcast .sv-read + .sv-read {
+  margin-top:8px;
+  padding-top:7px;
+  border-top:var(--watchBorder);
+}
+#watchBroadcast .sv-read-name {
+  min-width:6.2em;
+  color:#93f2d3;
+  font-size:clamp(11px,.9cqw,16px);
+  font-weight:730;
+  line-height:1.4;
+  white-space:nowrap;
+}
+#watchBroadcast [data-read=next] > .sv-read-name {color:#ffd98f;}
+#watchBroadcast .sv-read:has(> .sv-read-name[hidden]) {grid-template-columns:minmax(0,1fr);}
+#watchBroadcast .sv-read p {margin:0;}
+#watchBroadcast .sv-kicker:not(:has(> :not([hidden], :empty))) {display:none;}
+#watchBroadcast [data-read=next] .sv-line {margin-top:0;}
+#watchBroadcast .sv-read .sv-line:has(> span[hidden]) {grid-template-columns:minmax(0,1fr);}
+#watchNowLine, #watchNextLine, #watchBriefAngle {
+  color:#e6efed;
+  font-size:clamp(14px,1.2cqw,20px);
+  line-height:1.42;
+  word-break:keep-all;
+  overflow-wrap:anywhere;
+}
+#watchBroadcast .sv-read #watchBriefLine, #watchBroadcast #watchNowLine {margin-top:4px;}
 #watchSpeechSteps {margin-top:5px; color:#99e8cc; font-size:clamp(12px,1cqw,16px);}
-#watchSpeech .sv-angle, #watchBrief .sv-angle {
+#watchSpeech .sv-angle {
   margin:7px 0 0;
   padding-top:6px;
   color:#e6efed;
@@ -421,8 +455,15 @@ html.sv-in-watch .sv-watching .sv-watch-stage {
   word-break:keep-all;
   overflow-wrap:anywhere;
 }
+@container svHud (max-width:540px) or (max-height:450px) {
+  #watchBroadcast .sv-read {grid-template-columns:minmax(0,1fr); gap:1px;}
+  #watchBroadcast .sv-read-name {font-size:10.5px; line-height:1.3;}
+  #watchBroadcast .sv-read + .sv-read {margin-top:4px; padding-top:4px;}
+  #watchNowLine {display:none;}
+  #watchNextLine, #watchBriefAngle {font-size:13px; line-height:1.35;}
+}
 @container svHud (max-width:540px) or (max-height:390px) {
-  #watchSpeech .sv-angle, #watchBrief .sv-angle {display:none;}
+  #watchSpeech .sv-angle {display:none;}
   #watchSpeechSteps {font-size:11px;}
 }
 #watchMini {
@@ -540,7 +581,6 @@ html.sv-in-watch .sv-watching .sv-watch-stage {
   #watchComment,#watchBriefLine {--sv-base-font:14px;font-size:var(--sv-base-font);line-height:1.35;}
   #watchMini {--sv-base-width:min(23cqw,45cqh); width:var(--sv-base-width);min-width:122px;padding:4px;}
   #watchBroadcast #watchViews button {font-size:12px; min-height:26px; padding:3px 1px;}
-  #watchBriefDetail:not(.sv-past-reading) {display:none;}
 }
 @container svHud (max-width: 540px) and (max-height: 450px) {
   #watchHome, #watchAway, #watchScore {display:none;}
@@ -1864,6 +1904,9 @@ dialog:has(.sv-watching) {overflow:hidden;}
   touch-action:pan-y;
 }
 #watchLayoutPanel input:focus-visible {outline:2px solid #ffd17d;outline-offset:1px;}
+.sv-layout-status {display:flex;align-items:center;gap:7px;margin:0 0 12px;color:#e6efed;font-size:12px;}
+.sv-layout-status input {width:16px;height:16px;margin:0;accent-color:#8cf4d1;}
+#watchDeskWait small {display:block;margin-top:3px;color:#5b6f69;font-size:12px;}
 #watchLayoutHint {margin:6px 0 12px;color:#bed4d7;font-size:12px;line-height:1.5;}
 #watchBroadcast #watchLayoutPanel #watchLayoutDone {margin-left:auto;min-width:62px;}
 @container svHud (max-width:360px) {

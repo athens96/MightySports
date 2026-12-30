@@ -1,5 +1,7 @@
 import { sports, rows, clock, library, inspectFile, replayData } from './library.mjs'
 import { parseRoute, workspaces } from './desks.mjs'
+import { moments } from './moments.mjs'
+import { watchBlock } from './ready.mjs'
 
 const $ = (id) => document.getElementById(id)
 const el = (tag, cls = '', text) => {
@@ -23,8 +25,15 @@ function icon(name) {
 
 const missingClips = new Set(document.documentElement.dataset.missingClips?.split(' '))
 const sampleNames = { baseball: 'pitching', soccer: 'demo', basketball: 'teamtrack', tennis: 'davis' }
-for (const control of document.querySelectorAll('.real-video[data-view], .watch-clips a')) {
-  const sport = control.dataset.view?.split(':')[0] || control.hash.slice(1).split('/')[0]
+// Without the original clips the tactic examples still play on the board.
+// A link that promises a video would not.
+for (const link of document.querySelectorAll('.watch-videos a')) {
+  const sport = link.hash.slice(1).split('/')[0]
+  if (missingClips.has(sport === 'baseball' ? 'practice' : sampleNames[sport])) link.remove()
+}
+if (!document.querySelector('.watch-videos a')) document.querySelector('.watch-videos').remove()
+for (const control of document.querySelectorAll('.real-video[data-view]')) {
+  const sport = control.dataset.view.split(':')[0]
   if (!missingClips.has(sampleNames[sport])) continue
   for (const node of control.childNodes) {
     if (node.nodeType === 3) node.textContent = node.textContent.replace('실경기 영상', '실경기 좌표').replace('영상', '복기')
@@ -49,7 +58,9 @@ let filter = 'all',
   catalog = null,
   local = [],
   db = null,
+  asked = false,
   movieSport,
+  movieWatch = false,
   timer,
   sequence = 0
 function notify(message) {
@@ -192,10 +203,18 @@ function updateModels() {
     for (const img of document.querySelectorAll('img[data-local]:not([src])')) img.src = img.dataset.local
   document.body.classList.toggle('courts', hasCourts())
   $('models').classList.toggle('ok', Boolean(ready))
-  $('models').querySelector('span').textContent = !e ? '서버 확인' : ready ? '로컬 AI 준비됨' : '모델 확인 필요'
+  $('models').querySelector('span').textContent = !e ? '서버 확인' : ready ? '해설 준비 완료 · AI 모델' : '해설 준비 필요 · AI 모델'
+  for (const b of document.querySelectorAll('[data-watch]')) {
+    const block = blocked(b.dataset.watch)
+    b.classList.toggle('blocked', !!block)
+    b.querySelector('small').textContent = block?.reason || ''
+    b.querySelector('small').hidden = !block
+  }
 }
+const blocked = (choice) =>
+  watchBlock(...choice.split(':'), { asked, engines: catalog?.engines, browser: window })
 
-async function replay(item, { watch = false, at } = {}) {
+async function replay(item, { watch = false, at, play = false, key } = {}) {
   if (courtSport(item.sport)) {
     const file = item.view === 'archive' ? await db.file(item.id) : null
     if (item.view === 'archive' && !file) throw Error('저장된 경기 기록이 없습니다.')
@@ -234,6 +253,7 @@ async function replay(item, { watch = false, at } = {}) {
   modal('수집 타임라인', display.root)
   box.addEventListener('close', display.close, { once: true })
   if (watch) await display.watch()
+  if (play) await display.play(key)
 }
 // The server catalog and the browser archive can finish in either order.
 // Keep the active examples usable while the library is still updating.
@@ -258,6 +278,7 @@ async function loadCatalog() {
   } catch {
     catalog = null
   }
+  asked = true
   updateModels()
   if (db) local = await db.all()
   render()
@@ -362,7 +383,7 @@ async function go(item, fromHash = false) {
       if (location.hash === hash) history.replaceState(null, '', '#home')
     }, { once: true })
     if (!catalog) run(refresh)
-    return replay(saved, { watch: true, at: item.t })
+    return replay(saved, { watch: true, at: item.t, play: item.play, key: item.key })
   }
   const next = desks.select(item)
   marks()
@@ -374,8 +395,9 @@ async function go(item, fromHash = false) {
     resume()
   }
 }
-function videoPicker(sport) {
+function videoPicker(sport, watch = false) {
   movieSport = sport
+  movieWatch = watch
   $('movie').value = ''
   $('movie').click()
 }
@@ -383,18 +405,18 @@ function newGame(file) {
   const drop = el('div', 'drop')
   drop.append(
     icon('folder'),
-    el('strong', '', file?.name || '이곳에 영상을 놓거나 종목을 선택하세요.'),
-    el('p', 'muted', file ? '이 영상을 분석할 종목을 선택하세요.' : '녹화 파일을 이 기기에서 분석합니다.')
+    el('strong', '', file.name),
+    el('p', 'muted', '종목을 고르면 옆자리 해설과 함께 볼 수 있어요.')
   )
   drag(drop, chooseFile)
   const buttons = el('div', 'input-actions')
   for (const [sport, name] of Object.entries(sports)) {
     if (courtSport(sport) && !hasCourts()) continue
     buttons.append(
-      button(name + ' 영상', () => (file ? go({ sport, view: 'new', file }) : videoPicker(sport)), 'main-action')
+      button(name + ' 영상', () => go({ sport, view: 'new', file, watchWhenReady: true }), 'main-action')
     )
   }
-  modal('새 영상 분석', drop, buttons)
+  modal('녹화로 관전', drop, buttons)
 }
 function drag(area, handler) {
   area.addEventListener('dragover', (e) => {
@@ -411,13 +433,13 @@ function drag(area, handler) {
     run(() => handler(files[0]))
   })
 }
-async function chooseFile(file, sport = null) {
+async function chooseFile(file, sport = null, watch = true) {
   if (!file) return
   if (/\.json$/i.test(file.name) || file.type === 'application/json') return imported(file)
   if (!file.type?.startsWith('video/') && !/\.(?:mpe?g|mkv|mov|mp4|avi|ts|m4v|webm|m2ts)$/i.test(file.name))
     throw Error('지원하는 영상 또는 분석 JSON을 선택하세요.')
   if (!sport) return newGame(file)
-  await go({ sport, view: 'new', file })
+  await go({ sport, view: 'new', file, ...(watch ? { watchWhenReady: true } : {}) })
 }
 
 async function imported(file, saveNow = false) {
@@ -535,26 +557,76 @@ function confirmRemove(item) {
   )
 }
 
-$('models').onclick = modelDialog
+$('models').onclick = () => { toggleSettings(false); modelDialog() }
 $('open').onclick = () => {
   $('json').value = ''
   $('json').click()
 }
 $('json').onchange = () => run(() => chooseFile($('json').files[0]))
-$('movie').onchange = () => run(() => chooseFile($('movie').files[0], movieSport))
-$('new').onclick = () => newGame()
+$('movie').onchange = () => run(() => chooseFile($('movie').files[0], movieSport, movieWatch))
+function toggleSettings(open, focus = false) {
+  $('settingsPanel').hidden = !open
+  $('settings').setAttribute('aria-expanded', String(open))
+  if (focus) $('settings').focus()
+}
+$('settings').onclick = () => toggleSettings($('settingsPanel').hidden)
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('#settings, #settingsPanel')) toggleSettings(false)
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('settingsPanel').hidden) toggleSettings(false, true)
+})
+// Every card starts with the same two ways to watch. What is missing is only
+// explained on the button that needs it.
+async function watchSport(choice) {
+  let block = blocked(choice)
+  if (block) {
+    // The setup may have finished since the page was opened.
+    await refresh()
+    block = blocked(choice)
+  }
+  const [sport, way] = choice.split(':')
+  if (block)
+    return modal(
+      sports[sport] + (way === 'live' ? ' 중계로 관전' : ' 녹화로 관전'),
+      el('p', 'live-guide', block.reason),
+      el('p', 'muted', block.fix),
+      button('다시 확인', () => watchSport(choice), 'main-action')
+    )
+  if (box.open) box.close()
+  if (way === 'file') return videoPicker(sport, true)
+  return go({ sport, view: 'screen', watchWhenReady: true })
+}
+for (const b of document.querySelectorAll('[data-watch]')) b.onclick = () => run(() => watchSport(b.dataset.watch))
+for (const b of document.querySelectorAll('.card-more'))
+  b.onclick = () => {
+    const open = b.getAttribute('aria-expanded') !== 'true'
+    b.setAttribute('aria-expanded', String(open))
+    b.closest('article').classList.toggle('more', open)
+  }
+for (const moment of moments) {
+  const { sport, play, ...target } = moment
+  const b = button('', () => go({ sport, ...target, watch: true, play: true }))
+  b.dataset.moment = sport
+  if (courtSport(sport)) {
+    b.dataset.court = ''
+    b.hidden = true
+  }
+  b.append(icon('play'), el('span', '', sports[sport] + ' · ' + play))
+  $('moments').append(b)
+}
 $('watchLive').onclick = () => {
   const actions = el('div','input-actions')
   for(const [sport,name] of Object.entries(sports)){
     if(courtSport(sport) && !hasCourts())continue
-    const choice=button(name,()=>go({sport,view:'screen',watchWhenReady:true}),'main-action')
+    const choice=button(name,()=>watchSport(sport+':live'),'main-action')
     choice.dataset.live=sport
     actions.append(choice)
   }
-  modal('내 중계로 관전',
+  modal('중계로 관전',
     el('p','live-guide','종목을 고른 뒤, 중계를 보고 있는 탭을 직접 선택하세요.'),
     actions,
-    el('p','muted','경기 영역과 분석 설정을 확인하고 시작하면 전체창에서 옆자리 해설을 볼 수 있어요. 설정에서 전체창 시작을 끌 수도 있어요.'),
+    el('p','muted','경기 영역을 확인하고 시작하면 전체창에서 옆자리 해설이 이어져요.'),
     el('p','muted','자막을 보려면 공유 전에 중계 언어를 고르고 탭 오디오도 공유하세요. 보호된 영상은 검게 보일 수 있습니다.'))
 }
 $('keep').onclick = () => run(() => imported(desks.snapshot(), true))

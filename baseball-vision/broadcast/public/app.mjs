@@ -172,7 +172,7 @@ function render(full = true) {
   const live = source === 'screen'
   const hasImage = Boolean(video.videoWidth && source && !busy)
   get('screenArea').hidden = !live
-  get('watchSetup').hidden = !live || !stream || running
+  get('watchSetup').hidden = !(stream || inputFile) || running
   get('autoBoardControl').hidden = !(live || source === 'file') || (!!board && !canRescan())
   get('autoBoard').disabled = busy || running || editing
   const auto = get('autoBoard').checked && !get('autoBoardControl').hidden
@@ -1246,7 +1246,8 @@ async function toggle() {
     return
   }
   warn()
-  const goToWatch=!running && stream && get('watchAtStart').checked
+  // Baseball reads a recording while it plays, so it can be watched at once.
+  const goToWatch=!running && (stream || inputFile) && get('watchAtStart').checked
   watch.showTools(true)
   busy = true
   render()
@@ -1331,7 +1332,7 @@ async function toggle() {
     busy = false
     render()
     tick()
-    if(goToWatch && stream && running && !paused) {
+    if(goToWatch && (stream || inputFile) && running && !paused) {
       get('watchAtStart').checked=false
       watch.enter(false)
     }
@@ -1653,6 +1654,10 @@ if (window.parent !== window && params.get('studio') === '1') {
   document.querySelector('body > header').hidden = true
   window.diamond = Object.freeze({
     watch: (on, native = false) => on ? watch.enter(native) : watch.leave(),
+    play(key) {
+      watch.leadIn(key)
+      if (video.paused) return get('replayPlay').onclick()
+    },
     active: () => Boolean(running || busy || stream || editing),
     sharing: () => Boolean(stream),
     stopSharing() {
@@ -1672,7 +1677,7 @@ if (window.parent !== window && params.get('studio') === '1') {
     async open({ view, file, id, t, watchWhenReady, camera, coach, tab, team }) {
       if (running || editing || busy || stream) throw Error('진행 중인 야구 분석이나 화면 공유를 먼저 마치세요.')
       desk.close(false)
-      get('watchAtStart').checked=view==='screen' && !!watchWhenReady
+      get('watchAtStart').checked=!!watchWhenReady
       const selection = Number.isFinite(t) ? { scope: 'all', known: Math.round(t * 1000) } : null
       if (view === 'new' && file) {
         await load('file', file)

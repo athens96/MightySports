@@ -110,7 +110,7 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
       if (height < 600)
         $('areaHint').textContent += ' 공이 작게 보이면 원본 영상을 크게 재생한 뒤 ‘장면 갱신’을 누르세요.'
     }
-    $('watchSetup').hidden = !screen()
+    $('watchSetup').hidden = false
     $('backPoint').disabled = !points.length
     $('resetPoints').disabled = automatic()
     $('region').disabled = twoD()

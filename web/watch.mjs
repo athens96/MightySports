@@ -3,6 +3,7 @@ import { followFlank, flankPicture, followOutlet, followChannel, followGroup, fo
 import { repeatedPlays } from './watch-repeat.mjs'
 import { nextChoice, choiceRow, choiceSummary } from './watch-choice.mjs'
 import { briefMarkup, miniMarkup, liveBrief, miniControls, readingFrame, secondLine } from './watch-mini.mjs'
+import { broadcastWait, rowNames, steadyRead, tacticRead, waitingLine } from './watch-lines.mjs'
 import { layoutPanel, watchLayout } from './watch-layout.mjs'
 import { watchNotes } from './watch-notes.mjs'
 import { voicePanel } from './watch-voice.mjs'
@@ -73,7 +74,7 @@ const deskHTML = `
     <div id="watchDeskActors" hidden></div>
     <ul id="watchDeskFacts" hidden></ul>
   </div>
-  <p id="watchDeskWait" hidden></p>
+  <p id="watchDeskWait" hidden><span id="watchDeskIdle"></span><small id="watchDeskReason" hidden></small></p>
   <div id="watchDeskRepeats" role="group" aria-label="다시 나온 전술" hidden></div>
   <div id="watchRecent" hidden></div>
   <div id="watchWrapup" hidden>
@@ -97,7 +98,7 @@ const hudHTML = `
       ${captureButton}
       ${capturePanel}
       ${kitChoice()}
-      <button type="button" id="watchNow" hidden aria-expanded="false" aria-controls="watchFacts" title="현재 장면의 전술을 고정해서 보기">지금 전술</button>
+      <button type="button" id="watchNow" hidden aria-expanded="false" aria-controls="watchFacts" title="현재 장면의 전술을 고정해서 보기">장면 고정</button>
       <div id="watchPulse" hidden></div>
     </div>
     <button id="watchPickReview" type="button" aria-controls="watchFacts" hidden></button>
@@ -155,15 +156,25 @@ const hudHTML = `
   <div class="sv-hud-bottom">
     ${briefMarkup}
     <div id="watchSpeech" hidden>
-      <div class="sv-row sv-kicker">
-        <strong id="watchClub"></strong><b id="watchPhase"></b><span id="watchTags"></span>
-        <span id="watchDuel" class="sv-duel" hidden></span>
+      <div class="sv-read" data-read="now">
+        <span class="sv-read-name">${rowNames.now}</span>
+        <div class="sv-read-body" id="watchSpeechNow">
+          <div class="sv-row sv-kicker">
+            <strong id="watchClub"></strong><b id="watchPhase"></b><span id="watchTags"></span>
+            <span id="watchDuel" class="sv-duel" hidden></span>
+          </div>
+          <div id="watchSpeechSteps" class="sv-steps" hidden></div>
+          <p id="watchNowLine" class="sv-read-line" hidden></p>
+          <div class="sv-line">
+            <span id="watchTone"></span><p id="watchComment" aria-live="polite" aria-atomic="true"></p>
+          </div>
+          <p class="sv-angle" id="watchAngle" hidden></p>
+        </div>
       </div>
-      <div id="watchSpeechSteps" class="sv-steps" hidden></div>
-      <div class="sv-line">
-        <span id="watchTone"></span><p id="watchComment" aria-live="polite" aria-atomic="true"></p>
+      <div class="sv-read" data-read="next" id="watchSpeechNext">
+        <span class="sv-read-name">${rowNames.next}</span>
+        <div class="sv-read-body"><p id="watchNextLine" class="sv-read-line" hidden></p></div>
       </div>
-      <p class="sv-angle" id="watchAngle" hidden></p>
       <div id="watchChoice" class="sv-choice" role="group" aria-label="내 예상" hidden></div>
       <div class="sv-row sv-source">
         <span id="watchStamp"><span id="watchPast" hidden>직전 장면 · </span><span id="watchBasis"></span></span>
@@ -886,6 +897,23 @@ export function createWatch({
     const s = value == null ? '' : String(value)
     if (el.textContent !== s) el.textContent = s
   }
+  // How many players were found is detection, not commentary, so the count is
+  // only shown to the viewer who asks for it in the layout settings. That a
+  // position is an estimate always stays, because it changes what a dot means.
+  const mapCaption = (value) => {
+    const el = $('MapCaption')
+    const count = placement.status ? -1 : (value || '').search(/\s*\d+명|\s*·?\s*공 미확인/)
+    const shown = count < 0 ? value || '' : value.slice(0, count)
+    el.hidden = count >= 0 && !/추정/.test(shown)
+    if (el.textContent === (value || '') && el.firstChild?.textContent === shown) return
+    el.textContent = shown
+    if (count >= 0) {
+      const rest = doc.createElement('span')
+      rest.hidden = true
+      rest.textContent = value.slice(count)
+      el.append(rest)
+    }
+  }
   const put = (tag, value, cls = '') => {
     const el = doc.createElement(tag)
     el.textContent = value
@@ -894,7 +922,7 @@ export function createWatch({
   }
   const on = (id, fn, action = 'click') => $(id).addEventListener(action, fn)
   let source, logOpen = false, entries, current, active = false, recent = [], view, lastTime = -Infinity
-  let advance = commentaryClock(), pulse, detail, liveDetail, spacing, suspended, context
+  let advance = commentaryClock(), pulse, detail, liveDetail, spacing, suspended, context, held, quietUntil = null
   let focus = '', level = 'all', showMap = true, bare = false, teamKey, prior, inert = []
   let returnFocus, proof, native = false, transition = 0, recentKey, whyOpen = false, deskOpen = false
   player.dataset.watchSport = sport
@@ -1089,7 +1117,8 @@ export function createWatch({
     returnFocus(){
       const trigger=$('Settings').getClientRects().length ? $('Settings') : $('Layout')
       trigger.focus({preventScroll:true})
-    }
+    },
+    onStatus(){ drawn=undefined; if(source)paint() }
   })
   function dock() {
     spotPlayers()
@@ -2001,7 +2030,7 @@ export function createWatch({
     entries=null
     $('History').setAttribute('aria-expanded','false')
     advance=commentaryClock()
-    pulse = detail = liveDetail = spacing = context = null
+    pulse = detail = liveDetail = spacing = context = held = null
     toggleDetails(true,false)
     lastTime = -Infinity
     current = null
@@ -2011,6 +2040,7 @@ export function createWatch({
     placement.close()
     closeSettings()
     suspended=null
+    quietUntil=null
     clear()
     source = null
     if (newSource) {
@@ -2164,6 +2194,25 @@ export function createWatch({
     host.replaceChildren(...(host.hidden ? [] : items.map((s) => put('span', s))))
   }
 
+  // The spoken line sits in the row it answers. The other row is filled from
+  // the same moment, so both questions have an answer in one glance.
+  function placeRows(c,tone,angle) {
+    const read=c && tacticRead({...c,wait:null},sport)
+    const asking=!!c && toneKind(c,tone)==='next'
+    const spoken=$('Comment').parentElement
+    const row=asking ? $('NextLine').parentElement : $('SpeechNow')
+    if(spoken.parentElement!==row)row.insertBefore(spoken,asking ? $('NextLine') : $('Angle'))
+    const now=asking ? read?.now : ''
+    const next=asking || !c ? '' :
+      [!c.playStory?.result && c.next,read?.next].find(line=>line && line!==c[tone] && !angle.includes(line)) || ''
+    text('NowLine',now || '')
+    $('NowLine').hidden=!now
+    text('NextLine',next)
+    $('NextLine').hidden=!next
+    $('SpeechNext').hidden=!asking && !next
+    $('Tone').hidden=asking
+  }
+
   function narrate() {
     history()
     if (flowShown !== detail?.flow || flowSeekable !== source?.options.seekable) {
@@ -2218,7 +2267,9 @@ export function createWatch({
     const angle=c && !c.reply && !c.delayed && secondLine(c.playStory,c[view.tone])
     text('Angle',angle || '')
     $('Angle').hidden=!angle
-    text('Basis', c && [c.delayed && '방금', c.reply ? instant(c.reply.at)+' → '+instant(c.at) : stamp(c.at),c.state,c.source,c.plan].filter(Boolean).join(' · '))
+    placeRows(c,view?.tone,angle||'')
+    text('Basis', c && [c.delayed && '방금', c.reply ? instant(c.reply.at)+' → '+instant(c.at) : stamp(c.at),c.state,
+      placement.status && c.source,c.plan].filter(Boolean).join(' · '))
     const facts = cleanList(c?.facts)
     const others = Object.keys(voice).filter(k=>c?.[k] && k!==view.tone)
     $('Speech').dataset.tone = view?.tone || ''
@@ -2265,14 +2316,16 @@ export function createWatch({
     host.replaceChildren(put('span',state,'sv-spoken-status'),row)
     host.title=state
   }
+  const withStory = cue => context ? {...cue,playStory:context.story,readAt:stamp(context.frame.at)} : cue
   function paint() {
     const deskCapture=!active && source && capture?.()
     const health=shared.sync() || (deskCapture && !deskCapture.paused && !deskCapture.reviewing && deskCapture.health)
     const cue = current || {}
     const opts = source?.options || {}
     const waiting = level === 'off' ? '해설 꺼짐' :
-      (cue.wait && (cue.waitDetail || cue.wait) || (level === 'key' ? '주요 장면을 기다리고 있어요' :
-        cue.phase ? [label(cue),cue.phase,cue.source].filter(Boolean).join(' · ') : '경기 화면 대기'))
+      broadcastWait(cue.wait) || (!cue.wait && level !== 'key' && cue.phase ?
+        [label(cue),cue.phase].filter(Boolean).join(' · ') : waitingLine)
+    const reason = waiting === waitingLine && cue.wait ? cue.waitDetail || cue.wait : ''
     if (whyOpen && (bare || level==='off' || !current || (cue.wait&&!cue.soft && !(proof.archive&&(opts.endLabel||cue.reviewPeriod))) || (!proof.archive && proof.cue.scene!==cue.scene))) toggleDetails(false,false)
     narrate()
     displayChoice(opts)
@@ -2281,14 +2334,17 @@ export function createWatch({
     text('DeskHeld',deskOpen && detail ? '장면 고정 · '+instant(detail.at) : '')
     const status=pulse?.phase || cue.wait || cue.phase
     text('DeskNow',deskOpen ? ['지금',stamp(cue.t),status].filter(Boolean).join(' · ') : '')
-    text('DeskWait', detail ? '' : waiting)
+    text('DeskIdle', detail ? '' : waiting)
+    text('DeskReason', detail ? '' : reason)
+    $('DeskReason').hidden = !reason || !(cue.waitDetail || placement.status)
     const sides = cue.sides || []
     updateTeams(sides,kits.sync(!bare&&opts.kits,sides))
     const liveFeed=health ? [health.source,health.label].filter(Boolean).join(' · ') : opts.live && opts.source
     $('DeskFeed').title=health?.detail || ''
     text('DeskFeed',liveFeed || '')
     $('DeskFeed').hidden=!liveFeed
-    const interrupted = !context && cue.wait && (!cue.soft || (!pulse && !cue.situation))
+    const interrupted = !context && (placement.status || broadcastWait(cue.wait)) && cue.wait &&
+      (!cue.soft || (!pulse && !cue.situation))
     text('Status', interrupted ? cue.wait : opts.source || (opts.live ? '실시간' : '다시보기'))
     const nowLabel = pulse && pulse.phase && (!view || view.cue.phase !== pulse.phase || view.cue.side !== pulse.side)
     const showPulse = nowLabel && level !== 'off' && (level !== 'key' || priority(pulse) >= 2)
@@ -2316,10 +2372,11 @@ export function createWatch({
       $,
       text,
       active && !bare && level !== 'off' && !view && $('Wrapup').hidden,
-      context ? {...cue,playStory:context.story,readAt:stamp(context.frame.at)} : cue,
+      withStory(cue),
       sport,
       level,
-      opts.endLabel
+      opts.endLabel,
+      { read: held?.read || null, status: placement.status }
     )
     if (previousLane !== view) previousLane = null
     if (view && !view.cue.delayed && !view.cue.reply && !ongoingLane(view.cue, cue)) previousLane = view
@@ -2397,7 +2454,7 @@ export function createWatch({
     const shownBoard = hold ? lastMap.board : cue.board
     const cropped = !sceneCaption && mode === 'follow' && !!shownBoard?.screen
     const fallback = !sceneCaption && !cropped && mode !== 'flat'
-    mini.display(visible, !!(sceneCaption || shownBoard), cue.wait, sceneCaption ? mode : '', cropped)
+    mini.display(visible, !!(sceneCaption || shownBoard), cue.wait, sceneCaption ? mode : '', cropped, placement.status)
     const reviewingGoal = !!(sceneCaption && cue.leadIn)
     map.classList.toggle('sv-current-map', reviewingGoal)
     map.classList.toggle('sv-image-view', cropped || fallback)
@@ -2415,11 +2472,11 @@ export function createWatch({
     if (sceneCaption) {
       lastMap = null
       radar(null, false)
-      text('MapCaption', reviewingGoal ? '현재 영상 · ' + stamp(source.t) : sceneCaption)
+      mapCaption(reviewingGoal ? '현재 영상 · ' + stamp(source.t) : sceneCaption)
       return
     }
     if (map.hidden) {
-      text('MapCaption', '')
+      mapCaption('')
       lastMap = null
       radar(null, false)
       return
@@ -2427,19 +2484,18 @@ export function createWatch({
     if (anchor) {
       radar(anchor,false,true)
       lastMap=anchor
-      text('MapCaption',title)
+      mapCaption(title)
       return
     }
     if (hold) {
       const { players, size, screen, diamond, foul } = lastMap.board
       radar({ ...lastMap, board: { players, size, screen, diamond, foul } }, false)
-      text('MapCaption', fallback ? '직전 위치 · 2D' : '직전 선수 위치')
+      mapCaption(fallback ? '직전 위치 · 2D' : '직전 선수 위치')
     } else {
       const board = playing && source?.options.liveMap?.(cue)
       lastMap = board ? { ...cue, board } : cue
       radar(lastMap, !board && playing && source?.options.smooth !== false)
-      text(
-        'MapCaption',
+      mapCaption(
         cropped || fallback
           ? title
           : board?.players?.some((p) => p.outside)
@@ -2471,7 +2527,8 @@ export function createWatch({
     // is covered. A question the viewer could not read gets no answer.
     const width=active && (whyOpen || logOpen) ? hud.clientWidth : 0
     const readable=!bare && !doc.hidden && (active ? !(width>0 && width<=740) : !deskOpen)
-    const next=advance(cue,Boolean(options.playing),level,readable,source.pausedHere)
+    if(quietUntil!=null && t>=quietUntil)quietUntil=null
+    const next=advance(cue,Boolean(options.playing),quietUntil==null?level:'off',readable,source.pausedHere)
     view=next.view
     const lastPick=choices.history()[0]
     choices.update(cue,next,readable && level==='all' && !options.endLabel)
@@ -2480,6 +2537,7 @@ export function createWatch({
     recent=next.recent
     // This optional view does not advance the clock or open a dialogue.
     context=options.endLabel ? null : readingFrame(cue,context,options.playing,level)
+    held=options.endLabel ? null : steadyRead(withStory(cue),sport,held,options.playing)
     const quiet=context && (!next.detail || next.detail.inconclusive || next.detail.passive)
     const layout=quiet ? shapeDetail(context) :
       level==='all' && !next.detail && !options.endLabel && measuredLayout(cue)
@@ -2496,7 +2554,7 @@ export function createWatch({
   function update(t, read, options = {}) {
     if (!Number.isFinite(t)) return
     const jump = source && (t < source.t - 0.0001 || t - source.t > 1.5)
-    if (jump || options.discontinuity) clear()
+    if (jump || options.discontinuity) { quietUntil = null; clear() }
     const wasPlaying = source?.options.playing
     const renderingChanged=source?.options.smooth!==options.smooth ||
       (active && showMap && options.liveMap && source?.options.sampleAt!==options.sampleAt) ||
@@ -2535,6 +2593,14 @@ export function createWatch({
     // The live ball tracker can advance between commentary samples.
     refreshMini() {
       if (active && showMap && !bare && !disposed) updateMap()
+    },
+    // An example opens just before a named play. Until then only the two
+    // lines are up, so the first spoken comment is the play itself.
+    leadIn(until) {
+      if (!Number.isFinite(until) || !source || source.t >= until) return
+      quietUntil = until
+      clear()
+      sample()
     },
     enter, leave, reset, update, showTools, dispose, audio
   }

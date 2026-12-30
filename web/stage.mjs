@@ -374,8 +374,10 @@ export function replayStage(item, data, source, { onSeek, onPlay, onPhase }) {
     flow.setAttribute('aria-pressed', 'true')
     if (callback == null) callback = requestAnimationFrame(tick)
   }
-  flow.onclick = async () => {
-    if (virtual || !video.paused || callback != null) return holdFrame()
+  const moving = () => virtual || !video.paused || callback != null
+  flow.onclick = () => (moving() ? holdFrame() : start())
+  async function start() {
+    if (moving()) return
     if (t >= data.end - 0.001) onSeek(data.start)
     if (!connected) {
       virtual = true
@@ -417,6 +419,10 @@ export function replayStage(item, data, source, { onSeek, onPlay, onPhase }) {
     root,
     pause: holdFrame,
     watch: (native = false) => watch.enter(native),
+    play(key) {
+      watch.leadIn(key)
+      return start()
+    },
     show(secs, fromMedia) {
       t = secs
       if (!fromMedia) {

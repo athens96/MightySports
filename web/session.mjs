@@ -253,6 +253,7 @@ export function createReplay(item, data, { source, button, el, enter: open, at }
   return {
     root,
     watch: stage.watch,
+    play: stage.play,
     close() {
       pause()
       stage.close()

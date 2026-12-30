@@ -827,6 +827,7 @@ export function mountCourt(doc, options = {}) {
   function stopSharing() {
     if (sharing()) onEnded()
   }
+  const onShow = () => !win.frameElement?.closest('[hidden]')
   function setConfig(keepMovie=false) {
     if (s.history) s.history.record.broadcastSpeech = watch.audio.snapshot().broadcastSpeech
     watch.audio.bind()
@@ -967,6 +968,13 @@ export function mountCourt(doc, options = {}) {
               s.history.events.length +
               '개. JSON으로 저장하면 원본 영상 없이도 복기할 수 있습니다.'
           )
+          // A recording is ready once it has been read to the end. Start from
+          // the beginning, unless the viewer has gone back to the home page.
+          if (file && !fault && !job.signal.aborted && $('watchAtStart').checked && onShow()) {
+            goto(s.start)
+            watch.enter(false)
+            play()
+          }
         }
         if (fault) fail(fault)
       }
@@ -1091,7 +1099,7 @@ export function mountCourt(doc, options = {}) {
     if (offline) throw Error('영상 분석은 로컬 서버에서 시작하세요.')
     clear()
     setConfig()
-    $('watchAtStart').checked=view==='screen' && !!watchWhenReady
+    $('watchAtStart').checked=!!watchWhenReady
     $('choose').hidden = view === 'screen'
     if (match === 'doubles' && !basket) $('match').value = match
     if (file) await inputs.file(file)
@@ -1390,7 +1398,11 @@ export function mountCourt(doc, options = {}) {
   )
   ready.catch(fail)
   return { ready, open, active, sharing, pause, snapshot, stopSharing, dispose,
-    watch: (on, native = false) => on ? watch.enter(native) : watch.leave()
+    watch: (on, native = false) => on ? watch.enter(native) : watch.leave(),
+    play(key) {
+      watch.leadIn(key)
+      if (!s.playing) play()
+    }
   }
 }
 

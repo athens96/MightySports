@@ -2331,7 +2331,7 @@ function arrangeSetup() {
   $('editor').classList.add('sv-setup')
   $('matchSettings').append($('formError'), $('commit').parentElement)
 }
-function newMatch(initialFile = null, voiceExample = false) {
+function newMatch(initialFile = null, voiceExample = false, watchWhenReady = false) {
   if (job || preparing) return toast('진행 중인 경기의 분석을 먼저 마치세요.')
   if (offline) {
     open(
@@ -2347,7 +2347,7 @@ function newMatch(initialFile = null, voiceExample = false) {
     region = null,
     previewURL = ''
   editor(
-    '새 영상 분석',
+    watchWhenReady ? '녹화로 관전' : '새 영상 분석',
     `
     <section class="sv-setup-scene" aria-label="분석할 장면">
       <div class="sv-setup-title"><h3>분석할 장면</h3>
@@ -2406,6 +2406,7 @@ function newMatch(initialFile = null, voiceExample = false) {
          <small>자동 구분은 진한 색을 홈으로 시작합니다. 분석 후 전술 보드에서 바꿀 수 있습니다.</small>
         </div>
       </details>
+      <label class="check"><input id="watchAtStart" type="checkbox" name="watchAtStart" ${watchWhenReady===true?'checked':''}>준비되면 전체창으로 관전</label>
       <p class="muted">이 기기에서 처리합니다. 분석 후에는 기록만 보관하며, 중간에 멈춰도 그 시점까지 저장할 수 있습니다.</p>
     </section>`,
     '분석 시작',
@@ -2431,7 +2432,7 @@ function newMatch(initialFile = null, voiceExample = false) {
         shirts: !!d.shirts,
         colors: d.manual ? [d.first, d.second] : null
       }
-      await analyze(chosen, cfg, audio.settings())
+      await analyze(chosen, cfg, audio.settings(), !!d.watchAtStart)
     }
   )
   arrangeSetup()
@@ -2650,7 +2651,7 @@ function shareScreen(watchWhenReady = false) {
       <label class="check"><input type="checkbox" name="pose" ${poseModels.length ? 'checked' : 'disabled'}>발목과 공 대조 ${poseModels.map(modelName).join(' + ')}</label>
       <label class="check"><input type="checkbox" name="ocr" checked>점수판과 득점 자막 읽기</label>
       <label class="check"><input type="checkbox" name="shirts">등번호 후보 찾기</label>
-      <label class="check"><input id="watchAtStart" type="checkbox" name="watchAtStart" ${watchWhenReady===true?'checked':''}>첫 분석부터 전체창 관전</label>
+      <label class="check"><input id="watchAtStart" type="checkbox" name="watchAtStart" ${watchWhenReady===true?'checked':''}>준비되면 전체창으로 관전</label>
       <small>분석 창을 보이게 두세요. 지연되거나 멈춘 구간은 공백으로 남습니다. 원본 화면과 소리는 녹화하지 않습니다. 확정 자막은 경기 기록에 보관할 수 있습니다.</small>
     </section>`,
     '경기 기록 시작',
@@ -2753,7 +2754,7 @@ function busy(value) {
   lockSources(value)
   show('progress', value)
 }
-async function analyze(file, cfg, audio) {
+async function analyze(file, cfg, audio, watchAtStart = false) {
   if (job || preparing) throw Error('진행 중인 분석을 먼저 마치세요.')
   const ext = file.name.match(/\.[a-zA-Z0-9]+$/)?.[0]
   if (!ext || file.size > 32 * 1024 ** 3)
@@ -2773,7 +2774,7 @@ async function analyze(file, cfg, audio) {
       body: file
     })
     uploadURL = URL.createObjectURL(file)
-    monitor(answer.id, file.name, file, false, audio)
+    monitor(answer.id, file.name, file, watchAtStart, audio)
   } finally {
     preparing = false
     if (!job) busy(false)
@@ -2899,7 +2900,7 @@ async function poll() {
         if (movie && video.readyState >= 1) video.currentTime = timeNow
       }
       refresh(true)
-      if(task.watchAtStart) {
+      if(task.watchAtStart && sharing) {
         task.watchAtStart=false
         const openWatch=()=>{
           if(job===task && sharing?.alive && follow && !watch.active)watch.enter(false)
@@ -2929,7 +2930,15 @@ async function poll() {
       }
       if (task.started) {
         text('sourceTag', phase === 'done' ? '분석 완료' : '부분 기록')
-        if (follow && !coach.active && !watch.active) seek(record.settings.start)
+        if (follow && !coach.active && !watch.active) {
+          seek(record.settings.start)
+          // A recording is ready once it has been read to the end. Do not
+          // start it behind the home page or an open dialog.
+          if (task.watchAtStart && phase === 'done' && !dialog.open && !window.frameElement?.closest('[hidden]')) {
+            watch.enter(false)
+            if (!playing) toggle()
+          }
+        }
         else if (watch.active) {
           // Preserve the events the viewer saw. Ending capture does not
           // imply the match has finished or that they want to rewind.
@@ -3099,6 +3108,10 @@ if (embedded) {
   window.pitchlog = Object.freeze({
     ready,
     watch: (on, native = false) => on ? watch.enter(native) : watch.leave(),
+    play(key) {
+      watch.leadIn(key)
+      if (!playing) return toggle()
+    },
     pause: stop,
     active: () => Boolean(job || preparing || opening || pendingShare?.alive),
     sharing: () => Boolean(sharing?.alive || pendingShare?.alive),
@@ -3122,7 +3135,7 @@ if (embedded) {
           const example = new File([await response.blob()], '프리킥 · 한국어 합성 해설.mp4', {type: 'video/mp4'})
           return newMatch(example, true)
         }
-        if (target.view === 'new') return newMatch(target.file)
+        if (target.view === 'new') return newMatch(target.file, false, target.watchWhenReady === true)
         if (target.view === 'screen') return shareScreen(target.watchWhenReady)
         await openRecord(target)
         setCamera(target.camera)
