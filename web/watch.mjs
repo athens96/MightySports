@@ -3,7 +3,7 @@ import { followFlank, flankPicture, followOutlet, followChannel, followGroup, fo
 import { repeatedPlays } from './watch-repeat.mjs'
 import { nextChoice, choiceRow, choiceSummary } from './watch-choice.mjs'
 import { briefMarkup, miniMarkup, liveBrief, miniControls, readingFrame, secondLine } from './watch-mini.mjs'
-import { broadcastWait, lacking, plainCaption, pointedPlayer, rowNames, settledState, steadyRead, tacticRead, undecided, unsaid, waitingLine } from './watch-lines.mjs'
+import { broadcastWait, lacking, plainCaption, plainPhase, pointedPlayer, rowNames, settledState, steadyRead, tacticRead, undecided, unsaid, waitingLine } from './watch-lines.mjs'
 import { layoutPanel, watchLayout } from './watch-layout.mjs'
 import { watchNotes } from './watch-notes.mjs'
 import { voicePanel } from './watch-voice.mjs'
@@ -2239,7 +2239,7 @@ export function createWatch({
       $('DeskLead').hidden=!lead
       text('DeskClub',c && label(c))
       displayDirection('DeskDirection',c,c?.side)
-      text('DeskPhase',c?.phase)
+      text('DeskPhase',plainPhase(c?.phase))
       text('DeskTags',c?.tactics?.length ? c.plan : c && tags(c))
       expandDeskTactics=tacticsPanel($('DeskTactics'),c,true)
       text('DeskAt',c && (c.clock ? c.clock+' · 영상 ' : '') + stamp(c.at) + ' 기준')
@@ -2267,7 +2267,7 @@ export function createWatch({
     drawn = view
     const c = view?.cue
     text('Club', c && label(c))
-    text('Phase', c?.phase)
+    text('Phase', plainPhase(c?.phase))
     text('Tags', c && tags(c))
     displayDuel($('Duel'),c,true)
     text('Tone', view && toneLabel(c,view.tone))
@@ -2334,7 +2334,7 @@ export function createWatch({
     const opts = source?.options || {}
     const waiting = level === 'off' ? '해설 꺼짐' :
       broadcastWait(cue.wait) || (!cue.wait && !undecided(cue) && level !== 'key' && cue.phase ?
-        [label(cue),cue.phase].filter(Boolean).join(' · ') : waitingLine)
+        [label(cue),plainPhase(cue.phase)].filter(Boolean).join(' · ') : waitingLine)
     const reason = waiting === waitingLine && cue.wait ? cue.waitDetail || cue.wait : ''
     if (whyOpen && (bare || level==='off' || !current || (cue.wait&&!cue.soft && !(proof.archive&&(opts.endLabel||cue.reviewPeriod))) || (!proof.archive && proof.cue.scene!==cue.scene))) toggleDetails(false,false)
     narrate()
@@ -2363,7 +2363,7 @@ export function createWatch({
     const statusStory = context?.lapsed || resting ? null : context?.live || context?.story
     const state = statusStory ? [statusStory.previous?'직전':'지금',label({...cue,side:statusStory.side}),statusStory.title].filter(Boolean).join(' · ') :
       cue.situation || (showPulse || trend ?
-      [showPulse ? '지금':'최근',showPulse ? label(pulse) : flow?.scope || label(pulse),showPulse && pulse.phase,trend,trend && flow?.space?.short].filter(Boolean).join(' · ') : '')
+      [showPulse ? '지금':'최근',showPulse ? label(pulse) : flow?.scope || label(pulse),showPulse && plainPhase(pulse.phase),trend,trend && flow?.space?.short].filter(Boolean).join(' · ') : '')
     showStatus(state,cue.diamondState)
     updateNow()
     const time=stamp(cue.t)

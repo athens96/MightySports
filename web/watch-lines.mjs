@@ -40,6 +40,7 @@ const renamed = {
   '후속 주루 움직임': '이어지는 주루',
   '종료 자막': '경기 종료'
 }
+export const plainPhase = (phase) => renamed[phase] || phase
 
 // The first matching row wins, so specific plays come before broad ones.
 const plays = {
@@ -99,17 +100,18 @@ const plays = {
   ],
   baseball: [
     [/종료/, '경기가 끝났어요.', ''],
-    [/동점|역전|리드|추가/, '주자가 들어와 점수가 바뀌었어요.', '다음 타자와 남은 주자의 출발 자리를 보세요.'],
+    [/동점|역전|리드|추가/, '주자가 들어와 점수가 바뀌었어요.', '다음 타자가 이어서 출루하는지 보세요.'],
     [/두 아웃/, '두 아웃이라 주자는 타구를 보자마자 뛸 수 있어요.', '주자의 첫발과 외야에서 홈으로 오는 송구를 보세요.'],
     [/병살/, '땅볼 하나로 두 명이 잡힐 수 있어요.', '공을 잡은 수비가 2루로 먼저 던지는지 보세요.'],
     [/땅볼/, '내야로 굴러간 공을 1루로 던지는 장면이에요.', '타자의 발과 1루 송구 중 어느 쪽이 빠른지 보세요.'],
     [/번트/, '배트를 눕혀 수비를 앞으로 끌어내요.', '공을 잡은 수비가 1루와 2루 중 어디로 던지는지 보세요.'],
+    [/2루 접근$/, '주자가 2루로 뛰고 있어요.', '베이스에 들어간 수비와 송구가 만나는 순간을 보세요.'],
     [/2루/, '주자가 2루로 향하고 수비가 베이스를 맡아요.', '베이스에 들어간 수비와 송구가 만나는 순간을 보세요.'],
     [/슬라이딩/, '주자가 베이스로 몸을 던졌어요.', '수비의 글러브와 주자의 발 중 무엇이 먼저인지 보세요.'],
     [/타자 출발|타자 주루/, '타자가 1루로 뛰기 시작했어요.', '공을 잡은 수비가 어느 베이스로 던지는지 보세요.'],
-    [/홈에서 시작한 송구/, '포수 쪽에서 베이스로 던지는 장면이에요.', '주자의 발과 베이스를 맡은 수비를 보세요.'],
+    [/1루 쪽 주루/, '주자가 1루 쪽으로 뛰고 있어요.', '송구가 도착할 때 주자의 발이 어디인지 보세요.'],
     [/1루/, '1루에서 주자와 송구가 겨루는 장면이에요.', '송구가 도착할 때 주자의 발이 어디인지 보세요.'],
-    [/송구/, '수비가 베이스로 던지는 장면이에요.', '던지는 곳과 주자가 향하는 베이스를 함께 보세요.'],
+    [/송구/, '수비가 공을 던졌어요.', '공이 향하는 베이스와 그쪽으로 뛰는 선수를 함께 보세요.'],
     [/타석에서 나간|타구/, '배트에 맞은 공이 필드로 나갔어요.', '타자의 첫발과 공을 잡으러 가는 수비를 보세요.'],
     [/주루|주자 움직임/, '주자가 다음 베이스로 뛰고 있어요.', '공을 잡은 수비가 던지는 베이스를 보세요.'],
     [/스윙/, '타자가 배트를 휘둘렀어요.', '맞았다면 타자의 첫발과 내야수의 송구를 보세요.'],
@@ -189,16 +191,20 @@ function recovery(cue) {
   if (off <= 1.2) return { next: '친 선수는 가운데로 돌아왔어요. 상대가 어느 쪽을 노리는지 보세요.', force: true }
 }
 
-function emptyBases(cue) {
-  if (cue.diamondState?.bases !== 0 || !/풀카운트|두 아웃/.test(cue.phase)) return
+// With nobody on, or when the bases could not be read, no runner is promised.
+function onBase(cue) {
+  const bases = cue.diamondState?.bases
+  if (bases && /동점|역전|리드|추가/.test(cue.phase)) return { next: '다음 타자와 남은 주자의 출발 자리를 보세요.', force: true }
+  const full = /풀카운트/.test(cue.phase)
+  if (full ? bases : bases !== 0 || !/두 아웃/.test(cue.phase)) return
   return {
-    now: /풀카운트/.test(cue.phase) ? '' : '두 아웃에 주자가 없어 타자부터 살아 나가야 해요.',
+    now: full ? '' : '두 아웃에 주자가 없어 타자부터 살아 나가야 해요.',
     next: '치고 나서 1루로 떼는 첫발과 내야 송구를 보세요.',
     whole: true
   }
 }
 
-const measured = { soccer: pressure, basketball: weakSide, tennis: recovery, baseball: emptyBases }
+const measured = { soccer: pressure, basketball: weakSide, tennis: recovery, baseball: onBase }
 
 function looseBall(cue) {
   // Nobody is known to have the ball. Say only what the players' places show,
@@ -232,7 +238,7 @@ export function tacticRead(cue, sport) {
   }
   if (cue.wait) return sport === 'basketball' ? looseBall(cue) : null
   if (!cue.phase || undecided(cue) || searching.test(cue.phase)) return null
-  const title = renamed[cue.phase] || cue.phase
+  const title = plainPhase(cue.phase)
   const received = sport === 'tennis' && / 대응$/.test(title)
   const row = table.find(([pattern]) => pattern.test(title))
   const [, now, next, open] = row
