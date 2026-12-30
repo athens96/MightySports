@@ -3,7 +3,7 @@ import { followFlank, flankPicture, followOutlet, followChannel, followGroup, fo
 import { repeatedPlays } from './watch-repeat.mjs'
 import { nextChoice, choiceRow, choiceSummary } from './watch-choice.mjs'
 import { briefMarkup, miniMarkup, liveBrief, miniControls, readingFrame, secondLine } from './watch-mini.mjs'
-import { broadcastWait, rowNames, steadyRead, tacticRead, waitingLine } from './watch-lines.mjs'
+import { broadcastWait, plainCaption, rowNames, settledState, steadyRead, tacticRead, undecided, unsaid, waitingLine } from './watch-lines.mjs'
 import { layoutPanel, watchLayout } from './watch-layout.mjs'
 import { watchNotes } from './watch-notes.mjs'
 import { voicePanel } from './watch-voice.mjs'
@@ -291,7 +291,7 @@ export function currentSelection(cue,t=cue?.t) {
   const story=cue?.playStory
   const c=layout && story?.comparison ? {...layout,playStory:story,
     facts:[...layout.facts,'두 선수를 잇는 선은 실제로 패스한 경로가 아니에요.']} :
-    story?.shape ? shapeDetail({frame:cue,story}) : cue?.wait ? layout : cue
+    story?.shape ? shapeDetail({frame:cue,story}) : cue?.wait ? layout : undecided(cue) ? null : cue
   if(c && !c.wait && Number.isFinite(c.at) && c.at<=t && c.t<=t && c.phase &&
     (c.board || c.guide || c.facts?.length || c.duel || c.tactics?.length || lineOptions(c).length))return c
 }
@@ -314,7 +314,7 @@ export function selectComment(cue, previous, playing, level, spoken = []) {
   const urgent = (priority(cue) >= 3 || cue.playStory?.attempt) && previous?.identity !== identity &&
     (!playing || !spoken.some(v=>v.identity===identity))
   if (same && !urgent && age < previous.hold) return previous
-  if (cue.wait || cue.playStory?.shape || (cue.passive && playing) || (level === 'key' && !important)) return null
+  if (cue.wait || undecided(cue) || cue.playStory?.shape || (cue.passive && playing) || (level === 'key' && !important)) return null
   const choices = lineOptions(cue).filter(k=>!cue.reply || !cue.prefer || k===cue.prefer)
   if (!choices.length) return null
   // Time to actually watch. A routine phase may remain in the score strip
@@ -520,16 +520,18 @@ export function commentaryClock() {
     prior=t
     const major = priority(cue)>=2
     const tell = level !== 'off' && (level!=='key'||major)
-    if (cue.wait || !tell) {
+    // No verdict yet is a short pause in the reading, like a hidden ball.
+    const unsure = undecided(cue), brief = cue.soft || unsure
+    if (cue.wait || unsure || !tell) {
       candidate=null
-      if (!cue.soft || !pulse || pulse.scene!==cue.scene || t-pulse.t>.7) pulse=null
+      if (!brief || !pulse || pulse.scene!==cue.scene || t-pulse.t>.7) pulse=null
     } else {
       if (!candidate || candidate.phase!==cue.phase || candidate?.side!==cue.side || candidate?.scene!==cue.scene) candidate=cue
       if (!playing || major || t-candidate.t>=.32) pulse=cue
       else if (!pulse || pulse.scene!==cue.scene || t-pulse.t>.65) pulse=null
     }
-    if (!tell || cue.wait || !lineOptions(cue).length) {
-      if (!tell || !cue.soft || !detail || detail.scene!==cue.scene || t-detail.t>.55) detail=null
+    if (!tell || cue.wait || unsure || !lineOptions(cue).length) {
+      if (!tell || !brief || !detail || detail.scene!==cue.scene || t-detail.t>.55) detail=null
     } else if (!playing || !detail || detail.scene!==cue.scene || t-detail.t>=.75 ||
         (major && signature(detail)!==signature(cue)) || (pulse===cue && detail.phase!==cue.phase)) {
       detail=cue
@@ -899,12 +901,14 @@ export function createWatch({
   }
   // How many players were found is detection, not commentary, so the count is
   // only shown to the viewer who asks for it in the layout settings. That a
-  // position is an estimate always stays, because it changes what a dot means.
+  // position is an estimate, or a place on the picture rather than the court,
+  // always stays, because it changes what a dot means.
   const mapCaption = (value) => {
     const el = $('MapCaption')
-    const count = placement.status ? -1 : (value || '').search(/\s*\d+명|\s*·?\s*공 미확인/)
+    if (!placement.status) value = plainCaption(value)
+    const count = placement.status ? -1 : (value || '').search(/\s*(·\s*)?(선수\s*)?\d+명|\s*·?\s*공 미확인|\s*·\s*공$/)
     const shown = count < 0 ? value || '' : value.slice(0, count)
-    el.hidden = count >= 0 && !/추정/.test(shown)
+    el.hidden = count >= 0 && !/추정|화면 위치/.test(shown)
     if (el.textContent === (value || '') && el.firstChild?.textContent === shown) return
     el.textContent = shown
     if (count >= 0) {
@@ -2202,10 +2206,11 @@ export function createWatch({
     const spoken=$('Comment').parentElement
     const row=asking ? $('NextLine').parentElement : $('SpeechNow')
     if(spoken.parentElement!==row)row.insertBefore(spoken,asking ? $('NextLine') : $('Angle'))
-    const now=asking ? read?.now : ''
+    const shown=[c?.[tone],angle].join(' ')
+    const now=asking ? unsaid(read?.now,shown) : ''
     const next=asking || !c ? '' :
-      [!c.playStory?.result && c.next,read?.next].find(line=>line && line!==c[tone] && !angle.includes(line)) || ''
-    text('NowLine',now || '')
+      [!c.playStory?.result && c.next,read?.next].map(line=>unsaid(line,shown)).find(Boolean) || ''
+    text('NowLine',now)
     $('NowLine').hidden=!now
     text('NextLine',next)
     $('NextLine').hidden=!next
@@ -2268,7 +2273,7 @@ export function createWatch({
     text('Angle',angle || '')
     $('Angle').hidden=!angle
     placeRows(c,view?.tone,angle||'')
-    text('Basis', c && [c.delayed && '방금', c.reply ? instant(c.reply.at)+' → '+instant(c.at) : stamp(c.at),c.state,
+    text('Basis', c && [c.delayed && '방금', c.reply ? instant(c.reply.at)+' → '+instant(c.at) : stamp(c.at),placement.status ? c.state : settledState(c.state),
       placement.status && c.source,c.plan].filter(Boolean).join(' · '))
     const facts = cleanList(c?.facts)
     const others = Object.keys(voice).filter(k=>c?.[k] && k!==view.tone)
@@ -2323,7 +2328,7 @@ export function createWatch({
     const cue = current || {}
     const opts = source?.options || {}
     const waiting = level === 'off' ? '해설 꺼짐' :
-      broadcastWait(cue.wait) || (!cue.wait && level !== 'key' && cue.phase ?
+      broadcastWait(cue.wait) || (!cue.wait && !undecided(cue) && level !== 'key' && cue.phase ?
         [label(cue),cue.phase].filter(Boolean).join(' · ') : waitingLine)
     const reason = waiting === waitingLine && cue.wait ? cue.waitDetail || cue.wait : ''
     if (whyOpen && (bare || level==='off' || !current || (cue.wait&&!cue.soft && !(proof.archive&&(opts.endLabel||cue.reviewPeriod))) || (!proof.archive && proof.cue.scene!==cue.scene))) toggleDetails(false,false)
@@ -2332,11 +2337,11 @@ export function createWatch({
     $('DeskScene').hidden = !detail
     $('DeskWait').hidden = !!detail
     text('DeskHeld',deskOpen && detail ? '장면 고정 · '+instant(detail.at) : '')
-    const status=pulse?.phase || cue.wait || cue.phase
+    const status=pulse?.phase || (placement.status ? cue.wait || cue.phase : cue.wait ? broadcastWait(cue.wait) : undecided(cue) ? '' : cue.phase)
     text('DeskNow',deskOpen ? ['지금',stamp(cue.t),status].filter(Boolean).join(' · ') : '')
     text('DeskIdle', detail ? '' : waiting)
     text('DeskReason', detail ? '' : reason)
-    $('DeskReason').hidden = !reason || !(cue.waitDetail || placement.status)
+    $('DeskReason').hidden = !reason || !placement.status
     const sides = cue.sides || []
     updateTeams(sides,kits.sync(!bare&&opts.kits,sides))
     const liveFeed=health ? [health.source,health.label].filter(Boolean).join(' · ') : opts.live && opts.source

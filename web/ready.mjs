@@ -17,8 +17,11 @@ export function watchBlock(sport, way, { asked, engines, browser }) {
   return null
 }
 
+// The share step refuses without getDisplayMedia, so its absence is a reason
+// here too. Only a page that cannot even say whether it is secure is unknown.
 function canShare(browser) {
-  if (browser?.isSecureContext === false) return false
+  const secure = browser?.isSecureContext
   const devices = browser?.navigator?.mediaDevices
-  return !devices || typeof devices.getDisplayMedia === 'function'
+  if (typeof devices?.getDisplayMedia === 'function') return secure !== false
+  return secure === undefined && !devices
 }

@@ -11,6 +11,16 @@ const onAir =
 export const broadcastWait = (wait) => (wait && onAir.test(wait) ? wait : '')
 export const publicWait = (wait) => broadcastWait(wait) || waitingLine
 
+// The reader has a picture but has not decided what it shows. Its own notes on
+// that are for the analysis screen. The answer to an earlier question is
+// different: that one was confirmed.
+const deciding = /확인 중|미확인|보류/
+export const undecided = (cue) => !!cue && !cue.reply && (!!cue.inconclusive || deciding.test(cue.phase || ''))
+export const settledState = (state) => (deciding.test(state || '') ? '' : state)
+// How a position was measured is an analysis note. That it is an estimate is not.
+export const plainCaption = (value) =>
+  (value || '').replace(/자동 투영|경기장 선 보정/, '위치 추정').replace('위치 추정 · 위치 추정', '위치 추정')
+
 const searching = /확인 중|이동 확인|관측|기준점|추적|대기$|근처 움직임|화면 속 두 선수|선수의 (위치|간격)/
 const renamed = {
   '공격 방향 미설정': '공격 전개',
@@ -206,7 +216,7 @@ export function tacticRead(cue, sport) {
     return { side: story.side, title: story.title, now, next, timed: !!story.shape }
   }
   if (cue.wait) return sport === 'basketball' ? looseBall(cue) : null
-  if (!cue.phase || cue.inconclusive || searching.test(cue.phase)) return null
+  if (!cue.phase || undecided(cue) || searching.test(cue.phase)) return null
   const title = renamed[cue.phase] || cue.phase
   const received = sport === 'tennis' && / 대응$/.test(title)
   const row = table.find(([pattern]) => pattern.test(title))
@@ -226,6 +236,10 @@ export function tacticRead(cue, sport) {
     next: ((open || live?.whole || live?.force) && live?.next) || next
   }
 }
+
+// What is left to say once some sentences are already on the card.
+export const unsaid = (line, shown) =>
+  (line || '').split(/(?<=[.?!])\s+/).filter((sentence) => sentence && !shown.includes(sentence)).join(' ')
 
 const shortest = 2.4
 const patience = 1.2
