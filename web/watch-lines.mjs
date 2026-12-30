@@ -4,6 +4,11 @@
 export const waitingLine = '다음 장면 기다리는 중'
 export const rowNames = { now: '지금 전술', next: '다음에 볼 곳' }
 
+// The screen before a match has one button in every sport, and it names what
+// comes next. Reading a video without watching it is still an analysis.
+export const setupWords = (watching, analyse = '분석 시작') =>
+  watching ? { title: '관전 준비', start: '관전 시작' } : { title: '분석 준비', start: analyse }
+
 // Reasons a viewer can see for themselves on the broadcast. Anything else is
 // the analyser waiting for players or the ball, which is not a comment.
 const onAir =

@@ -26,6 +26,7 @@ import { motionEnabled } from './park.mjs'
 import { watchPark } from './park-renderer.mjs'
 import { pictureClock } from '../../../web/watch-motion.mjs'
 import { createWatch } from '../../../web/watch.mjs'
+import { setupWords } from '../../../web/watch-lines.mjs'
 import { diamondWatch } from './diamond-watch.mjs'
 import { watchExamples } from './watch-examples.mjs'
 import { parkReading } from './park-names.mjs'
@@ -168,11 +169,18 @@ function warn(message = '') {
   get('error').textContent = message
 }
 
+// Only the viewer's own broadcast or recording goes on to the full window. The
+// bundled examples have their own way in.
+const ownMatch = () => Boolean(stream || inputFile || !get('screenIntro').hidden)
+const toWatch = () => get('watchAtStart').checked && !running && ownMatch()
+
 function render(full = true) {
   const live = source === 'screen'
   const hasImage = Boolean(video.videoWidth && source && !busy)
-  get('screenArea').hidden = !live
-  get('watchSetup').hidden = !(stream || inputFile) || running
+  const words = setupWords(toWatch(), '')
+  get('setupTitle').textContent = words.title
+  get('screenArea').hidden = get('layoutHint').hidden = !live
+  get('watchSetup').hidden = !ownMatch() || running
   get('autoBoardControl').hidden = !(live || source === 'file') || (!!board && !canRescan())
   get('autoBoard').disabled = busy || running || editing
   const auto = get('autoBoard').checked && !get('autoBoardControl').hidden
@@ -194,6 +202,7 @@ function render(full = true) {
     live,
     ready: hasImage && (Boolean(board) || vision.supported),
     hasBoard: !!board,
+    startLabel: words.start,
     hasLamps: board?.boxes.balls || board?.boxes.countDigits
   })
   get('layoutActions').hidden ||= !source
@@ -408,11 +417,17 @@ function releaseSource() {
 }
 
 function boardTip() {
+  if (toWatch() && (board || vision.supported))
+    return tip(
+      source === 'screen'
+        ? '관전 시작을 누르면 전체창에서 바로 봅니다. 이 창도 화면에 보이게 두세요.'
+        : '관전 시작을 누르면 전체창에서 처음부터 봅니다.'
+    )
   const msg = board
     ? '동작과 점수판을 함께 분석합니다. '
     : vision.supported
       ? '동작 분석 시작을 누르면 선수와 공을 자동으로 찾습니다. 점수판 설정은 선택 사항입니다. '
-      : '점수판이 보이는 장면에서 점수판 설정을 눌러 주세요. '
+      : '분석 설정을 열고 점수판이 보이는 장면에서 점수판 설정을 눌러 주세요. '
   tip(
     msg +
       (source === 'screen'
@@ -607,10 +622,23 @@ function placeSettings() {
   get('hideSettings').hidden = source !== 'file'
   const tools = get('videoTools')
   const park = get('livePark')
+  get('reviewColumns').classList.toggle('sv-to-watch', configure && toWatch())
   if (configure === (tools.parentElement === park.parentElement)) return
   get('previewLabel').hidden = get('setupHeading').hidden = !configure
+  foldSettings()
+  // The caption language is one of the choices before a match in every sport.
+  get(configure ? 'startRow' : 'openFile').before(get('voiceSetup'))
   if (configure) park.before(tools)
   else get('videoPlayback').after(tools)
+}
+// A viewer only needs the picture, its area and the start button. Once the game
+// is being read, its tools are back in the open.
+function foldSettings() {
+  get('setupMore').open = get('setupHeading').hidden || !get('watchAtStart').checked
+}
+get('watchAtStart').onchange = () => {
+  if (source && !busy && !running && !complete) boardTip()
+  render()
 }
 get('hideSettings').onclick = () => {
   watch.showTools(false)
@@ -768,7 +796,7 @@ function syncWatch(force = false, pausedHere = false) {
   const start = get('watchRun')
   start.hidden = running ? !!stream : !!sample || !!watchArchive || complete
   start.disabled = get('start').disabled
-  start.textContent = get('start').textContent
+  start.textContent = running ? get('start').textContent : '관전 시작'
 }
 get('watchRun').onclick = () => get('start').click()
 
@@ -976,7 +1004,7 @@ const editor = createEditor(
       tip(
         paused
           ? '계속을 누르면 이 영역에서 분석을 이어갑니다.'
-          : '동작 분석 시작을 누르면 표시된 영역에서 선수와 공을 찾습니다.'
+          : (toWatch() ? '관전 시작' : '동작 분석 시작') + '을 누르면 표시된 영역에서 선수와 공을 찾습니다.'
       )
       render()
       return
@@ -1606,13 +1634,16 @@ function captureSelection() {
   const scope = Object.hasOwn(collectionScopes, requested) ? requested : at == null ? 'pitches' : 'all'
   return { scope, at }
 }
-if (input === 'screen') {
+function awaitScreen() {
   video.hidden = true
   get('source').textContent = '화면 입력 대기'
   get('screenIntro').hidden = false
   get('openFile').classList.remove('solid')
-  tip('공유한 화면이 보이면 경기 영상 영역을 확인하고 동작 분석을 시작하세요.')
+  tip('공유한 화면이 보이면 경기 영상 영역을 확인하고 시작하세요.')
   render()
+}
+if (input === 'screen') {
+  awaitScreen()
 } else {
   const demo = ['practice', 'measured', 'game'].includes(input)
     ? 'practice'
@@ -1681,6 +1712,7 @@ if (window.parent !== window && params.get('studio') === '1') {
       const selection = Number.isFinite(t) ? { scope: 'all', known: Math.round(t * 1000) } : null
       if (view === 'new' && file) {
         await load('file', file)
+        foldSettings()
         window.scrollTo(0, 0)
       } else if (view === 'record' && file) {
         if (file.size > 32 * 1024 ** 2) throw Error('야구 기록은 32MB 이내로 선택하세요.')
@@ -1700,6 +1732,21 @@ if (window.parent !== window && params.get('studio') === '1') {
         }
         window.scrollTo(0, 0)
       } else if (view === 'screen') {
+        // An example has nothing to lose. Watching a broadcast starts from the
+        // same empty screen as in the other sports.
+        if (watchWhenReady && isDemo(source)) {
+          releaseSource()
+          setLineup([])
+          exampleReplay = null
+          replayEnabled = false
+          vision.reset()
+          newBook()
+          analysis.resetSource()
+          for (const id of ['example', 'pitching', 'batting', 'practice']) get(id).setAttribute('aria-pressed', 'false')
+          awaitScreen()
+        }
+        render()
+        foldSettings()
         window.scrollTo(0, 0)
         get(source ? 'share' : 'screenStart').focus()
         tip('화면 공유 버튼을 눌러 중계 탭을 직접 선택하세요.')

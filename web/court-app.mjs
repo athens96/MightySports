@@ -1100,6 +1100,8 @@ export function mountCourt(doc, options = {}) {
     clear()
     setConfig()
     $('watchAtStart').checked=!!watchWhenReady
+    $('setupMore').open=!watchWhenReady
+    inputs.paint()
     $('choose').hidden = view === 'screen'
     if (match === 'doubles' && !basket) $('match').value = match
     if (file) await inputs.file(file)
@@ -1140,6 +1142,7 @@ export function mountCourt(doc, options = {}) {
   $('recheckVideo').onclick = guard(async () => {
     if (active() || !s.scene?.credit || !hasSource()) return
     setConfig(true)
+    $('setupMore').open = true
     await inputs.preset(s.history.record)
     tip('예시 영상의 기준점과 설정을 불러왔습니다. 종료 시각을 줄이면 일부만 분석할 수 있습니다.')
   })

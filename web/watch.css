@@ -2949,7 +2949,7 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   border-bottom:1px solid #dde9e1;
   margin:0 -16px;
 }
-.sv-setup :is(#begin,#commit), .sv-studio .stats #analysisSettings #start {
+.sv-setup :is(#begin,#commit), .sv-studio .stats #startRow #start {
   width:100%;
   min-height:41px;
   border-radius:9px;
@@ -2959,11 +2959,48 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   background:#086448;
   color:white;
 }
-.sv-setup :is(#begin,#commit):hover:enabled,.sv-studio .stats #analysisSettings #start:hover:enabled {background:#08523e;}
+.sv-setup :is(#begin,#commit):hover:enabled,.sv-studio .stats #startRow #start:hover:enabled {background:#08523e;}
 .sv-setup .sv-setup-controls :is(input,select,summary,label) {min-width:0; max-width:100%; font-size:13px;}
 .sv-setup .sv-setup-controls label {color:#29483f;}
 .sv-setup .sv-setup-controls :is(.muted,small) {font-size:12px; line-height:1.55; color:#516d64;}
 .sv-setup .sv-setup-controls :is(select,input[type=text]) {min-height:38px;}
+/* Choices that only concern how the picture is read. The start button comes
+   first, so a viewer never has to go past these. */
+.sv-studio .sv-setup-controls > .sv-setup-more, #dialog .sv-setup-controls > .sv-setup-more, .sv-studio .stats > #videoTools .sv-setup-more {
+  margin:0 -16px -16px;
+  padding:0 16px;
+  border:solid #dde9e1;
+  border-width:1px 0 0;
+  border-radius:0;
+  background:transparent;
+}
+.sv-studio .sv-setup-controls > .sv-setup-more[open], #dialog .sv-setup-controls > .sv-setup-more[open], .sv-studio .stats > #videoTools .sv-setup-more[open] {padding-bottom:16px;}
+.sv-studio .sv-setup-more > summary, #dialog .sv-setup-more > summary {
+  margin:0 -16px;
+  padding:12px 16px;
+  font-size:14px;
+  font-weight:670;
+  color:#29483f;
+  cursor:pointer;
+}
+.sv-setup-list {display:flex; flex-direction:column; min-width:0; gap:13px;}
+/* While baseball is being read, the same tools sit open under the video. */
+.sv-studio #setupHeading[hidden] ~ .sv-setup-more > summary {display:none;}
+:is(.sv-studio,#dialog) :is(.sv-setup-controls,#controls) .sv-voice-setup {padding:0;}
+:is(.sv-studio,#dialog) :is(.sv-setup-controls,#controls) :is(.sv-voice-setup label,#matchLabel:not([hidden])) {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  width:100%;
+  color:#29483f;
+}
+:is(.sv-studio,#dialog) :is(.sv-setup-controls,#controls) :is(.sv-voice-setup,#matchLabel) select {width:auto; min-width:104px; margin:0;}
+.sv-setup #calibration:not(:has(> :not([hidden]))) {display:none;}
+/* Nothing has been read yet, so there are no marks, comments or tables. */
+.sv-studio #reviewColumns:has(#setupHeading:not([hidden])) .sv-overlay,
+.sv-studio #reviewColumns.sv-to-watch:has(.stats > #videoTools:not([hidden])) .player:not(.sv-watching) #watchDesk,
+.sv-studio #reviewColumns.sv-to-watch ~ .lower {display:none;}
 @media (max-width:1020px) {
   .sv-studio #reviewColumns:has(> .stats > #videoTools:not([hidden])),
   .sv-studio #configure.sv-setup, #dialog #editor.sv-setup {
@@ -2974,7 +3011,7 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 @media (max-width:790px) {
   .sv-studio #reviewColumns:has(> .stats > #videoTools:not([hidden])),
   .sv-studio #configure.sv-setup, #dialog #editor.sv-setup {grid-template-columns:minmax(0,1fr);}
-  .sv-setup :is(#begin,#commit),.sv-studio .stats #analysisSettings #start {min-height:44px;}
+  .sv-setup :is(#begin,#commit),.sv-studio .stats #startRow #start {min-height:44px;}
 }
 
 /* Connecting a screen never starts capture. Only the explicit picker below
@@ -3016,6 +3053,7 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   color:#093a30;
 }
 :is(.sv-studio,#dialog) .sv-connect .sv-connect-action:hover:enabled {background:#c5ffe7;}
+#dialog .sv-connect #allShare {color:#12352d;}
 .sv-studio #screenIntro.sv-connect, #dialog .sv-setup .sv-connect {
   width:100%;
   min-height:200px;
