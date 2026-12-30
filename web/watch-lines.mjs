@@ -188,15 +188,17 @@ function emptyBases(cue) {
 const measured = { soccer: pressure, basketball: weakSide, tennis: recovery, baseball: emptyBases }
 
 function looseBall(cue) {
-  // Nobody is known to have the ball. The spacing is still worth watching,
-  // but only when most of both teams are in the picture.
-  const players = cue.board?.players?.filter(seen).length || 0
-  if (!cue.soft || !/공을 잡은 선수/.test(cue.wait || '') || players < 8) return null
+  // Nobody is known to have the ball. Say only what the players' places show,
+  // and only when most of both teams are in the picture.
+  const { players = [], size } = positions(cue) || {}
+  if (!cue.soft || !/공을 잡은 선수/.test(cue.wait || '') || players.length < 8) return null
+  const high = players.filter((p) => p.xy[1] > size[1] / 2).length
+  if (Math.max(high, players.length - high) / players.length < 0.75) return null
   return {
     side: '',
-    title: '수비 움직임',
-    now: '공 쪽으로 수비가 몰리면 반대편이 비기 쉬워요.',
-    next: '공 반대편에 패스 길이 열리는지 보세요.'
+    title: '한쪽 밀집',
+    now: '선수들이 코트 한쪽에 몰려 반대편 패스 길이 넓어요.',
+    next: '공이 반대편으로 넘어갈 때 누가 먼저 움직이는지 보세요.'
   }
 }
 
@@ -242,10 +244,14 @@ export const unsaid = (line, shown) =>
   (line || '').split(/(?<=[.?!])\s+/).filter((sentence) => sentence && !shown.includes(sentence)).join(' ')
 
 const shortest = 2.4
-const patience = 1.2
+const rest = 0.8
+// A tracker drops the ball for a frame or two all the time. Past this, the play
+// can no longer be read and nothing said about it may stay on screen.
+export const blink = 0.65
 
-// A reading stays up long enough to finish the sentence, and through a short
-// loss of the ball in the same shot. A cut, a break or a seek clears it.
+// A reading stays up long enough to finish the sentence, and through a blink in
+// the same shot. A scene the reader has not decided, a cut, a break or a seek
+// clears it. The waiting line then rests briefly so the card does not flicker.
 export function steadyRead(cue, sport, previous, playing) {
   const read = tacticRead(cue, sport)
   const same =
@@ -255,9 +261,12 @@ export function steadyRead(cue, sport, previous, playing) {
     cue.scene === previous.scene &&
     cue.period === previous.period &&
     cue.revision === previous.revision
-  if (same && !read) return cue.t - previous.seen <= patience && !broadcastWait(cue.wait) ? previous : null
-  if (!read) return null
   const fresh = { read, scene: cue.scene, period: cue.period, revision: cue.revision, since: cue.t, seen: cue.t }
+  if (!read && undecided(cue)) return playing ? fresh : null
+  if (same && !previous.read) return cue.t - previous.since < rest && (cue.priority ?? 1) < 2 ? previous : read ? fresh : null
+  if (same && !read)
+    return !previous.read.timed && cue.t - previous.seen <= blink && !broadcastWait(cue.wait) ? previous : null
+  if (!read) return null
   // readingFrame already times the sentences about a team shape.
   if (!same || read.timed || previous.read.timed) return fresh
   const urgent = (cue.priority ?? 1) >= 2 && read.title !== previous.read.title

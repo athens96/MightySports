@@ -1,6 +1,6 @@
 // The conversation can pause between observations. The compact broadcast view
 // stays mounted and describes only the current picture, never the last verdict.
-import { rowNames, tacticRead, waitingLine, publicWait } from './watch-lines.mjs'
+import { blink, publicWait, rowNames, tacticRead, undecided, waitingLine } from './watch-lines.mjs'
 
 const names = { flat: '2D', tilt: '3D', follow: '근접' }
 const sports = { soccer: '축구', baseball: '야구', basketball: '농구', tennis: '테니스' }
@@ -130,6 +130,9 @@ export function readingFrame(cue, previous, playing, level) {
     prior.scene === cue.scene &&
     prior.period === cue.period &&
     prior.revision === cue.revision
+  // The earlier still explains a flicker, not a scene that can no longer be read.
+  if (!fresh && (undecided(cue) || !(cue.t - previous?.seen <= blink))) return
+  const seen = fresh ? cue.t : previous.seen
   const urgent =
     fresh && (cue.playStory.threat || cue.playStory.motion) && previous?.story.title !== cue.playStory.title
   if (same && !urgent && age < (fresh ? 3.8 : 4.4)) {
@@ -149,12 +152,12 @@ export function readingFrame(cue, previous, playing, level) {
       sameReading &&
       ((now.collective && then.collective) ||
         (now.ids?.length === then.ids?.length && then.ids?.every((id) => now.ids.includes(id))))
-    if (stillHere) return previous.story.previous ? { frame: cue, story: now } : previous
+    if (stillHere) return previous.story.previous ? { frame: cue, story: now, seen } : { ...previous, seen }
 
     // Confirm a new shape across successive observations before changing the
     // live label. Let the earlier sentence finish against its original still.
     const story = previous.story.previous ? previous.story : { ...then, previous: true }
-    if (!fresh) return { frame: prior, story }
+    if (!fresh) return { frame: prior, story, seen }
     const at = cue.at ?? cue.t
     const last = previous.candidate
     const continuing =
@@ -168,10 +171,10 @@ export function readingFrame(cue, previous, playing, level) {
     const since = continuing ? last.since : at
     const candidate = { at, since, title: now.title, side: now.side, screen: now.screen, lead: now.lead }
     const current = at - since >= 0.48
-    if (current && (sameReading || age >= 2.6)) return { frame: cue, story: now }
-    return { frame: prior, story, candidate, live: current ? now : undefined }
+    if (current && (sameReading || age >= 2.6)) return { frame: cue, story: now, seen }
+    return { frame: prior, story, seen, candidate, live: current ? now : undefined }
   }
-  if (fresh) return { frame: cue, story: cue.playStory }
+  if (fresh) return { frame: cue, story: cue.playStory, seen }
 }
 
 export function liveBrief($, text, visible, cue, sport, level, end, { read = tacticRead(cue, sport), status = false } = {}) {

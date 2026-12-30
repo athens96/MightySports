@@ -3,7 +3,7 @@ import { followFlank, flankPicture, followOutlet, followChannel, followGroup, fo
 import { repeatedPlays } from './watch-repeat.mjs'
 import { nextChoice, choiceRow, choiceSummary } from './watch-choice.mjs'
 import { briefMarkup, miniMarkup, liveBrief, miniControls, readingFrame, secondLine } from './watch-mini.mjs'
-import { broadcastWait, plainCaption, rowNames, settledState, steadyRead, tacticRead, undecided, unsaid, waitingLine } from './watch-lines.mjs'
+import { blink, broadcastWait, plainCaption, rowNames, settledState, steadyRead, tacticRead, undecided, unsaid, waitingLine } from './watch-lines.mjs'
 import { layoutPanel, watchLayout } from './watch-layout.mjs'
 import { watchNotes } from './watch-notes.mjs'
 import { voicePanel } from './watch-voice.mjs'
@@ -520,18 +520,17 @@ export function commentaryClock() {
     prior=t
     const major = priority(cue)>=2
     const tell = level !== 'off' && (level!=='key'||major)
-    // No verdict yet is a short pause in the reading, like a hidden ball.
-    const unsure = undecided(cue), brief = cue.soft || unsure
+    const unsure = undecided(cue)
     if (cue.wait || unsure || !tell) {
       candidate=null
-      if (!brief || !pulse || pulse.scene!==cue.scene || t-pulse.t>.7) pulse=null
+      if (!cue.soft || unsure || !pulse || pulse.scene!==cue.scene || t-pulse.t>.7) pulse=null
     } else {
       if (!candidate || candidate.phase!==cue.phase || candidate?.side!==cue.side || candidate?.scene!==cue.scene) candidate=cue
       if (!playing || major || t-candidate.t>=.32) pulse=cue
       else if (!pulse || pulse.scene!==cue.scene || t-pulse.t>.65) pulse=null
     }
     if (!tell || cue.wait || unsure || !lineOptions(cue).length) {
-      if (!tell || !brief || !detail || detail.scene!==cue.scene || t-detail.t>.55) detail=null
+      if (!tell || !cue.soft || unsure || !detail || detail.scene!==cue.scene || t-detail.t>.55) detail=null
     } else if (!playing || !detail || detail.scene!==cue.scene || t-detail.t>=.75 ||
         (major && signature(detail)!==signature(cue)) || (pulse===cue && detail.phase!==cue.phase)) {
       detail=cue
@@ -559,7 +558,7 @@ export function commentaryClock() {
       (cue.key==='loose' || cue.board?.screen && cue.wait==='경기장 기준점 부족') &&
       pending?.reply?.before && sameField(pending,cue)
     if (pending && !cue.playStory?.attempt && (!major || (pending.reply && priority(cue)<3 && !cue.reply)) &&
-        (!cue.wait || justAnswered) && !spoken.some(v=>v.identity===signature(pending))) {
+        ((!cue.wait && (!unsure || pending.reply)) || justAnswered) && !spoken.some(v=>v.identity===signature(pending))) {
       const past=pending.watchFor?.past && !pending.reply ?
         {[pending.watchFor.tone]:pending.watchFor.past,watchFor:undefined} : {}
       next=selectComment({...pending,...past,t,captured:pending.captured??pending.t,delayed:true,next:pending.reply?.result?pending.next:''},view,following,level,spoken)
@@ -927,6 +926,7 @@ export function createWatch({
   const on = (id, fn, action = 'click') => $(id).addEventListener(action, fn)
   let source, logOpen = false, entries, current, active = false, recent = [], view, lastTime = -Infinity
   let advance = commentaryClock(), pulse, detail, liveDetail, spacing, suspended, context, held, quietUntil = null
+  let sound = -Infinity, dropped = null
   let focus = '', level = 'all', showMap = true, bare = false, teamKey, prior, inert = []
   let returnFocus, proof, native = false, transition = 0, recentKey, whyOpen = false, deskOpen = false
   player.dataset.watchSport = sport
@@ -2029,7 +2029,8 @@ export function createWatch({
     $('WrapList').replaceChildren()
     resetDock()
     recent = []
-    view = null
+    view = dropped = null
+    sound = -Infinity
     logOpen = false
     entries=null
     $('History').setAttribute('aria-expanded','false')
@@ -2534,7 +2535,13 @@ export function createWatch({
     const readable=!bare && !doc.hidden && (active ? !(width>0 && width<=740) : !deskOpen)
     if(quietUntil!=null && t>=quietUntil)quietUntil=null
     const next=advance(cue,Boolean(options.playing),quietUntil==null?level:'off',readable,source.pausedHere)
-    view=next.view
+    // The clock spaces the sentences and may still be holding one. The viewer
+    // sees it only while the play can be read, apart from a blink. A confirmed
+    // answer to an earlier question stands on its own evidence.
+    const unsure=undecided(cue)
+    if(!cue.wait && !unsure)sound=t
+    if((unsure || (cue.wait && (!options.playing || t-sound>blink))) && !next.view?.cue.reply)dropped=next.view
+    view=next.view===dropped ? null : next.view
     const lastPick=choices.history()[0]
     choices.update(cue,next,readable && level==='all' && !options.endLabel)
     if(lastPick!==choices.history()[0])notes.newChoice()

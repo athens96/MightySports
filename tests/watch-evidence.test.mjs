@@ -119,25 +119,181 @@ test('공 경로를 몰라도 읽을 수 있는 선수 배치는 확인 안내 �
   }
 })
 
-test('읽던 해설은 공 경로가 잠깐 불확실해도 끝까지 두고, 새 문장으로 바꾸지 않는다', (t) => {
+// One readable play per sport, and the same scene once the reader holds back.
+const holdBack = {
+  soccer: [{ phase: '패스 연결', good: '옆 동료가 각도를 열어 줬어요.' }, { phase: '공 이동 확인', inconclusive: true, next: '공이 휘어 왔어요. 경로를 더 볼게요.' }],
+  baseball: [{ phase: '투구와 스윙', good: '타자가 배트를 휘둘렀어요.' }, { phase: '타구 확인 중', next: '타구를 더 볼게요.' }],
+  basketball: [{ phase: '픽앤롤', good: '막아 준 선수가 골밑으로 들어가요.' }, { phase: '공을 잡은 선수 확인 중', inconclusive: true, next: '공을 더 볼게요.' }],
+  tennis: [{ phase: '크로스코트', good: '대각선으로 길게 보냈어요.' }, { phase: '타구 방향 미확인', inconclusive: true, next: '타구를 더 볼게요.' }]
+}
+const scene = (sport, time, extra) => ({
+  t: time, at: time, start: time - 1, sport, scene: 1, side: 'H', priority: 1, facts: [],
+  sides: [{ id: 'H', name: '블루' }, { id: 'A', name: '옐로' }],
+  ...extra
+})
+// Both teams crowded into one half of the floor, seen from the side.
+const crowded = (cue) => {
+  const all = cue.sport === 'basketball' && (cue.board?.players || []).filter((p) => !p.estimated && !p.outside)
+  const high = all && all.filter((p) => p.xy[1] > cue.board.size[1] / 2).length
+  return all && all.length >= 8 && Math.max(high, all.length - high) / all.length >= 0.75
+}
+const cards = ($) =>
+  ['watchSpeech', 'watchBrief', 'watchPulse'].map((id) => tidy($(id))).filter(Boolean).join(' / ')
+
+for (const [sport, [play, unsure]] of Object.entries(holdBack))
+  for (const playing of [true, false])
+    test(`${sport}: 읽던 해설도 판단이 보류되면 바로 걷고 기다리는 문구만 남긴다 · ${playing ? '재생' : '정지'}`, (t) => {
+      const { $, watch } = mounted(t, sport)
+      watch.update(2, (time) => scene(sport, time, play), { playing: true })
+      watch.enter(false)
+      assert.ok(cards($).includes(play.good))
+      for (let at = 2.1; at < 4; at += 0.1) {
+        watch.update(at, (time) => scene(sport, time, { ...unsure, priority: 0 }), { playing })
+        assert.equal(cards($), waitingLine, at.toFixed(1))
+      }
+      watch.leave()
+      watch.update(4.1, (time) => scene(sport, time, { ...unsure, priority: 0 }), { playing })
+      assert.equal(tidy($('watchDeskWait')), waitingLine)
+      assert.ok($('watchDeskScene').hidden)
+    })
+
+test('공을 순간 놓치면 읽던 문장을 이어 가지만 계속 못 찾으면 기다리는 문구로 바꾸고 되살리지 않는다', (t) => {
   const { $, watch } = mounted(t, 'soccer')
-  const cue = (time, extra) => ({
-    t: time, at: time, start: time - 1, sport: 'soccer', scene: 1, side: 'H', priority: 1, facts: [],
-    sides: [{ id: 'H', name: '블루' }, { id: 'A', name: '옐로' }],
-    ...extra
-  })
-  const pass = { key: 'pass', phase: '패스 연결', good: '옆 동료가 각도를 열어 줬어요.' }
-  const unsure = { key: 'exchange/bend', phase: '공 이동 확인', priority: 0, inconclusive: true, source: '판단 보류', next: '공이 휘어 왔어요. 경로를 더 볼게요.' }
-  watch.update(2, (time) => cue(time, pass), { playing: true })
+  const lost = { wait: '소유 미확인', soft: true }
+  const [play] = holdBack.soccer
+  watch.update(2, (time) => scene('soccer', time, play), { playing: true })
   watch.enter(false)
+  watch.update(2.3, (time) => scene('soccer', time, lost), { playing: true })
   assert.match($('watchComment').textContent, /각도를 열어/)
-  for (let at = 2.2; at < 14; at += 0.2) {
-    watch.update(at, (time) => cue(time, unsure), { playing: true })
-    assert.doesNotMatch(tidy($('watchSpeech')) + tidy($('watchBrief')) + tidy($('watchPulse')), /휘어|공 이동 확인|판단 보류/)
-    if (at < 4) assert.ok(!$('watchSpeech').hidden, '읽던 문장을 끊지 않습니다.')
+  assert.equal($('watchPast').hidden, false)
+  for (let at = 2.4; at < 4.5; at += 0.1) {
+    watch.update(at, (time) => scene('soccer', time, lost), { playing: true })
+    if (at > 2.75) assert.equal(cards($), waitingLine, at.toFixed(1))
   }
-  assert.ok($('watchSpeech').hidden)
-  assert.equal(tidy($('watchBrief')), waitingLine)
+  watch.update(4.6, (time) => scene('soccer', time, play), { playing: true })
+  assert.doesNotMatch(cards($), /각도를 열어/)
+})
+
+test('공을 놓친 순간에 멈추면 멈춰 있는 동안 지난 문장을 붙잡아 두지 않는다', (t) => {
+  const { $, watch } = mounted(t, 'soccer')
+  const [play] = holdBack.soccer
+  watch.update(2, (time) => scene('soccer', time, play), { playing: true })
+  watch.enter(false)
+  const lost = (time) => scene('soccer', time, { wait: '소유 미확인', soft: true })
+  watch.update(2.3, lost, { playing: true })
+  watch.update(2.3, lost, { playing: false })
+  assert.equal(cards($), waitingLine)
+})
+
+test('선수 배치 해설도 그 배치를 더 볼 수 없으면 기다리는 문구로 바꾼다', (t) => {
+  const story = {
+    shape: true, side: 'A', title: '삼각 지원', lead: '노란 팀 세 명이 삼각형으로 섰어요.',
+    good: '왼쪽으로도 내줄 수 있어요.', caution: '둘이 붙으면 길이 줄어요.', ids: [3, 6, 7], from: 9.6
+  }
+  const lost = { wait: '대형 관측 중', soft: true, board: { players: [], size: [105, 68] } }
+  const { $, watch } = mounted(t, 'soccer')
+  for (let at = 10; at < 11; at += 0.1) watch.update(at, (time) => scene('soccer', time, { ...lost, playStory: story }), { playing: true })
+  watch.enter(false)
+  assert.match(cards($), /삼각형/)
+  for (let at = 11; at < 14; at += 0.1) {
+    watch.update(at, (time) => scene('soccer', time, lost), { playing: true })
+    if (at > 11.65) assert.equal(cards($), waitingLine, at.toFixed(1))
+  }
+  watch.update(14.1, (time) => scene('soccer', time, { ...lost, playStory: story }), { playing: true })
+  assert.match(cards($), /삼각형/)
+  watch.update(14.2, (time) => scene('soccer', time, { phase: '공 움직임 확인 중', inconclusive: true }), { playing: true })
+  assert.equal(cards($), waitingLine)
+})
+
+test('판단 보류가 한순간이어도 두 줄과 기다리는 문구가 번갈아 깜빡이지 않는다', (t) => {
+  const { $, watch } = mounted(t, 'basketball')
+  const calm = { phase: '하프코트 공격', priority: 0, passive: true }
+  const seen = []
+  watch.update(1, (time) => scene('basketball', time, calm), { playing: true })
+  watch.enter(false)
+  for (let i = 0; i < 40; i++) {
+    const cue = i % 5 === 4 ? holdBack.basketball[1] : calm
+    watch.update(1.1 + i / 10, (time) => scene('basketball', time, cue), { playing: true })
+    const now = tidy($('watchBrief'))
+    if (now !== seen.at(-1)) seen.push(now)
+  }
+  assert.match(seen[0], /지금 전술/)
+  assert.ok(seen.length <= 2, seen.join(' → '))
+})
+
+test('농구에서 공을 누가 잡았는지 모르면 실제로 한쪽에 몰린 배치만 말하고 아니면 기다린다', (t) => {
+  const { $, watch } = mounted(t, 'basketball')
+  const loose = (rows) => ({
+    phase: '제어 확인 중', wait: '공을 잡은 선수 확인 중', soft: true,
+    board: { size: [28, 15], players: rows.map((y, i) => ({ id: i, side: i % 2 ? 'A' : 'H', xy: [3 + i, y] })) }
+  })
+  const show = (time, rows) => {
+    watch.update(time, (at) => scene('basketball', at, loose(rows)), { playing: false, discontinuity: true })
+    return cards($)
+  }
+  watch.update(1, (at) => scene('basketball', at, loose([2, 13, 4, 11, 6, 9, 3, 12])), { playing: false })
+  watch.enter(false)
+  assert.equal(show(2, [2, 13, 4, 11, 6, 9, 3, 12]), waitingLine)
+  assert.match(show(3, [2, 3, 4, 5, 3, 2, 4, 12]), /지금 전술.*한쪽에 몰려.*다음에 볼 곳.*반대편/)
+  assert.equal(show(4, [2, 3, 4]), waitingLine)
+})
+
+test('저장된 경기를 통째로 돌려도 근거가 사라진 뒤에 지난 해설이 남지 않는다', (t) => {
+  const court = (record) => {
+    const history = new CourtHistory(record)
+    return [record.sport, (time, focus) => courtWatch(history, time, focus), record.duration]
+  }
+  const record = json(foot, 'demo.json')
+  const reader = soccerReader()
+  const edits = empty()
+  const matches = {
+    축구: ['soccer', (time, focus) => reader(record, edits, time, focus), record.info.duration],
+    농구: court(readCourt(json(web, 'court-teamtrack.json'))),
+    테니스: court(readCourt(json(web, 'court-davis.json')))
+  }
+  for (const [name, [sport, read, end]] of Object.entries(matches)) {
+    const { $, watch } = mounted(t, sport)
+    watch.update(0, read, { playing: true })
+    watch.enter(false)
+    let last = 0
+    let checked = 0
+    let answers = 0
+    let crowd = -1
+    for (let i = 1; i < end * 10; i++) {
+      const at = i / 10
+      const cue = read(at, '')
+      const held = cue.inconclusive || /확인 중|미확인|보류/.test(cue.phase || '')
+      watch.update(at, read, { playing: true })
+      if (cue.playStory?.shape || (!cue.wait && !held)) last = at
+      if (cue.playStory?.shape || (!held && at - last < 0.75) || (!cue.wait && !held)) continue
+      // The confirmed answer to an earlier question is not a guess. It carries
+      // the time of the question and the time it was confirmed.
+      if (!$('watchSpeech').hidden && /\d+:[\d.]+ → \d+:[\d.]+/.test($('watchBasis').textContent)) {
+        answers++
+        continue
+      }
+      // The words on the card may be up to a sentence old, never older.
+      if (crowded(cue) || at - crowd < 0.75) {
+        if (crowded(cue)) crowd = at
+        continue
+      }
+      checked++
+      assert.equal(cards($), waitingLine, `${name} ${at.toFixed(1)}초`)
+    }
+    if (name !== '테니스') assert.ok(checked > 10, name)
+    assert.equal(answers > 0, name === '축구', name)
+    // Stopping on any of those moments says no more than playing through it.
+    const still = mounted(t, sport)
+    still.watch.update(0, read, { playing: false })
+    still.watch.enter(false)
+    for (let at = 0.2; at < end; at += 0.4) {
+      const cue = read(at, '')
+      still.watch.update(at, read, { playing: false, discontinuity: true })
+      if (cue.playStory?.shape || !(cue.wait || cue.inconclusive || /확인 중|미확인|보류/.test(cue.phase || ''))) continue
+      if (crowded(cue)) continue
+      assert.equal(cards(still.$), waitingLine, `${name} 정지 ${at.toFixed(1)}초`)
+    }
+  }
 })
 
 test('네 종목의 저장된 경기에서 재생 중에도 멈춘 화면에도 확인 중이라는 말이 나오지 않는다', (t) => {
