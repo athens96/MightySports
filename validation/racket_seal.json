@@ -1,0 +1,18 @@
+{
+  "review": "Single AI visual review of the 22 eligible RacketVision tennis test clips before new paired stroke inference",
+  "utc": "2026-12-27T14:41:14+00:00",
+  "sha256": {
+    "TENNIS_REVIEW.md": "966f972cc52f02fb30ab951178f04ad5b3c53ac7681350c550e417de536c05ca",
+    "racket_review.json": "b098ce2a9ec004440ccbab0d1b2e1db2caa64ca2bec32e1faa6897c86e12b4ef",
+    "racket_review.py": "57aea412547ae12f41b789296ef6b6c4ba5714e2d3d335a97eedd031bc54eba1",
+    "racket_info.py": "afe00408ed813c073a79c59271342f243b383f5fc6c4a21f660ae072cc88c55b"
+  },
+  "inputs": {
+    "rack": "3b21f7036cd7fb11be7f3f35399fc763ec95f04c5f484d250e542a565dd9959b",
+    "racket-splits": "a2bd72bb17c4abaed67b3e3dbbb852f2bda4fc5bb6f5f57677cb9a269170d6b9"
+  },
+  "clipCount": 22,
+  "included": 15,
+  "count": 107,
+  "frames": 4818
+}

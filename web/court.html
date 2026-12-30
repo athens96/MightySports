@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#112d3a" />
+    <title>코트 전술판 · Mighty Sports</title>
+    <link rel="stylesheet" href="./court.css" />
+    <link rel="stylesheet" href="./watch.css" />
+    <script type="module" src="./court-app.mjs"></script>
+  </head>
+  <body>
+    <header id="masthead">
+      <div class="container bar">
+        <div class="group brand"><span id="sportGlyph" aria-hidden="true"></span>Mighty Sports</div>
+        <span class="privacy">이 기기에서만 분석</span>
+      </div>
+    </header>
+    <main class="container sv-studio">
+      <div class="bar top">
+        <div>
+          <h1 id="heading">코트 전술판</h1>
+          <p id="description"></p>
+        </div>
+        <div class="group results">
+          <button id="coachToggle" aria-expanded="false" aria-controls="coachBar coachHeadline coachDeck" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <rect x="2" y="4" width="20" height="16" rx="3" />
+              <circle cx="12" cy="12" r="3" />
+              <path d="M12 4v16M2 9h3v6H2m20-6h-3v6h3" />
+            </svg>
+            <span id="coachLabel">전술 계획판</span>
+          </button>
+          <button id="report" aria-haspopup="dialog" disabled>경기 리포트</button>
+          <button id="download" title="기록과 전술 계획을 JSON으로 저장" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>결과 저장
+          </button>
+        </div>
+      </div>
+      <div class="bar" id="sources">
+        <button type="button" id="moreSources" aria-expanded="false" aria-controls="sourceChoices">예시·기록</button>
+        <div class="group switch" id="sourceChoices" role="group" aria-label="예시 및 경기 기록">
+          <button id="movieExample" class="online" aria-pressed="false">실경기 영상</button>
+          <button id="practice" aria-pressed="false">가상 훈련</button>
+          <button id="pairPractice" aria-pressed="false" hidden>복식 예시</button>
+          <button id="import">기록 열기</button>
+        </div>
+        <div class="group inputs" role="group" aria-label="영상 입력">
+          <button id="attach" hidden>원본 연결</button>
+          <button id="load" class="online primary">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 2h10v12zM3 10h18" /></svg>녹화 파일 열기
+          </button>
+          <button id="screen" class="online">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8m-4-4v4M2 3h20v14H2z" /></svg>화면 공유
+          </button>
+        </div>
+      </div>
+      <p id="fault" role="alert" hidden></p>
+      <p id="tip" role="status" hidden></p>
+      <div id="progress" hidden>
+        <strong id="activity">분석 중</strong>
+        <progress id="progressBar" max="1" value="0"></progress>
+        <span id="progressText"></span>
+        <button id="pauseJob">일시 정지</button>
+        <button id="finish" class="danger">종료 후 복기</button>
+      </div>
+      <section id="configure" class="configure sv-setup" hidden aria-label="영상 설정">
+        <div class="panel setup-view sv-setup-scene">
+          <div class="section-title sv-setup-title">
+            <h2>분석할 장면</h2>
+            <span class="muted" id="sourceName"></span>
+          </div>
+          <div id="previewHome">
+            <div id="media">
+              <video id="video" muted playsinline preload="auto" aria-label="분석 원본"></video>
+              <canvas id="frozen" hidden></canvas>
+              <canvas
+                id="overlay"
+                width="1280"
+                height="720"
+                aria-label="원본 위의 기준점과 선수 추적 표시"
+              ></canvas>
+              <div id="emptyInput" class="sv-connect">
+                <b>경기 화면을 연결하세요</b>
+                <p>재생이 허용된 경기 화면을 선택하세요. 자막을 쓰려면 공유 전에 중계 언어를 고르세요.</p>
+                <div class="toolbar">
+                  <button id="choose" class="primary">영상 선택</button
+                  ><button id="shareNow" class="sv-connect-action">공유할 화면 선택</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div id="calibration">
+            <div id="areaTools" class="toolbar" hidden>
+              <button id="pickArea" aria-pressed="false">영상 영역 지정</button>
+              <button id="clearArea">공유 화면 전체</button>
+              <span id="areaHint" class="muted" aria-live="polite"></span>
+            </div>
+            <div id="scrubSetup">
+              <label for="startAt">시작</label
+              ><input id="startAt" type="number" min="0" step=".1" value="0" aria-label="분석 시작 초" />
+              <input
+                id="seekSetup"
+                type="range"
+                min="0"
+                max="1"
+                step=".05"
+                value="0"
+                aria-label="기준 장면 선택"
+              />
+              <label for="stopAt">종료</label
+              ><input id="stopAt" type="number" min="0" step=".1" value="0" aria-label="분석 종료 초" />
+              <button id="shortRun">30초만</button><button id="whole">끝까지</button>
+            </div>
+            <div class="guide">
+              <canvas id="mini" width="620" height="350" aria-label="코트 기준점 1번부터 4번 안내"></canvas>
+              <div>
+                <strong id="anchorStatus">코트 자동 탐색</strong>
+                <p id="anchorHelp">영상을 연결한 후 바로 분석을 시작하세요. 직접 보정하려면 네 점을 선택하세요.</p>
+                <div class="toolbar">
+                  <button id="backPoint">한 점 취소</button><button id="resetPoints">자동으로</button
+                  ><button id="freezeAgain" hidden>장면 갱신</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="panel setup-controls sv-setup-controls">
+          <div class="section-title sv-setup-title">
+            <h2>분석 설정</h2>
+            <button class="link" id="cancelSetup">돌아가기</button>
+          </div>
+          <div id="voiceSetup"></div>
+          <label>수동 보정 영역<select id="region"></select></label>
+          <div class="twocol">
+            <label
+              >카메라<select id="camera">
+                <option value="follow">이동 추적</option>
+                <option value="fixed">고정</option>
+                <option value="pan">좌우 회전 · 줌 고정</option>
+              </select></label
+            >
+            <label id="attackLabel"
+              >A팀 공격 방향<select id="attack">
+                <option value="0">판정 보류</option>
+                <option value="1">오른쪽 골대 →</option>
+                <option value="-1">← 왼쪽 골대</option>
+              </select></label
+            >
+            <label id="matchLabel"
+              >경기 방식<select id="match">
+                <option value="singles">단식</option>
+                <option value="doubles">복식</option>
+              </select></label
+            >
+          </div>
+          <div class="twocol">
+            <label
+              >처리 방식<select id="mode">
+                <option value="auto">기본</option>
+                <option value="fast">빠르게</option>
+                <option value="detail">정밀</option>
+              </select></label
+            >
+            <label>초당 표본 수<input type="number" id="fps" min="2" max="60" step="1" value="10" /></label>
+          </div>
+          <div class="twocol">
+            <label
+              ><span class="color-a">A</span><input type="text" id="nameA" maxlength="50" placeholder="팀 A"
+            /></label>
+            <label
+              ><span class="color-b">B</span><input type="text" id="nameB" maxlength="50" placeholder="팀 B"
+            /></label>
+          </div>
+          <div class="toolbar" id="shirtControls">
+            <button data-shirt="0">A 유니폼 찍기</button><button data-shirt="1">B 유니폼 찍기</button>
+            <button id="autoShirt">자동</button>
+          </div>
+          <p id="shirtNote" class="muted"></p>
+          <details>
+            <summary>고급 설정 · 설정 파일</summary>
+            <label class="line-check"><input id="screenOnly" type="checkbox" /> 코트 자동 탐색 끄고 화면 위치만 보기</label>
+            <div class="toolbar">
+              <button id="configRead">파일 열기</button><button id="configSave">설정 저장</button>
+            </div>
+          </details>
+          <label id="watchSetup" class="line-check" hidden>
+            <input type="checkbox" id="watchAtStart" /> 첫 분석부터 전체창 관전
+          </label>
+          <button id="begin" class="primary" disabled>분석 시작</button>
+          <p class="muted" id="modeHelp"></p>
+        </div>
+      </section>
+
+      <section id="review" hidden aria-label="경기 전술 분석">
+        <section id="coachBar" class="bar coach" aria-label="전술 계획판" hidden>
+          <div class="coachTabs" role="group" aria-label="전술 작업">
+            <button data-coach="now" aria-pressed="true">현재 전술</button>
+            <button data-coach="edit" aria-pressed="false">작전 설계</button>
+            <button data-coach="players" aria-pressed="false">선수별 특징</button>
+            <button data-coach="review" aria-pressed="false">장면 리뷰</button>
+          </div>
+          <div class="coachViews" role="group" aria-label="전술 경기장 보기">
+            <button id="coachMapMode" aria-pressed="true">전술도</button>
+            <button id="coach3dMode" aria-pressed="false">3D 경기장</button>
+          </div>
+        </section>
+        <div id="coachHeadline" class="score-strip">
+          <div class="toolbar team-pair sv-sides" role="group" aria-label="분석할 팀">
+            <button data-side="A" id="teamA" aria-pressed="true">A</button>
+            <button data-side="B" id="teamB" aria-pressed="false">B</button>
+          </div>
+          <div class="headline"><strong id="phase"></strong><span id="phaseCaption"></span></div>
+          <div id="sampleBadge"></div>
+          <div id="coachScore" hidden><span id="coachPlanName"></span><b id="coachVerdict"></b></div>
+        </div>
+        <div class="board-grid columns" id="reviewColumns">
+          <div class="work-area">
+            <section class="panel player theatre" aria-label="원본 영상과 동작 분석">
+              <div class="bar caption board-tools">
+                <span class="source sv-source" id="sourceTag">준비 중</span>
+                <button class="sv-overlay" aria-label="인식 표시" data-layer="overlay" aria-pressed="true" id="overlayButton" hidden>인식 표시</button>
+              </div>
+              <div id="theatre">
+                <div id="videoHome" hidden>
+                  <div id="angles" role="group" aria-label="같은 장면을 다른 각도로 보기" hidden>
+                    <button id="angleSide" aria-pressed="true" title="측면 카메라 · 카메라별로 추적 번호와 메모가 다릅니다">측면</button>
+                    <button id="angleTop" aria-pressed="false" title="상공 카메라 · 카메라별로 추적 번호와 메모가 다릅니다">위에서</button>
+                  </div>
+                </div>
+              </div>
+              <div class="transport sv-deck">
+                <div class="timeline sv-scrub">
+                  <div class="sv-progress" id="played"></div>
+                  <div id="pips" aria-hidden="true"></div>
+                  <input type="range" id="timebar" min="0" step=".01" max="24" value="0" aria-label="영상 시각" />
+                </div>
+                <div class="time-tools sv-transport">
+                  <div class="toolbar sv-play-controls" role="group" aria-label="재생 조작">
+                    <button class="sv-prev" id="previous" title="이전 표본" aria-label="이전 표본">‹</button>
+                    <button id="play" aria-label="재생" class="round sv-play">▶</button>
+                    <button class="sv-next" id="next" title="다음 표본" aria-label="다음 표본">›</button>
+                    <span class="sv-clock" id="clock"></span>
+                  </div>
+                  <div class="toolbar sv-actions" role="group" aria-label="영상 설정">
+                    <select class="sv-rate" id="rate" aria-label="재생 속도">
+                      <option value=".25">0.25×</option>
+                      <option value=".5">0.5×</option>
+                      <option value="1" selected>1×</option>
+                      <option value="1.5">1.5×</option>
+                      <option value="2">2×</option>
+                      <option value="4">4×</option>
+                    </select>
+                    <button id="videoOptions" type="button" title="영상 도구" aria-controls="videoTools" aria-expanded="false">영상 도구</button>
+                  </div>
+                </div>
+                <div class="sv-toolbox toolbar" id="videoTools" hidden>
+                  <button id="beginReview">처음으로</button>
+                  <button id="endReview">전체 결과</button>
+                  <button id="recheckVideo" hidden>영상 다시 분석</button>
+                  <button id="toggleVideo" hidden>원본 숨김</button>
+                </div>
+              </div>
+            </section>
+            <section class="panel story">
+              <div class="section-title">
+                <h2>수집 내역 <small id="nEvents"></small></h2>
+                <div class="toolbar">
+                  <select id="eventFilter" aria-label="장면 종류">
+                    <option value="all">전체</option>
+                    <option value="side">선택 팀</option>
+                    <option value="patterns">전술</option>
+                    <option value="pending">미검토</option>
+                    <option value="keep">확인</option>
+                    <option value="reject">제외</option>
+                  </select>
+                  <button id="prevEvent" aria-label="앞 장면">‹</button
+                  ><button id="nextEvent" aria-label="뒤 장면">›</button>
+                </div>
+              </div>
+              <details id="courtSample" hidden>
+                <summary>실경기 관전 포인트와 자료 출처</summary>
+                <p id="sceneHint"></p>
+                <p class="muted" id="sceneOrigin"></p>
+                <p id="videoCredit" hidden><a id="videoSource" target="_blank" rel="noreferrer">원본 자료</a> · <a id="videoLicense" target="_blank" rel="noreferrer">이용 조건</a></p>
+              </details>
+              <button id="unpin" class="link" hidden>현재까지로 변경</button>
+              <div id="events"></div>
+              <div id="eventPages"></div>
+            </section>
+          </div>
+          <aside class="stats" id="courtColumn">
+            <div class="panel" id="courtSide">
+              <section class="park" id="courtPark" aria-label="중계와 함께 보는 전술 코트">
+                <div class="bar">
+                  <h2 id="fieldTitle">3D 코트</h2>
+                  <div class="parkViews" role="group" aria-label="코트 시점">
+                    <button id="flat" aria-pressed="false">2D</button>
+                    <button id="tilt" aria-pressed="true">3D</button>
+                    <button id="follow" aria-pressed="false" title="선택한 선수 또는 공을 따라 확대">근접</button>
+                  </div>
+                </div>
+                <div id="courtBox">
+                  <canvas
+                    width="1450"
+                    height="815"
+                    id="court" tabindex="0" aria-describedby="fieldHint"
+                    aria-label="선수와 공의 위치를 나타내는 전술 코트"
+                  ></canvas>
+                  <div id="modeFlag" hidden></div>
+                </div>
+
+                <div class="fieldTools" role="group" aria-label="전술 화면 조절">
+                  <button id="smoothMotion" data-layer="smooth" aria-pressed="true" aria-describedby="motionLegend" title="재생 중 짧은 가림을 잇습니다. 정지하면 관측 위치만 보입니다.">움직임 보정</button>
+                  <button id="tacticLines" data-layer="guide" aria-pressed="true">전술선</button>
+                  <button data-layer="trails" aria-pressed="true">이동선</button>
+                  <button data-layer="heat" aria-pressed="false">히트맵</button>
+                  <button id="adjustView" aria-expanded="false" aria-controls="viewAngles">각도</button>
+                  <button id="wide" aria-pressed="false">크게 보기</button>
+                  <button id="focusReset" hidden>전체 선수</button>
+                </div>
+                <div id="viewAngles" hidden>
+                  <label>회전<input id="bearing" type="range" min="-180" max="180" step="1" value="0" /></label>
+                  <label>높이<input id="altitude" type="range" min="18" max="68" step="1" value="38" /></label>
+                  <label>배율<input id="fieldScale" type="range" min="75" max="180" step="5" value="100" /></label>
+                  <button id="resetAngle">초기화</button>
+                </div>
+              <div class="legend routeKey">
+                <span id="legendA"></span><span id="legendB"></span><span id="ballLegend">공 바닥 투영</span
+                ><span id="touchLegend" title="관측 시점에 공과 가까웠던 선수입니다. 공을 치거나 잡았는지는 따로 확인합니다.">공 근접 후보</span
+                ><span id="motionLegend" title="추정 위치는 기록이나 판단에 사용하지 않습니다.">흐린 점은 잠시 가려진 위치</span><span id="explain"></span>
+              </div>
+
+                <p id="fieldHint"></p>
+              </section>
+              <section class="playbook" aria-label="전술 리플레이">
+                <div class="playbookBar"><h2>전술 리플레이</h2><span id="playScope"></span></div>
+                <div class="tacticNav">
+                  <button id="tacticPrev" aria-label="이전 전술 장면" disabled>‹</button>
+                  <select id="tacticSelect" aria-label="전술 장면 선택" disabled></select>
+                  <button id="tacticNext" aria-label="다음 전술 장면" disabled>›</button>
+                </div>
+                <div class="playbookTitle"><small id="tacticBadge"></small><strong id="tacticName"></strong></div>
+                <p id="tacticWhy"></p>
+                <div class="toolbar" id="tacticControls">
+                  <button id="playTactic" class="primary" disabled>전개 재생</button>
+                  <button id="compareTactic" disabled>단계 비교</button>
+                  <button id="jumpToAction" disabled>근거 보기</button>
+                </div>
+              </section>
+            </div>
+          <section id="coachDeck" class="panel insights" aria-label="팀과 선수 분석">
+            <nav aria-label="상세 보기">
+              <button data-panel="tactics" aria-pressed="true">전술</button>
+              <button data-panel="plan" aria-pressed="false">계획</button>
+              <button data-panel="players" aria-pressed="false">선수</button>
+              <button data-panel="review" aria-pressed="false">정정</button>
+              <button data-panel="quality" aria-pressed="false">품질</button>
+            </nav>
+            <div id="scope" class="scope">
+              <select id="scopePeriod" aria-label="평가 범위">
+                <option value="0">처음부터 현재까지</option>
+                <option value="5">최근 5초</option>
+                <option value="30">최근 30초</option>
+                <option value="300">최근 5분</option>
+                <option value="custom">구간 지정</option>
+              </select>
+              <label class="line-check"><input id="checked" type="checkbox" /> 확인한 전술만</label>
+              <div id="windowFields" hidden>
+                <input type="number" id="from" min="0" step=".1" value="0" aria-label="구간 시작 초" /><span
+                  >부터</span
+                ><input id="to" type="number" min="0" step=".1" aria-label="구간 끝 초" /><button id="applyWindow">
+                  적용
+                </button>
+              </div>
+            </div>
+            <div id="insight"></div>
+            <div id="panelBottom"></div>
+          </section>
+          </aside>
+        </div>
+        <div class="bottom-info">
+          <p id="caution">
+            자동 분류는 관측에 근거한 후보입니다. 화면 밖 선수나 공이 가려진 장면은 원본에서 확인하세요.
+          </p>
+          <button id="undo" disabled>정정 취소</button>
+          <button id="downloadCsv">시간표 CSV</button>
+          <button id="savePlayers">선수 CSV</button>
+        </div>
+      </section>
+    </main>
+    <dialog id="matchReport" class="matchDialog sv-report" aria-labelledby="reportTitle">
+      <div class="bar dialogHead sv-report-head">
+        <div>
+          <h2 id="reportTitle">경기 리포트</h2>
+          <p id="reportRange" aria-live="polite"></p>
+        </div>
+        <div class="toolbar sv-report-actions" role="group" aria-label="경기 리포트 범위">
+          <button id="reportNow" aria-pressed="true">현재 시각까지</button>
+          <button id="reportAll" aria-pressed="false">전체 기록</button>
+          <button id="closeReport">닫기</button>
+        </div>
+      </div>
+      <div class="reportContent" id="reportContent"></div>
+      <div class="toolbar reportSave" aria-label="선택한 범위 내보내기">
+        <button id="reportEvents">시간표 CSV</button>
+        <button id="reportPlayers">선수 CSV</button>
+        <button id="reportPlans">계획 CSV</button>
+        <button id="reportHtml" class="primary">리포트 HTML</button>
+      </div>
+    </dialog>
+    <dialog id="planDialog" class="matchDialog" aria-labelledby="planTitle">
+      <div class="bar dialogHead">
+        <div><h2 id="planTitle">작전 설계</h2><p id="designAt"></p></div>
+        <button id="planCancel">닫기</button>
+      </div>
+      <div class="designColumns">
+        <section class="park">
+          <canvas id="coachMap" width="1450" height="815" tabindex="0" aria-label="선수별 목표 위치 조정" aria-describedby="coachMapHelp"></canvas>
+          <p id="coachMapHelp">선수를 끌거나, 선수를 선택한 뒤 목적지를 눌러 주세요. 방향키로 0.25m씩, Shift와 함께 1m씩 이동합니다.</p>
+        </section>
+        <div class="designFields">
+          <label>대상 선수<select id="targetPlayer"></select></label>
+          <div class="twocol">
+            <label>몇 초 뒤<input type="number" min="0.5" max="12" step="0.5" id="targetDelay" /></label>
+            <label>허용 거리(m)<input type="number" min="0.25" max="5" step="0.25" id="targetRadius" /></label>
+          </div>
+          <div class="toolbar"><button id="holdPlayer">현재 위치 유지</button><button id="clearTarget">목표 해제</button></div>
+          <p id="targetState" aria-live="polite"></p>
+          <label>전술 지시<textarea id="planNote" maxlength="240" rows="2"></textarea></label>
+          <p class="muted">목표 시각까지 같은 장면에서 확인한 마지막 위치와 비교합니다. 가려진 선수와 화면 전환 구간은 평가에서 뺍니다.</p>
+          <p id="designError" role="alert" hidden></p>
+          <button class="primary" id="planSave">계획 적용</button>
+        </div>
+      </div>
+    </dialog>
+    <input type="file" accept="video/*,.mov,.m4v,.webm" id="videoFile" hidden />
+    <input type="file" accept=".json,application/json" id="jsonFile" hidden />
+    <input type="file" accept=".json,application/json" id="configFile" hidden />
+    <noscript>전술판은 자바스크립트가 필요합니다.</noscript>
+  </body>
+</html>

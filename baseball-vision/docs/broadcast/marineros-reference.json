@@ -1,0 +1,3896 @@
+{
+  "game": {
+    "date": "2026-05-24",
+    "series": "LMBP",
+    "away": "마리네로스 데 카라보보",
+    "home": "세나도레스 데 카라카스",
+    "score": [
+      5,
+      6
+    ],
+    "scoreOrder": [
+      "마리네로스 데 카라보보",
+      "세나도레스 데 카라카스"
+    ],
+    "winner": "세나도레스 데 카라카스",
+    "innings": [
+      [
+        2,
+        0,
+        1,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        3,
+        0,
+        1
+      ]
+    ],
+    "source": "https://www.lmbp.net/juego/13197?option=boxscore",
+    "playSource": "https://www.lmbp.net/juego/13197?option=playbyplay",
+    "notes": [
+      "리그 이닝 합계와 중계 종료표는 5–6입니다. 마지막 플레이의 5–7과 개인 기록의 중복 1점은 별도 표시합니다.",
+      "Gabriel Rodriguez 득점과 Felipe Rivero 실점은 원자료 3·2점에서, 실제 득점 주자와 종료표에 맞춘 대조용 2·1점으로 조정했습니다.",
+      "Luis Sardiñas의 3타점은 리그 합계를 따릅니다. 7회 2점과 끝내기 1점으로 나눈 값은 비교용 배분입니다.",
+      "Yefri Pérez는 리그 명단에서 23번이지만 중계 자막과 유니폼에서 확인한 41번으로 대조합니다.",
+      "5회초 첫 세 타석은 송출 공백 중의 리그 기록입니다. 영상에서 확인한 투구로 계산하지 않습니다."
+    ]
+  },
+  "events": [
+    {
+      "seq": 1,
+      "pa": 1,
+      "inning": 1,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 1,
+      "batter": "Bryant Flete",
+      "pitcher": "Wilfredo Boscan",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 2,
+      "pa": 2,
+      "inning": 1,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 2,
+      "batter": "Jose Sanabria",
+      "pitcher": "Wilfredo Boscan",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Jose Sanabria",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 3,
+      "pa": 3,
+      "inning": 1,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 3,
+      "batter": "Yoel Yanqui",
+      "pitcher": "Wilfredo Boscan",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Jose Sanabria",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Yoel Yanqui",
+          "Jose Sanabria",
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 4,
+      "pa": 4,
+      "inning": 1,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 4,
+      "batter": "Angel Aguilar",
+      "pitcher": "Wilfredo Boscan",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [
+        "Jose Sanabria"
+      ],
+      "rbi": 1,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Yoel Yanqui",
+          "Jose Sanabria",
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Angel Aguilar",
+          "Yoel Yanqui",
+          null
+        ],
+        "score": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 5,
+      "pa": 5,
+      "inning": 1,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 5,
+      "batter": "Deivi Muñoz",
+      "pitcher": "Wilfredo Boscan",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Angel Aguilar",
+          "Yoel Yanqui",
+          null
+        ],
+        "score": [
+          1,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Deivi Muñoz",
+          "Angel Aguilar",
+          "Yoel Yanqui"
+        ],
+        "score": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 6,
+      "pa": 6,
+      "inning": 1,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 6,
+      "batter": "Johan Lopez",
+      "pitcher": "Wilfredo Boscan",
+      "code": "FC",
+      "outcome": "야수선택",
+      "completedPA": true,
+      "scorers": [
+        "Yoel Yanqui"
+      ],
+      "rbi": 1,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Deivi Muñoz",
+          "Angel Aguilar",
+          "Yoel Yanqui"
+        ],
+        "score": [
+          1,
+          0
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Johan Lopez",
+          null,
+          "Angel Aguilar"
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "note": "야수선택과 포스 아웃을 한 타석으로 연결. 득점자는 첫 행에서 확인."
+    },
+    {
+      "seq": 7,
+      "pa": 7,
+      "inning": 1,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 7,
+      "batter": "Giovanny Rivero",
+      "pitcher": "Wilfredo Boscan",
+      "code": "SB",
+      "outcome": "도루 · 타석 계속",
+      "completedPA": false,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Johan Lopez",
+          null,
+          "Angel Aguilar"
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          "Johan Lopez",
+          "Angel Aguilar"
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "note": "Johan Lopez · 2루 도루. 개인 도루와 중계 이동 대조."
+    },
+    {
+      "seq": 8,
+      "pa": 7,
+      "inning": 1,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 7,
+      "batter": "Giovanny Rivero",
+      "pitcher": "Wilfredo Boscan",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          "Johan Lopez",
+          "Angel Aguilar"
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          "Johan Lopez",
+          "Angel Aguilar"
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "note": "다음 타석 전 중계와 주자 표시 대조"
+    },
+    {
+      "seq": 9,
+      "pa": 8,
+      "inning": 1,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 1,
+      "batter": "Lazaro Alonso",
+      "pitcher": "Brayan Perez",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 10,
+      "pa": 9,
+      "inning": 1,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 2,
+      "batter": "Kelvin Meleán",
+      "pitcher": "Brayan Perez",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Kelvin Meleán",
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 11,
+      "pa": 10,
+      "inning": 1,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 3,
+      "batter": "Anthony Jimenez",
+      "pitcher": "Brayan Perez",
+      "code": "SB",
+      "outcome": "도루 · 타석 계속",
+      "completedPA": false,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Kelvin Meleán",
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          "Kelvin Meleán",
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "note": "Kelvin Meleán · 2루 도루. 개인 도루와 중계 이동 대조. 삼진과 같은 투구에서 발생."
+    },
+    {
+      "seq": 12,
+      "pa": 10,
+      "inning": 1,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 3,
+      "batter": "Anthony Jimenez",
+      "pitcher": "Brayan Perez",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          "Kelvin Meleán",
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          "Kelvin Meleán",
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 13,
+      "pa": 11,
+      "inning": 1,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 4,
+      "batter": "Gabriel Rodriguez",
+      "pitcher": "Brayan Perez",
+      "code": "SB",
+      "outcome": "도루 · 타석 계속",
+      "completedPA": false,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          "Kelvin Meleán",
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          "Kelvin Meleán"
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "note": "Kelvin Meleán · 3루 도루. 개인 도루와 중계 이동 대조."
+    },
+    {
+      "seq": 14,
+      "pa": 11,
+      "inning": 1,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 4,
+      "batter": "Gabriel Rodriguez",
+      "pitcher": "Brayan Perez",
+      "code": "PO",
+      "outcome": "내야 뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          "Kelvin Meleán"
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          "Kelvin Meleán"
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "note": "다음 타석 전 중계와 주자 표시 대조"
+    },
+    {
+      "seq": 15,
+      "pa": 12,
+      "inning": 2,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 8,
+      "batter": "Jesús Ugueto",
+      "pitcher": "Wilfredo Boscan",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          "Jesús Ugueto",
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 16,
+      "pa": 13,
+      "inning": 2,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 9,
+      "batter": "Luis Barcelo",
+      "pitcher": "Wilfredo Boscan",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          "Jesús Ugueto",
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Jesús Ugueto",
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 17,
+      "pa": 14,
+      "inning": 2,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 1,
+      "batter": "Bryant Flete",
+      "pitcher": "Wilfredo Boscan",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Jesús Ugueto",
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Bryant Flete",
+          "Jesús Ugueto",
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 18,
+      "pa": 15,
+      "inning": 2,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 2,
+      "batter": "Jose Sanabria",
+      "pitcher": "Wilfredo Boscan",
+      "code": "DP",
+      "outcome": "병살타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Bryant Flete",
+          "Jesús Ugueto",
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          "Jesús Ugueto",
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 19,
+      "pa": 16,
+      "inning": 2,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 5,
+      "batter": "Luis Sardiñas",
+      "pitcher": "Brayan Perez",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 20,
+      "pa": 17,
+      "inning": 2,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 6,
+      "batter": "Yefri Pérez",
+      "pitcher": "Brayan Perez",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 21,
+      "pa": 18,
+      "inning": 2,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 7,
+      "batter": "Luis Rodriguez",
+      "pitcher": "Brayan Perez",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 22,
+      "pa": 19,
+      "inning": 3,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 3,
+      "batter": "Yoel Yanqui",
+      "pitcher": "Wilfredo Boscan",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          "Yoel Yanqui",
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 23,
+      "pa": 20,
+      "inning": 3,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 4,
+      "batter": "Angel Aguilar",
+      "pitcher": "Wilfredo Boscan",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          "Yoel Yanqui",
+          null,
+          null
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          "Angel Aguilar",
+          null,
+          "Yoel Yanqui"
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "note": "다음 타석 전 중계와 주자 표시 대조"
+    },
+    {
+      "seq": 24,
+      "pa": 21,
+      "inning": 3,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 5,
+      "batter": "Deivi Muñoz",
+      "pitcher": "Wilfredo Boscan",
+      "code": "SF",
+      "outcome": "희생플라이",
+      "completedPA": true,
+      "scorers": [
+        "Yoel Yanqui"
+      ],
+      "rbi": 1,
+      "before": {
+        "outs": 0,
+        "bases": [
+          "Angel Aguilar",
+          null,
+          "Yoel Yanqui"
+        ],
+        "score": [
+          2,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Angel Aguilar",
+          null,
+          null
+        ],
+        "score": [
+          3,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 25,
+      "pa": 22,
+      "inning": 3,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 6,
+      "batter": "Johan Lopez",
+      "pitcher": "Wilfredo Boscan",
+      "code": "CS",
+      "outcome": "도루 실패 · 주자 아웃",
+      "completedPA": false,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Angel Aguilar",
+          null,
+          null
+        ],
+        "score": [
+          3,
+          0
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          3,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 26,
+      "pa": 22,
+      "inning": 3,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 6,
+      "batter": "Johan Lopez",
+      "pitcher": "Wilfredo Boscan",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          3,
+          0
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          3,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 27,
+      "pa": 23,
+      "inning": 3,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 8,
+      "batter": "Jason Lopez",
+      "pitcher": "Brayan Perez",
+      "code": "HR",
+      "outcome": "홈런",
+      "completedPA": true,
+      "scorers": [
+        "Jason Lopez"
+      ],
+      "rbi": 1,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          3,
+          0
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 28,
+      "pa": 24,
+      "inning": 3,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 9,
+      "batter": "Rayder Ascanio",
+      "pitcher": "Brayan Perez",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          3,
+          1
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          "Rayder Ascanio",
+          null,
+          null
+        ],
+        "score": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 29,
+      "pa": 25,
+      "inning": 3,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 1,
+      "batter": "Lazaro Alonso",
+      "pitcher": "Brayan Perez",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          "Rayder Ascanio",
+          null,
+          null
+        ],
+        "score": [
+          3,
+          1
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          "Lazaro Alonso",
+          "Rayder Ascanio",
+          null
+        ],
+        "score": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 30,
+      "pa": 26,
+      "inning": 3,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 2,
+      "batter": "Kelvin Meleán",
+      "pitcher": "Brayan Perez",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          "Lazaro Alonso",
+          "Rayder Ascanio",
+          null
+        ],
+        "score": [
+          3,
+          1
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Lazaro Alonso",
+          null,
+          "Rayder Ascanio"
+        ],
+        "score": [
+          3,
+          1
+        ]
+      },
+      "note": "다음 타석 전 중계와 주자 표시 대조"
+    },
+    {
+      "seq": 31,
+      "pa": 27,
+      "inning": 3,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 3,
+      "batter": "Carlos Arroyo",
+      "pitcher": "Brayan Perez",
+      "code": "SF",
+      "outcome": "희생플라이",
+      "completedPA": true,
+      "scorers": [
+        "Rayder Ascanio"
+      ],
+      "rbi": 1,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Lazaro Alonso",
+          null,
+          "Rayder Ascanio"
+        ],
+        "score": [
+          3,
+          1
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Lazaro Alonso",
+          null,
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 32,
+      "pa": 28,
+      "inning": 3,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 4,
+      "batter": "Gabriel Rodriguez",
+      "pitcher": "Brayan Perez",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Lazaro Alonso",
+          null,
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          "Lazaro Alonso",
+          null,
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 33,
+      "pa": 29,
+      "inning": 4,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 7,
+      "batter": "Giovanny Rivero",
+      "pitcher": "Wilfredo Boscan",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 34,
+      "pa": 30,
+      "inning": 4,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 8,
+      "batter": "Jesús Ugueto",
+      "pitcher": "Wilfredo Boscan",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 35,
+      "pa": 31,
+      "inning": 4,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 9,
+      "batter": "Luis Barcelo",
+      "pitcher": "Wilfredo Boscan",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 36,
+      "pa": 32,
+      "inning": 4,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 5,
+      "batter": "Luis Sardiñas",
+      "pitcher": "Brayan Perez",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          "Luis Sardiñas",
+          null,
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 37,
+      "pa": 33,
+      "inning": 4,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 6,
+      "batter": "Yefri Pérez",
+      "pitcher": "Brayan Perez",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          "Luis Sardiñas",
+          null,
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          "Yefri Pérez",
+          "Luis Sardiñas",
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 38,
+      "pa": 34,
+      "inning": 4,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 7,
+      "batter": "Luis Rodriguez",
+      "pitcher": "Wander Guante",
+      "code": "FC",
+      "outcome": "야수선택",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          "Yefri Pérez",
+          "Luis Sardiñas",
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Luis Rodriguez",
+          null,
+          "Luis Sardiñas"
+        ],
+        "score": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 39,
+      "pa": 35,
+      "inning": 4,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 8,
+      "batter": "Jason Lopez",
+      "pitcher": "Wander Guante",
+      "code": "DP",
+      "outcome": "병살타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Luis Rodriguez",
+          null,
+          "Luis Sardiñas"
+        ],
+        "score": [
+          3,
+          2
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          "Luis Sardiñas"
+        ],
+        "score": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 40,
+      "pa": 36,
+      "inning": 5,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 1,
+      "batter": "Bryant Flete",
+      "pitcher": "Wilfredo Boscan",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          "Bryant Flete",
+          null,
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      },
+      "note": "송출 공백 · 리그 기록"
+    },
+    {
+      "seq": 41,
+      "pa": 37,
+      "inning": 5,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 2,
+      "batter": "Jose Sanabria",
+      "pitcher": "Wilfredo Boscan",
+      "code": "2B",
+      "outcome": "2루타",
+      "completedPA": true,
+      "scorers": [
+        "Bryant Flete"
+      ],
+      "rbi": 1,
+      "before": {
+        "outs": 0,
+        "bases": [
+          "Bryant Flete",
+          null,
+          null
+        ],
+        "score": [
+          3,
+          2
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          "Jose Sanabria"
+        ],
+        "score": [
+          4,
+          2
+        ]
+      },
+      "note": "송출 공백. 2루타 후 실책 표기와 다음 희생플라이에 근거해 3루 대기로 추정."
+    },
+    {
+      "seq": 42,
+      "pa": 38,
+      "inning": 5,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 3,
+      "batter": "Yoel Yanqui",
+      "pitcher": "Wilfredo Boscan",
+      "code": "SF",
+      "outcome": "희생플라이",
+      "completedPA": true,
+      "scorers": [
+        "Jose Sanabria"
+      ],
+      "rbi": 1,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          "Jose Sanabria"
+        ],
+        "score": [
+          4,
+          2
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "note": "송출 공백 · 리그 기록"
+    },
+    {
+      "seq": 43,
+      "pa": 39,
+      "inning": 5,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 4,
+      "batter": "Angel Aguilar",
+      "pitcher": "Wilfredo Boscan",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 44,
+      "pa": 40,
+      "inning": 5,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 5,
+      "batter": "Deivi Muñoz",
+      "pitcher": "Wilfredo Boscan",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 45,
+      "pa": 41,
+      "inning": 5,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 9,
+      "batter": "Rayder Ascanio",
+      "pitcher": "Wander Guante",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          "Rayder Ascanio",
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 46,
+      "pa": 42,
+      "inning": 5,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 1,
+      "batter": "Lazaro Alonso",
+      "pitcher": "Wander Guante",
+      "code": "2B",
+      "outcome": "2루타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          "Rayder Ascanio",
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          null,
+          "Lazaro Alonso",
+          "Rayder Ascanio"
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 47,
+      "pa": 43,
+      "inning": 5,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 2,
+      "batter": "Kelvin Meleán",
+      "pitcher": "Wander Guante",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          "Lazaro Alonso",
+          "Rayder Ascanio"
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          "Lazaro Alonso",
+          "Rayder Ascanio"
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 48,
+      "pa": 44,
+      "inning": 5,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 3,
+      "batter": "Carlos Arroyo",
+      "pitcher": "Jose Geraldo",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          "Lazaro Alonso",
+          "Rayder Ascanio"
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Carlos Arroyo",
+          "Lazaro Alonso",
+          "Rayder Ascanio"
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 49,
+      "pa": 45,
+      "inning": 5,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 4,
+      "batter": "Gabriel Rodriguez",
+      "pitcher": "Jose Geraldo",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Carlos Arroyo",
+          "Lazaro Alonso",
+          "Rayder Ascanio"
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Carlos Arroyo",
+          "Lazaro Alonso",
+          "Rayder Ascanio"
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 50,
+      "pa": 46,
+      "inning": 5,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 5,
+      "batter": "Luis Sardiñas",
+      "pitcher": "Jose Geraldo",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Carlos Arroyo",
+          "Lazaro Alonso",
+          "Rayder Ascanio"
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          "Carlos Arroyo",
+          "Lazaro Alonso",
+          "Rayder Ascanio"
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 51,
+      "pa": 47,
+      "inning": 6,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 6,
+      "batter": "Johan Lopez",
+      "pitcher": "Adrián Luna",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 52,
+      "pa": 48,
+      "inning": 6,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 7,
+      "batter": "Giovanny Rivero",
+      "pitcher": "Adrián Luna",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Giovanny Rivero",
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 53,
+      "pa": 49,
+      "inning": 6,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 8,
+      "batter": "Jesús Ugueto",
+      "pitcher": "Adrián Luna",
+      "code": "DP",
+      "outcome": "병살타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Giovanny Rivero",
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 54,
+      "pa": 50,
+      "inning": 6,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 6,
+      "batter": "Yefri Pérez",
+      "pitcher": "Luis Rijo",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 55,
+      "pa": 51,
+      "inning": 6,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 7,
+      "batter": "Luis Rodriguez",
+      "pitcher": "Luis Rijo",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 56,
+      "pa": 52,
+      "inning": 6,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 8,
+      "batter": "Micael Ramirez",
+      "pitcher": "Luis Rijo",
+      "code": "PO",
+      "outcome": "내야 뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 57,
+      "pa": 53,
+      "inning": 7,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 9,
+      "batter": "Franyer Noria",
+      "pitcher": "Adrián Luna",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 58,
+      "pa": 54,
+      "inning": 7,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 1,
+      "batter": "Bryant Flete",
+      "pitcher": "Adrián Luna",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Bryant Flete",
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 59,
+      "pa": 55,
+      "inning": 7,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 2,
+      "batter": "Jose Sanabria",
+      "pitcher": "Adrián Luna",
+      "code": "DP",
+      "outcome": "병살타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Bryant Flete",
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 60,
+      "pa": 56,
+      "inning": 7,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 9,
+      "batter": "Rayder Ascanio",
+      "pitcher": "Angel Acevedo",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 61,
+      "pa": 57,
+      "inning": 7,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 1,
+      "batter": "Lazaro Alonso",
+      "pitcher": "Angel Acevedo",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 62,
+      "pa": 58,
+      "inning": 7,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 2,
+      "batter": "Kelvin Meleán",
+      "pitcher": "Angel Acevedo",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Kelvin Meleán",
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 63,
+      "pa": 59,
+      "inning": 7,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 3,
+      "batter": "Carlos Arroyo",
+      "pitcher": "Angel Acevedo",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Kelvin Meleán",
+          null,
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Carlos Arroyo",
+          "Kelvin Meleán",
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 64,
+      "pa": 60,
+      "inning": 7,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 4,
+      "batter": "Gabriel Rodriguez",
+      "pitcher": "Angel Acevedo",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Carlos Arroyo",
+          "Kelvin Meleán",
+          null
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Gabriel Rodriguez",
+          "Carlos Arroyo",
+          "Kelvin Meleán"
+        ],
+        "score": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 65,
+      "pa": 61,
+      "inning": 7,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 5,
+      "batter": "Luis Sardiñas",
+      "pitcher": "Angel Acevedo",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [
+        "Carlos Arroyo",
+        "Kelvin Meleán"
+      ],
+      "rbi": 2,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Gabriel Rodriguez",
+          "Carlos Arroyo",
+          "Kelvin Meleán"
+        ],
+        "score": [
+          5,
+          2
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Luis Sardiñas",
+          null,
+          "Gabriel Rodriguez"
+        ],
+        "score": [
+          5,
+          4
+        ]
+      },
+      "note": "만루에서 2점 증가. 주자 행에 빠진 3루 주자 득점은 팀 점수와 개인 득점으로 대조."
+    },
+    {
+      "seq": 66,
+      "pa": 62,
+      "inning": 7,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 6,
+      "batter": "Yefri Pérez",
+      "pitcher": "Carlos Betancourt",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [
+        "Gabriel Rodriguez"
+      ],
+      "rbi": 1,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Luis Sardiñas",
+          null,
+          "Gabriel Rodriguez"
+        ],
+        "score": [
+          5,
+          4
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Yefri Pérez",
+          "Luis Sardiñas",
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 67,
+      "pa": 63,
+      "inning": 7,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 7,
+      "batter": "Luis Rodriguez",
+      "pitcher": "Carlos Betancourt",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Yefri Pérez",
+          "Luis Sardiñas",
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          "Yefri Pérez",
+          "Luis Sardiñas",
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 68,
+      "pa": 64,
+      "inning": 8,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 3,
+      "batter": "Yoel Yanqui",
+      "pitcher": "Adrián Luna",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 69,
+      "pa": 65,
+      "inning": 8,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 4,
+      "batter": "Angel Aguilar",
+      "pitcher": "Adrián Luna",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 70,
+      "pa": 66,
+      "inning": 8,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 5,
+      "batter": "Deivi Muñoz",
+      "pitcher": "Adrián Luna",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          "Deivi Muñoz",
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "note": "다음 타석 전 중계와 주자 표시 대조"
+    },
+    {
+      "seq": 71,
+      "pa": 67,
+      "inning": 8,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 6,
+      "batter": "Johan Lopez",
+      "pitcher": "Adrián Luna",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          "Deivi Muñoz",
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Johan Lopez",
+          "Deivi Muñoz",
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "note": "8회초 주자 표시로 누락된 2루 주자 보완"
+    },
+    {
+      "seq": 72,
+      "pa": 68,
+      "inning": 8,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 7,
+      "batter": "Giovanny Rivero",
+      "pitcher": "Will Changarotty",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Johan Lopez",
+          "Deivi Muñoz",
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          "Johan Lopez",
+          "Deivi Muñoz",
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "note": "8회초 주자 표시로 누락된 2루 주자 보완"
+    },
+    {
+      "seq": 73,
+      "pa": 69,
+      "inning": 8,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 8,
+      "batter": "Micael Ramirez",
+      "pitcher": "Cruz Noriega",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          "Micael Ramirez",
+          null,
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 74,
+      "pa": 70,
+      "inning": 8,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 9,
+      "batter": "Rayder Ascanio",
+      "pitcher": "Cruz Noriega",
+      "code": "SH",
+      "outcome": "희생번트",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          "Micael Ramirez",
+          null,
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          "Micael Ramirez",
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "note": "다음 타석 전 중계와 주자 표시 대조"
+    },
+    {
+      "seq": 75,
+      "pa": 71,
+      "inning": 8,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 1,
+      "batter": "Lazaro Alonso",
+      "pitcher": "Cruz Noriega",
+      "code": "IBB",
+      "outcome": "고의4구",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          "Micael Ramirez",
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Lazaro Alonso",
+          "Micael Ramirez",
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 76,
+      "pa": 72,
+      "inning": 8,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 2,
+      "batter": "Kelvin Meleán",
+      "pitcher": "Cruz Noriega",
+      "code": "FC",
+      "outcome": "야수선택",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Lazaro Alonso",
+          "Micael Ramirez",
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Kelvin Meleán",
+          null,
+          "Micael Ramirez"
+        ],
+        "score": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 77,
+      "pa": 73,
+      "inning": 8,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 3,
+      "batter": "Carlos Arroyo",
+      "pitcher": "Cruz Noriega",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Kelvin Meleán",
+          null,
+          "Micael Ramirez"
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          "Kelvin Meleán",
+          null,
+          "Micael Ramirez"
+        ],
+        "score": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 78,
+      "pa": 74,
+      "inning": 9,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 8,
+      "batter": "Jesús Ugueto",
+      "pitcher": "Mayckol Guaipe",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          "Jesús Ugueto",
+          null,
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 79,
+      "pa": 75,
+      "inning": 9,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 9,
+      "batter": "Franyer Noria",
+      "pitcher": "Mayckol Guaipe",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          "Jesús Ugueto",
+          null,
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Jesús Ugueto",
+          null,
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 80,
+      "pa": 76,
+      "inning": 9,
+      "half": "초",
+      "team": "마리네로스 데 카라보보",
+      "slot": 1,
+      "batter": "Bryant Flete",
+      "pitcher": "Mayckol Guaipe",
+      "code": "DP",
+      "outcome": "병살타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Jesús Ugueto",
+          null,
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 81,
+      "pa": 77,
+      "inning": 9,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 4,
+      "batter": "Gabriel Rodriguez",
+      "pitcher": "Felipe Rivero",
+      "code": "3B",
+      "outcome": "3루타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          "Gabriel Rodriguez"
+        ],
+        "score": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 82,
+      "pa": 78,
+      "inning": 9,
+      "half": "말",
+      "team": "세나도레스 데 카라카스",
+      "slot": 5,
+      "batter": "Luis Sardiñas",
+      "pitcher": "Felipe Rivero",
+      "code": "E",
+      "outcome": "실책 출루",
+      "completedPA": true,
+      "scorers": [
+        "Gabriel Rodriguez"
+      ],
+      "rbi": 1,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          "Gabriel Rodriguez"
+        ],
+        "score": [
+          5,
+          5
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          "Luis Sardiñas",
+          null,
+          null
+        ],
+        "score": [
+          5,
+          6
+        ]
+      },
+      "note": "종료표와 주자 기록에 따라 1점 반영. 원자료에 홈 7점으로 기재."
+    }
+  ],
+  "batters": [
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Bryant Flete",
+      "no": "3",
+      "slot": 1,
+      "role": "2B",
+      "starter": true,
+      "pa": 5,
+      "ab": 4,
+      "hits": 2,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 1,
+      "rbi": 0,
+      "bbh": 1,
+      "walks": 1,
+      "so": 0
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Jose Sanabria",
+      "no": "39",
+      "slot": 2,
+      "role": "DH",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 2,
+      "doubles": 1,
+      "triples": 0,
+      "hr": 0,
+      "runs": 2,
+      "rbi": 1,
+      "bbh": 0,
+      "walks": 0,
+      "so": 0
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Yoel Yanqui",
+      "no": "33",
+      "slot": 3,
+      "role": "1B",
+      "starter": true,
+      "pa": 4,
+      "ab": 1,
+      "hits": 0,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 2,
+      "rbi": 1,
+      "bbh": 2,
+      "walks": 2,
+      "so": 0
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Angel Aguilar",
+      "no": "4",
+      "slot": 4,
+      "role": "RF",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 2,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 1,
+      "bbh": 0,
+      "walks": 0,
+      "so": 1
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Deivi Muñoz",
+      "no": "14",
+      "slot": 5,
+      "role": "LF",
+      "starter": true,
+      "pa": 4,
+      "ab": 3,
+      "hits": 2,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 1,
+      "bbh": 0,
+      "walks": 0,
+      "so": 0
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Johan Lopez",
+      "no": "8",
+      "slot": 6,
+      "role": "SS",
+      "starter": true,
+      "pa": 4,
+      "ab": 3,
+      "hits": 0,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 1,
+      "bbh": 1,
+      "walks": 1,
+      "so": 0
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Giovanny Rivero",
+      "no": "36",
+      "slot": 7,
+      "role": "C",
+      "starter": true,
+      "pa": 4,
+      "ab": 3,
+      "hits": 0,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 1,
+      "walks": 1,
+      "so": 2
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Jesús Ugueto",
+      "no": "17",
+      "slot": 8,
+      "role": "CF",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 2,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 1
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Luis Barcelo",
+      "no": "18",
+      "slot": 9,
+      "role": "",
+      "starter": true,
+      "pa": 2,
+      "ab": 2,
+      "hits": 0,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 0
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Franyer Noria",
+      "no": "20",
+      "slot": 9,
+      "role": "3B",
+      "starter": false,
+      "pa": 2,
+      "ab": 2,
+      "hits": 0,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 0
+    },
+    {
+      "team": "세나도레스 데 카라카스",
+      "name": "Lazaro Alonso",
+      "no": "23",
+      "slot": 1,
+      "role": "1B",
+      "starter": true,
+      "pa": 5,
+      "ab": 3,
+      "hits": 1,
+      "doubles": 1,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 2,
+      "walks": 2,
+      "so": 2
+    },
+    {
+      "team": "세나도레스 데 카라카스",
+      "name": "Kelvin Meleán",
+      "no": "6",
+      "slot": 2,
+      "role": "SS",
+      "starter": true,
+      "pa": 5,
+      "ab": 4,
+      "hits": 1,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 1,
+      "rbi": 0,
+      "bbh": 1,
+      "walks": 1,
+      "so": 1
+    },
+    {
+      "team": "세나도레스 데 카라카스",
+      "name": "Anthony Jimenez",
+      "no": "2",
+      "slot": 3,
+      "role": "",
+      "starter": true,
+      "pa": 1,
+      "ab": 1,
+      "hits": 0,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 1
+    },
+    {
+      "team": "세나도레스 데 카라카스",
+      "name": "Carlos Arroyo",
+      "no": "53",
+      "slot": 3,
+      "role": "CF",
+      "starter": false,
+      "pa": 4,
+      "ab": 2,
+      "hits": 1,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 1,
+      "rbi": 1,
+      "bbh": 1,
+      "walks": 1,
+      "so": 0
+    },
+    {
+      "team": "세나도레스 데 카라카스",
+      "name": "Gabriel Rodriguez",
+      "no": "13",
+      "slot": 4,
+      "role": "3B",
+      "starter": true,
+      "pa": 5,
+      "ab": 4,
+      "hits": 1,
+      "doubles": 0,
+      "triples": 1,
+      "hr": 0,
+      "runs": 2,
+      "rbi": 0,
+      "bbh": 1,
+      "walks": 1,
+      "so": 1
+    },
+    {
+      "team": "세나도레스 데 카라카스",
+      "name": "Luis Sardiñas",
+      "no": "17",
+      "slot": 5,
+      "role": "DH",
+      "starter": true,
+      "pa": 5,
+      "ab": 4,
+      "hits": 1,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 3,
+      "bbh": 1,
+      "walks": 1,
+      "so": 1
+    },
+    {
+      "team": "세나도레스 데 카라카스",
+      "name": "Yefri Pérez",
+      "no": "41",
+      "slot": 6,
+      "role": "LF",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 2,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 1,
+      "bbh": 0,
+      "walks": 0,
+      "so": 0,
+      "bookNo": "23"
+    },
+    {
+      "team": "세나도레스 데 카라카스",
+      "name": "Luis Rodriguez",
+      "no": "21",
+      "slot": 7,
+      "role": "RF",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 0,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 1
+    },
+    {
+      "team": "세나도레스 데 카라카스",
+      "name": "Jason Lopez",
+      "no": "22",
+      "slot": 8,
+      "role": "",
+      "starter": true,
+      "pa": 2,
+      "ab": 2,
+      "hits": 1,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 1,
+      "runs": 1,
+      "rbi": 1,
+      "bbh": 0,
+      "walks": 0,
+      "so": 0
+    },
+    {
+      "team": "세나도레스 데 카라카스",
+      "name": "Micael Ramirez",
+      "no": "7",
+      "slot": 8,
+      "role": "C",
+      "starter": false,
+      "pa": 2,
+      "ab": 2,
+      "hits": 1,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 0
+    },
+    {
+      "team": "세나도레스 데 카라카스",
+      "name": "Rayder Ascanio",
+      "no": "15",
+      "slot": 9,
+      "role": "2B",
+      "starter": true,
+      "pa": 4,
+      "ab": 2,
+      "hits": 1,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 1,
+      "rbi": 0,
+      "bbh": 1,
+      "walks": 1,
+      "so": 0
+    }
+  ],
+  "pitchers": [
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Brayan Perez",
+      "no": "61",
+      "result": "",
+      "ip": "3.0",
+      "outs": 9,
+      "pitches": 67,
+      "bf": 15,
+      "hits": 3,
+      "runs": 2,
+      "er": 2,
+      "bbh": 3,
+      "so": 2,
+      "hr": 1,
+      "wp": 0
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Wander Guante",
+      "no": "41",
+      "result": "",
+      "ip": "1.1",
+      "outs": 4,
+      "pitches": 16,
+      "bf": 5,
+      "hits": 2,
+      "runs": 0,
+      "er": 0,
+      "bbh": 0,
+      "so": 1,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Jose Geraldo",
+      "no": "9",
+      "result": "",
+      "ip": "0.2",
+      "outs": 2,
+      "pitches": 16,
+      "bf": 3,
+      "hits": 0,
+      "runs": 0,
+      "er": 0,
+      "bbh": 1,
+      "so": 2,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Luis Rijo",
+      "no": "58",
+      "result": "",
+      "ip": "1.0",
+      "outs": 3,
+      "pitches": 12,
+      "bf": 3,
+      "hits": 0,
+      "runs": 0,
+      "er": 0,
+      "bbh": 0,
+      "so": 1,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Angel Acevedo",
+      "no": "50",
+      "result": "",
+      "ip": "0.2",
+      "outs": 2,
+      "pitches": 25,
+      "bf": 6,
+      "hits": 2,
+      "runs": 3,
+      "er": 3,
+      "bbh": 2,
+      "so": 1,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Carlos Betancourt",
+      "no": "25",
+      "result": "",
+      "ip": "0.1",
+      "outs": 1,
+      "pitches": 7,
+      "bf": 2,
+      "hits": 1,
+      "runs": 0,
+      "er": 0,
+      "bbh": 0,
+      "so": 0,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Cruz Noriega",
+      "no": "40",
+      "result": "",
+      "ip": "1.0",
+      "outs": 3,
+      "pitches": 18,
+      "bf": 5,
+      "hits": 1,
+      "runs": 0,
+      "er": 0,
+      "bbh": 1,
+      "so": 0,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "마리네로스 데 카라보보",
+      "name": "Felipe Rivero",
+      "no": "99",
+      "result": "패",
+      "ip": "0.0",
+      "outs": 0,
+      "pitches": 3,
+      "bf": 2,
+      "hits": 1,
+      "runs": 1,
+      "er": 0,
+      "bbh": 0,
+      "so": 0,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "세나도레스 데 카라카스",
+      "name": "Wilfredo Boscan",
+      "no": "46",
+      "result": "",
+      "ip": "5.0",
+      "outs": 15,
+      "pitches": 77,
+      "bf": 23,
+      "hits": 8,
+      "runs": 5,
+      "er": 4,
+      "bbh": 2,
+      "so": 3,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "세나도레스 데 카라카스",
+      "name": "Adrián Luna",
+      "no": "33",
+      "result": "",
+      "ip": "2.2",
+      "outs": 8,
+      "pitches": 47,
+      "bf": 10,
+      "hits": 1,
+      "runs": 0,
+      "er": 0,
+      "bbh": 3,
+      "so": 0,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "세나도레스 데 카라카스",
+      "name": "Will Changarotty",
+      "no": "61",
+      "result": "",
+      "ip": "0.1",
+      "outs": 1,
+      "pitches": 5,
+      "bf": 1,
+      "hits": 0,
+      "runs": 0,
+      "er": 0,
+      "bbh": 0,
+      "so": 1,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "세나도레스 데 카라카스",
+      "name": "Mayckol Guaipe",
+      "no": "57",
+      "result": "승",
+      "ip": "1.0",
+      "outs": 3,
+      "pitches": 8,
+      "bf": 3,
+      "hits": 1,
+      "runs": 0,
+      "er": 0,
+      "bbh": 0,
+      "so": 0,
+      "hr": 0,
+      "wp": 0
+    }
+  ]
+}

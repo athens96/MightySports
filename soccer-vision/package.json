@@ -1,0 +1,22 @@
+{
+  "name": "soccer-vision-review",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "python3 ../tools/test_js.py soccer",
+    "preview": "node tools/bundle.mjs",
+    "format": "prettier --write web/*.mjs web/*.css web/index.html tests/*.mjs tools/*.mjs"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^0.1.80",
+    "esbuild": "^0.25.12",
+    "jsdom": "26.1.0",
+    "prettier": "^3.6.2"
+  },
+  "prettier": {
+    "printWidth": 115,
+    "singleQuote": true,
+    "semi": false,
+    "trailingComma": "none"
+  }
+}

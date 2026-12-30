@@ -1,0 +1,3511 @@
+{
+  "game": {
+    "date": "2026-05-03",
+    "series": "LMBP",
+    "away": "게레로스 데 라라",
+    "home": "카시케스 데 디스트리토 카피탈",
+    "score": [
+      2,
+      5
+    ],
+    "scoreOrder": [
+      "게레로스 데 라라",
+      "카시케스 데 디스트리토 카피탈"
+    ],
+    "winner": "카시케스 데 디스트리토 카피탈",
+    "innings": [
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        1,
+        0,
+        2,
+        0,
+        0,
+        2,
+        0,
+        null
+      ]
+    ],
+    "source": "https://www.lmbp.net/juego/13125?option=boxscore",
+    "playSource": "https://www.lmbp.net/juego/13125?option=playbyplay"
+  },
+  "events": [
+    {
+      "seq": 1,
+      "pa": 1,
+      "inning": 1,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 1,
+      "batter": "Gilberto Jiménez",
+      "pitcher": "Jonney Rosario",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 2,
+      "pa": 2,
+      "inning": 1,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 2,
+      "batter": "Yefri Pérez",
+      "pitcher": "Jonney Rosario",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 3,
+      "pa": 3,
+      "inning": 1,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 3,
+      "batter": "Manuel Sequera",
+      "pitcher": "Jonney Rosario",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 4,
+      "pa": 4,
+      "inning": 1,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 1,
+      "batter": "Kevin Vicuña",
+      "pitcher": "Luis Perez",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          "Kevin Vicuña",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 5,
+      "pa": 5,
+      "inning": 1,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 2,
+      "batter": "Diego Infante",
+      "pitcher": "Luis Perez",
+      "code": "DP",
+      "outcome": "병살타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          "Kevin Vicuña",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 6,
+      "pa": 6,
+      "inning": 1,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 3,
+      "batter": "Renato Núñez",
+      "pitcher": "Luis Perez",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Renato Núñez",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 7,
+      "pa": 7,
+      "inning": 1,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 4,
+      "batter": "Geisel Cepeda",
+      "pitcher": "Luis Perez",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Renato Núñez",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Geisel Cepeda",
+          "Renato Núñez",
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 8,
+      "pa": 8,
+      "inning": 1,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 5,
+      "batter": "Gabriel Martínez",
+      "pitcher": "Luis Perez",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Geisel Cepeda",
+          "Renato Núñez",
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          "Geisel Cepeda",
+          "Renato Núñez",
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 9,
+      "pa": 9,
+      "inning": 2,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 4,
+      "batter": "Diego Rincones",
+      "pitcher": "Jonney Rosario",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 10,
+      "pa": 10,
+      "inning": 2,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 5,
+      "batter": "Edgar Duran",
+      "pitcher": "Jonney Rosario",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 11,
+      "pa": 11,
+      "inning": 2,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 6,
+      "batter": "Ronaldo Flores",
+      "pitcher": "Jonney Rosario",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 12,
+      "pa": 12,
+      "inning": 2,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 6,
+      "batter": "Kevin Maitán",
+      "pitcher": "Luis Perez",
+      "code": "2B",
+      "outcome": "2루타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          null,
+          "Kevin Maitán",
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 13,
+      "pa": 13,
+      "inning": 2,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 7,
+      "batter": "Dennis Ortega",
+      "pitcher": "Luis Perez",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          "Kevin Maitán",
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          "Kevin Maitán",
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "seq": 14,
+      "pa": 14,
+      "inning": 2,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 8,
+      "batter": "Miguel Hernandez",
+      "pitcher": "Luis Perez",
+      "code": "2B",
+      "outcome": "2루타",
+      "completedPA": true,
+      "scorers": [
+        "Kevin Maitán"
+      ],
+      "rbi": 1,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          "Kevin Maitán",
+          null
+        ],
+        "score": [
+          0,
+          0
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          "Miguel Hernandez",
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 15,
+      "pa": 15,
+      "inning": 2,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 9,
+      "batter": "Miguel Laya",
+      "pitcher": "Luis Perez",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          "Miguel Hernandez",
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          "Miguel Hernandez",
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 16,
+      "pa": 16,
+      "inning": 2,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 1,
+      "batter": "Kevin Vicuña",
+      "pitcher": "Luis Perez",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          "Miguel Hernandez",
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          "Miguel Hernandez",
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 17,
+      "pa": 17,
+      "inning": 3,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 7,
+      "batter": "Geraldo Quintero",
+      "pitcher": "Jonney Rosario",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 18,
+      "pa": 18,
+      "inning": 3,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 8,
+      "batter": "José Sánchez",
+      "pitcher": "Jonney Rosario",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 19,
+      "pa": 19,
+      "inning": 3,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 9,
+      "batter": "Yohander Linarez",
+      "pitcher": "Jonney Rosario",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 20,
+      "pa": 20,
+      "inning": 3,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 2,
+      "batter": "Diego Infante",
+      "pitcher": "Luis Perez",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 21,
+      "pa": 21,
+      "inning": 3,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 3,
+      "batter": "Renato Núñez",
+      "pitcher": "Luis Perez",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Renato Núñez",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 22,
+      "pa": 22,
+      "inning": 3,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 4,
+      "batter": "Geisel Cepeda",
+      "pitcher": "Luis Perez",
+      "code": "DP",
+      "outcome": "병살타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Renato Núñez",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 23,
+      "pa": 23,
+      "inning": 4,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 1,
+      "batter": "Gilberto Jiménez",
+      "pitcher": "Juan Romero",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          "Gilberto Jiménez",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 24,
+      "pa": 24,
+      "inning": 4,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 2,
+      "batter": "Yefri Pérez",
+      "pitcher": "Juan Romero",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          "Gilberto Jiménez",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Gilberto Jiménez",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 25,
+      "pa": 25,
+      "inning": 4,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 3,
+      "batter": "Manuel Sequera",
+      "pitcher": "Juan Romero",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Gilberto Jiménez",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Gilberto Jiménez",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 26,
+      "pa": 26,
+      "inning": 4,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 4,
+      "batter": "Diego Rincones",
+      "pitcher": "Juan Romero",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Gilberto Jiménez",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Diego Rincones",
+          "Gilberto Jiménez",
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 27,
+      "pa": 27,
+      "inning": 4,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 5,
+      "batter": "Edgar Duran",
+      "pitcher": "Juan Romero",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Diego Rincones",
+          "Gilberto Jiménez",
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          "Diego Rincones",
+          "Gilberto Jiménez",
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 28,
+      "pa": 28,
+      "inning": 4,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 5,
+      "batter": "Gabriel Martínez",
+      "pitcher": "Luis Perez",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 29,
+      "pa": 29,
+      "inning": 4,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 6,
+      "batter": "Kevin Maitán",
+      "pitcher": "Luis Perez",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Kevin Maitán",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 30,
+      "pa": 30,
+      "inning": 4,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 7,
+      "batter": "Dennis Ortega",
+      "pitcher": "Luis Perez",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Kevin Maitán",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Dennis Ortega",
+          "Kevin Maitán",
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "seq": 31,
+      "pa": 31,
+      "inning": 4,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 8,
+      "batter": "Miguel Hernandez",
+      "pitcher": "Luis Perez",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [
+        "Kevin Maitán"
+      ],
+      "rbi": 1,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Dennis Ortega",
+          "Kevin Maitán",
+          null
+        ],
+        "score": [
+          0,
+          1
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Miguel Hernandez",
+          "Dennis Ortega",
+          null
+        ],
+        "score": [
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 32,
+      "pa": 32,
+      "inning": 4,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 9,
+      "batter": "Miguel Laya",
+      "pitcher": "Luis Perez",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Miguel Hernandez",
+          "Dennis Ortega",
+          null
+        ],
+        "score": [
+          0,
+          2
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Miguel Hernandez",
+          "Dennis Ortega",
+          null
+        ],
+        "score": [
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 33,
+      "pa": 33,
+      "inning": 4,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 1,
+      "batter": "Kevin Vicuña",
+      "pitcher": "Luis Perez",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Miguel Hernandez",
+          "Dennis Ortega",
+          null
+        ],
+        "score": [
+          0,
+          2
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Kevin Vicuña",
+          "Miguel Hernandez",
+          "Dennis Ortega"
+        ],
+        "score": [
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "seq": 34,
+      "pa": 34,
+      "inning": 4,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 2,
+      "batter": "Diego Infante",
+      "pitcher": "Karlo Seijas",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [
+        "Dennis Ortega"
+      ],
+      "rbi": 1,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Kevin Vicuña",
+          "Miguel Hernandez",
+          "Dennis Ortega"
+        ],
+        "score": [
+          0,
+          2
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Diego Infante",
+          "Kevin Vicuña",
+          "Miguel Hernandez"
+        ],
+        "score": [
+          0,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 35,
+      "pa": 35,
+      "inning": 4,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 3,
+      "batter": "Renato Núñez",
+      "pitcher": "Karlo Seijas",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Diego Infante",
+          "Kevin Vicuña",
+          "Miguel Hernandez"
+        ],
+        "score": [
+          0,
+          3
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          "Diego Infante",
+          "Kevin Vicuña",
+          "Miguel Hernandez"
+        ],
+        "score": [
+          0,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 36,
+      "pa": 36,
+      "inning": 5,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 6,
+      "batter": "Ronaldo Flores",
+      "pitcher": "Juan Romero",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 37,
+      "pa": 37,
+      "inning": 5,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 7,
+      "batter": "Geraldo Quintero",
+      "pitcher": "Juan Romero",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 38,
+      "pa": 38,
+      "inning": 5,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 8,
+      "batter": "José Sánchez",
+      "pitcher": "Juan Romero",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "José Sánchez",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 39,
+      "pa": 39,
+      "inning": 5,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 9,
+      "batter": "Yohander Linarez",
+      "pitcher": "Juan Romero",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "José Sánchez",
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Yohander Linarez",
+          "José Sánchez",
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 40,
+      "pa": 40,
+      "inning": 5,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 1,
+      "batter": "Gilberto Jiménez",
+      "pitcher": "Carlos Suniaga",
+      "code": "FC",
+      "outcome": "야수선택",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Yohander Linarez",
+          "José Sánchez",
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          "Gilberto Jiménez",
+          null,
+          "José Sánchez"
+        ],
+        "score": [
+          0,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 41,
+      "pa": 41,
+      "inning": 5,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 4,
+      "batter": "Geisel Cepeda",
+      "pitcher": "Edgar Isea",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 42,
+      "pa": 42,
+      "inning": 5,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 5,
+      "batter": "César Idrogo",
+      "pitcher": "Edgar Isea",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 43,
+      "pa": 43,
+      "inning": 5,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 6,
+      "batter": "Kevin Maitán",
+      "pitcher": "Edgar Isea",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 44,
+      "pa": 44,
+      "inning": 6,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 2,
+      "batter": "Yefri Pérez",
+      "pitcher": "Maxwel Hernández",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 45,
+      "pa": 45,
+      "inning": 6,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 3,
+      "batter": "Manuel Sequera",
+      "pitcher": "Maxwel Hernández",
+      "code": "HR",
+      "outcome": "홈런",
+      "completedPA": true,
+      "scorers": [
+        "Manuel Sequera"
+      ],
+      "rbi": 1,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          0,
+          3
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 46,
+      "pa": 46,
+      "inning": 6,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 4,
+      "batter": "Diego Rincones",
+      "pitcher": "Maxwel Hernández",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 47,
+      "pa": 47,
+      "inning": 6,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 5,
+      "batter": "Edgar Duran",
+      "pitcher": "Maxwel Hernández",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 48,
+      "pa": 48,
+      "inning": 6,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 7,
+      "batter": "Dennis Ortega",
+      "pitcher": "Ezequiel Zabaleta",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          "Dennis Ortega",
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 49,
+      "pa": 49,
+      "inning": 6,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 8,
+      "batter": "Miguel Hernandez",
+      "pitcher": "Ezequiel Zabaleta",
+      "code": "DP",
+      "outcome": "병살타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          "Dennis Ortega",
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 50,
+      "pa": 50,
+      "inning": 6,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 9,
+      "batter": "Miguel Laya",
+      "pitcher": "Ezequiel Zabaleta",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 51,
+      "pa": 51,
+      "inning": 7,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 6,
+      "batter": "Ronaldo Flores",
+      "pitcher": "Henry Gómez",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 52,
+      "pa": 52,
+      "inning": 7,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 7,
+      "batter": "Geraldo Quintero",
+      "pitcher": "Henry Gómez",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 53,
+      "pa": 53,
+      "inning": 7,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 8,
+      "batter": "José Sánchez",
+      "pitcher": "Henry Gómez",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 54,
+      "pa": 54,
+      "inning": 7,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 1,
+      "batter": "Kevin Vicuña",
+      "pitcher": "Francisco Carrillo",
+      "code": "2B",
+      "outcome": "2루타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          null,
+          "Kevin Vicuña",
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "seq": 55,
+      "pa": 55,
+      "inning": 7,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 2,
+      "batter": "Diego Infante",
+      "pitcher": "Francisco Carrillo",
+      "code": "WP",
+      "outcome": "폭투 · 타석 계속",
+      "completedPA": false,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          "Kevin Vicuña",
+          null
+        ],
+        "score": [
+          1,
+          3
+        ]
+      },
+      "after": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          "Kevin Vicuña"
+        ],
+        "score": [
+          1,
+          3
+        ]
+      },
+      "note": "주자 위치는 다음 투구 전 VTV 중계의 3루 표시와 대조"
+    },
+    {
+      "seq": 56,
+      "pa": 55,
+      "inning": 7,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 2,
+      "batter": "Diego Infante",
+      "pitcher": "Francisco Carrillo",
+      "code": "SF",
+      "outcome": "희생플라이",
+      "completedPA": true,
+      "scorers": [
+        "Kevin Vicuña"
+      ],
+      "rbi": 1,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          "Kevin Vicuña"
+        ],
+        "score": [
+          1,
+          3
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          4
+        ]
+      }
+    },
+    {
+      "seq": 57,
+      "pa": 56,
+      "inning": 7,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 3,
+      "batter": "Renato Núñez",
+      "pitcher": "Francisco Carrillo",
+      "code": "HR",
+      "outcome": "홈런",
+      "completedPA": true,
+      "scorers": [
+        "Renato Núñez"
+      ],
+      "rbi": 1,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          4
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 58,
+      "pa": 57,
+      "inning": 7,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 4,
+      "batter": "Geisel Cepeda",
+      "pitcher": "Francisco Carrillo",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 59,
+      "pa": 58,
+      "inning": 7,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 5,
+      "batter": "César Idrogo",
+      "pitcher": "Francisco Carrillo",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 60,
+      "pa": 59,
+      "inning": 8,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 9,
+      "batter": "Yohander Linarez",
+      "pitcher": "Juan Mateo",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 61,
+      "pa": 60,
+      "inning": 8,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 1,
+      "batter": "Gilberto Jiménez",
+      "pitcher": "Juan Mateo",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 62,
+      "pa": 61,
+      "inning": 8,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 2,
+      "batter": "Yefri Pérez",
+      "pitcher": "Juan Mateo",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Yefri Pérez",
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 63,
+      "pa": 62,
+      "inning": 8,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 3,
+      "batter": "Manuel Sequera",
+      "pitcher": "Juan Mateo",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Yefri Pérez",
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          "Yefri Pérez",
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 64,
+      "pa": 63,
+      "inning": 8,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 6,
+      "batter": "Kevin Maitán",
+      "pitcher": "Emilker Guzman",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 65,
+      "pa": 64,
+      "inning": 8,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 7,
+      "batter": "Dennis Ortega",
+      "pitcher": "Jonalbert Rumbol",
+      "code": "BB",
+      "outcome": "볼넷",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          "Dennis Ortega",
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 66,
+      "pa": 65,
+      "inning": 8,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 8,
+      "batter": "Miguel Hernandez",
+      "pitcher": "Jonalbert Rumbol",
+      "code": "FO",
+      "outcome": "뜬공 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          "Dennis Ortega",
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Dennis Ortega",
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 67,
+      "pa": 66,
+      "inning": 8,
+      "half": "말",
+      "team": "카시케스 데 디스트리토 카피탈",
+      "slot": 9,
+      "batter": "Miguel Laya",
+      "pitcher": "Jonalbert Rumbol",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Dennis Ortega",
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          "Dennis Ortega",
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 68,
+      "pa": 67,
+      "inning": 9,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 4,
+      "batter": "Diego Rincones",
+      "pitcher": "Diego Moreno",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 0,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 69,
+      "pa": 68,
+      "inning": 9,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 5,
+      "batter": "Edgar Duran",
+      "pitcher": "Diego Moreno",
+      "code": "2B",
+      "outcome": "2루타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      },
+      "after": {
+        "outs": 1,
+        "bases": [
+          null,
+          "Edgar Duran",
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 70,
+      "pa": 69,
+      "inning": 9,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 6,
+      "batter": "Ronaldo Flores",
+      "pitcher": "Diego Moreno",
+      "code": "GO",
+      "outcome": "땅볼 아웃",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 1,
+        "bases": [
+          null,
+          "Edgar Duran",
+          null
+        ],
+        "score": [
+          1,
+          5
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          "Edgar Duran"
+        ],
+        "score": [
+          1,
+          5
+        ]
+      },
+      "note": "주자 위치는 다음 투구 전 VTV 중계의 3루 표시와 대조"
+    },
+    {
+      "seq": 71,
+      "pa": 70,
+      "inning": 9,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 7,
+      "batter": "Geraldo Quintero",
+      "pitcher": "Diego Moreno",
+      "code": "WP",
+      "outcome": "폭투 · 타석 계속",
+      "completedPA": false,
+      "scorers": [
+        "Edgar Duran"
+      ],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          "Edgar Duran"
+        ],
+        "score": [
+          1,
+          5
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          2,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 72,
+      "pa": 70,
+      "inning": 9,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 7,
+      "batter": "Geraldo Quintero",
+      "pitcher": "Diego Moreno",
+      "code": "1B",
+      "outcome": "안타",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          null,
+          null,
+          null
+        ],
+        "score": [
+          2,
+          5
+        ]
+      },
+      "after": {
+        "outs": 2,
+        "bases": [
+          "Geraldo Quintero",
+          null,
+          null
+        ],
+        "score": [
+          2,
+          5
+        ]
+      }
+    },
+    {
+      "seq": 73,
+      "pa": 71,
+      "inning": 9,
+      "half": "초",
+      "team": "게레로스 데 라라",
+      "slot": 8,
+      "batter": "José Sánchez",
+      "pitcher": "Diego Moreno",
+      "code": "K",
+      "outcome": "삼진",
+      "completedPA": true,
+      "scorers": [],
+      "rbi": 0,
+      "before": {
+        "outs": 2,
+        "bases": [
+          "Geraldo Quintero",
+          null,
+          null
+        ],
+        "score": [
+          2,
+          5
+        ]
+      },
+      "after": {
+        "outs": 3,
+        "bases": [
+          "Geraldo Quintero",
+          null,
+          null
+        ],
+        "score": [
+          2,
+          5
+        ]
+      }
+    }
+  ],
+  "batters": [
+    {
+      "team": "게레로스 데 라라",
+      "name": "Gilberto Jiménez",
+      "no": "24",
+      "slot": 1,
+      "role": "RF",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 1,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 1
+    },
+    {
+      "team": "게레로스 데 라라",
+      "name": "Yefri Pérez",
+      "no": "23",
+      "slot": 2,
+      "role": "LF",
+      "starter": true,
+      "pa": 4,
+      "ab": 3,
+      "hits": 0,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 1,
+      "walks": 1,
+      "so": 2
+    },
+    {
+      "team": "게레로스 데 라라",
+      "name": "Manuel Sequera",
+      "no": "18",
+      "slot": 3,
+      "role": "1B",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 1,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 1,
+      "runs": 1,
+      "rbi": 1,
+      "bbh": 0,
+      "walks": 0,
+      "so": 2
+    },
+    {
+      "team": "게레로스 데 라라",
+      "name": "Diego Rincones",
+      "no": "51",
+      "slot": 4,
+      "role": "DH",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 1,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 0
+    },
+    {
+      "team": "게레로스 데 라라",
+      "name": "Edgar Duran",
+      "no": "0",
+      "slot": 5,
+      "role": "2B",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 1,
+      "doubles": 1,
+      "triples": 0,
+      "hr": 0,
+      "runs": 1,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 1
+    },
+    {
+      "team": "게레로스 데 라라",
+      "name": "Ronaldo Flores",
+      "no": "41",
+      "slot": 6,
+      "role": "C",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 0,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 1
+    },
+    {
+      "team": "게레로스 데 라라",
+      "name": "Geraldo Quintero",
+      "no": "10",
+      "slot": 7,
+      "role": "CF",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 1,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 0
+    },
+    {
+      "team": "게레로스 데 라라",
+      "name": "José Sánchez",
+      "no": "7",
+      "slot": 8,
+      "role": "SS",
+      "starter": true,
+      "pa": 4,
+      "ab": 3,
+      "hits": 0,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 1,
+      "walks": 1,
+      "so": 1
+    },
+    {
+      "team": "게레로스 데 라라",
+      "name": "Yohander Linarez",
+      "no": "29",
+      "slot": 9,
+      "role": "3B",
+      "starter": true,
+      "pa": 3,
+      "ab": 3,
+      "hits": 1,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 1
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Kevin Vicuña",
+      "no": "3",
+      "slot": 1,
+      "role": "SS",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 3,
+      "doubles": 1,
+      "triples": 0,
+      "hr": 0,
+      "runs": 1,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 0
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Diego Infante",
+      "no": "13",
+      "slot": 2,
+      "role": "DH",
+      "starter": true,
+      "pa": 4,
+      "ab": 2,
+      "hits": 0,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 2,
+      "bbh": 1,
+      "walks": 1,
+      "so": 1
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Renato Núñez",
+      "no": "39",
+      "slot": 3,
+      "role": "1B",
+      "starter": true,
+      "pa": 4,
+      "ab": 3,
+      "hits": 2,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 1,
+      "runs": 1,
+      "rbi": 1,
+      "bbh": 1,
+      "walks": 1,
+      "so": 1
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Geisel Cepeda",
+      "no": "10",
+      "slot": 4,
+      "role": "CF",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 1,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 0
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Gabriel Martínez",
+      "no": "4",
+      "slot": 5,
+      "role": "",
+      "starter": true,
+      "pa": 2,
+      "ab": 2,
+      "hits": 0,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 1
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "César Idrogo",
+      "no": "33",
+      "slot": 5,
+      "role": "LF",
+      "starter": false,
+      "pa": 2,
+      "ab": 2,
+      "hits": 0,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 0
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Kevin Maitán",
+      "no": "55",
+      "slot": 6,
+      "role": "3B",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 2,
+      "doubles": 1,
+      "triples": 0,
+      "hr": 0,
+      "runs": 2,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 2
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Dennis Ortega",
+      "no": "24",
+      "slot": 7,
+      "role": "C",
+      "starter": true,
+      "pa": 4,
+      "ab": 3,
+      "hits": 2,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 1,
+      "rbi": 0,
+      "bbh": 1,
+      "walks": 1,
+      "so": 0
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Miguel Hernandez",
+      "no": "43",
+      "slot": 8,
+      "role": "2B",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 2,
+      "doubles": 1,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 2,
+      "bbh": 0,
+      "walks": 0,
+      "so": 0
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Miguel Laya",
+      "no": "51",
+      "slot": 9,
+      "role": "RF",
+      "starter": true,
+      "pa": 4,
+      "ab": 4,
+      "hits": 0,
+      "doubles": 0,
+      "triples": 0,
+      "hr": 0,
+      "runs": 0,
+      "rbi": 0,
+      "bbh": 0,
+      "walks": 0,
+      "so": 1
+    }
+  ],
+  "pitchers": [
+    {
+      "team": "게레로스 데 라라",
+      "name": "Luis Perez",
+      "no": "20",
+      "result": "패",
+      "ip": "3.2",
+      "outs": 11,
+      "pitches": 75,
+      "bf": 19,
+      "hits": 9,
+      "runs": 3,
+      "er": 3,
+      "bbh": 1,
+      "so": 2,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "게레로스 데 라라",
+      "name": "Karlo Seijas",
+      "no": "47",
+      "result": "",
+      "ip": "0.1",
+      "outs": 1,
+      "pitches": 13,
+      "bf": 2,
+      "hits": 0,
+      "runs": 0,
+      "er": 0,
+      "bbh": 1,
+      "so": 1,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "게레로스 데 라라",
+      "name": "Edgar Isea",
+      "no": "48",
+      "result": "",
+      "ip": "1.0",
+      "outs": 3,
+      "pitches": 9,
+      "bf": 3,
+      "hits": 0,
+      "runs": 0,
+      "er": 0,
+      "bbh": 0,
+      "so": 1,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "게레로스 데 라라",
+      "name": "Ezequiel Zabaleta",
+      "no": "38",
+      "result": "",
+      "ip": "1.0",
+      "outs": 3,
+      "pitches": 9,
+      "bf": 3,
+      "hits": 1,
+      "runs": 0,
+      "er": 0,
+      "bbh": 0,
+      "so": 0,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "게레로스 데 라라",
+      "name": "Francisco Carrillo",
+      "no": "45",
+      "result": "",
+      "ip": "1.0",
+      "outs": 3,
+      "pitches": 15,
+      "bf": 5,
+      "hits": 2,
+      "runs": 2,
+      "er": 2,
+      "bbh": 0,
+      "so": 0,
+      "hr": 1,
+      "wp": 1
+    },
+    {
+      "team": "게레로스 데 라라",
+      "name": "Emilker Guzman",
+      "no": "25",
+      "result": "",
+      "ip": "0.1",
+      "outs": 1,
+      "pitches": 6,
+      "bf": 1,
+      "hits": 0,
+      "runs": 0,
+      "er": 0,
+      "bbh": 0,
+      "so": 1,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "게레로스 데 라라",
+      "name": "Jonalbert Rumbol",
+      "no": "40",
+      "result": "",
+      "ip": "0.2",
+      "outs": 2,
+      "pitches": 16,
+      "bf": 3,
+      "hits": 0,
+      "runs": 0,
+      "er": 0,
+      "bbh": 1,
+      "so": 1,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Jonney Rosario",
+      "no": "42",
+      "result": "",
+      "ip": "3.0",
+      "outs": 9,
+      "pitches": 40,
+      "bf": 9,
+      "hits": 0,
+      "runs": 0,
+      "er": 0,
+      "bbh": 0,
+      "so": 3,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Juan Romero",
+      "no": "29",
+      "result": "승",
+      "ip": "1.2",
+      "outs": 5,
+      "pitches": 25,
+      "bf": 9,
+      "hits": 3,
+      "runs": 0,
+      "er": 0,
+      "bbh": 1,
+      "so": 2,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Carlos Suniaga",
+      "no": "79",
+      "result": "",
+      "ip": "0.1",
+      "outs": 1,
+      "pitches": 1,
+      "bf": 1,
+      "hits": 0,
+      "runs": 0,
+      "er": 0,
+      "bbh": 0,
+      "so": 0,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Maxwel Hernández",
+      "no": "47",
+      "result": "",
+      "ip": "1.0",
+      "outs": 3,
+      "pitches": 20,
+      "bf": 4,
+      "hits": 1,
+      "runs": 1,
+      "er": 1,
+      "bbh": 0,
+      "so": 0,
+      "hr": 1,
+      "wp": 0
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Henry Gómez",
+      "no": "53",
+      "result": "",
+      "ip": "1.0",
+      "outs": 3,
+      "pitches": 8,
+      "bf": 3,
+      "hits": 0,
+      "runs": 0,
+      "er": 0,
+      "bbh": 0,
+      "so": 0,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Juan Mateo",
+      "no": "1",
+      "result": "",
+      "ip": "1.0",
+      "outs": 3,
+      "pitches": 16,
+      "bf": 4,
+      "hits": 0,
+      "runs": 0,
+      "er": 0,
+      "bbh": 1,
+      "so": 3,
+      "hr": 0,
+      "wp": 0
+    },
+    {
+      "team": "카시케스 데 디스트리토 카피탈",
+      "name": "Diego Moreno",
+      "no": "50",
+      "result": "",
+      "ip": "1.0",
+      "outs": 3,
+      "pitches": 28,
+      "bf": 5,
+      "hits": 2,
+      "runs": 1,
+      "er": 1,
+      "bbh": 0,
+      "so": 1,
+      "hr": 0,
+      "wp": 1
+    }
+  ]
+}

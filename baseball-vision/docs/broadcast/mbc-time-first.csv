@@ -1,0 +1,9 @@
+label_frame,status,detected_frame,pitch_id,counted,ball_points,aligned_centers,motion,detected_swings
+583,live,583,1,1,15,3,take,0
+3444,time,3443,3,1,15,3,take,0
+3938,live,3939,5,1,13,3,swing,1
+4624,live,4625,10,1,12,3,swing,1
+4740,live,4739,14,1,13,3,swing,1
+5778,live,5778,19,1,15,3,take,0
+5888,live,5893,20,1,14,3,take,1
+7489,live,7489,22,1,14,3,take,1

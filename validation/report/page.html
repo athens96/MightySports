@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'sha256-__SCRIPT_HASH__'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'; object-src 'none'">
+  <title>실경기 검증 | Mighty Sports</title>
+  <style>__STYLE__</style>
+</head>
+<body>
+  <a class="skip" href="#content">본문으로 건너뛰기</a>
+  <header>
+    <div class="wrap head">
+      <div class="brand">
+        <svg width="37" height="37" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <rect width="40" height="40" rx="10" fill="#99f5bc"/>
+          <path d="M9 11h11l-8 9h16l-8 9h11" stroke="#102b30" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="29" cy="11" r="3" fill="#102b30"/>
+          <circle cx="11" cy="29" r="3" fill="#102b30"/>
+        </svg>
+        <div>Mighty Sports<small>실경기 검증</small></div>
+      </div>
+      <div class="head-meta"><small>__DATE__</small><span>로컬 보고서</span></div>
+    </div>
+    <div class="wrap"><nav aria-label="검증 보고서" id="nav"></nav></div>
+  </header>
+  <main class="wrap" id="content" tabindex="-1">
+    <div id="warning" hidden>검증 진행 중 · 완료된 자료만 표시합니다.</div>
+    <div id="status" role="alert"></div>
+    <div id="page"></div>
+    <noscript>이 보고서는 브라우저에서 JavaScript를 켜면 오프라인으로 볼 수 있습니다. 같은 묶음의 결과 문서와 CSV에서도 수치를 확인할 수 있습니다.</noscript>
+  </main>
+  <footer>
+    <div class="wrap">
+      <strong>Mighty Sports</strong> · 비상업적 연구용 집계
+      <a href="#methods">평가 기준과 자료 출처</a>
+    </div>
+  </footer>
+  <script id="payload" type="application/json">__PAYLOAD__</script>
+  <script>__APP__</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 270" fill="none">
+ <defs>
+  <pattern id="grass" width="68" height="68" patternUnits="userSpaceOnUse" patternTransform="rotate(-42)">
+    <path d="M34 0h34v68H34z" fill="#77aeff" fill-opacity=".08"/>
+  </pattern>
+  <radialGradient id="ball"><stop stop-color="white"/><stop offset="1" stop-color="#91bfff" stop-opacity="0"/></radialGradient>
+ </defs>
+ <g transform="translate(234,233) scale(1,.81) rotate(-9)">
+  <path d="M-24 14-205-167A265 265 0 0 1 205-167L24 14Q0 38-24 14" fill="#4a9aff" opacity=".13"/>
+  <path d="M0 0-193-193A273 273 0 0 1 193-193Z" fill="url(#grass)" stroke="#97caff" stroke-opacity=".53" stroke-width="2"/>
+  <g stroke="#b7d7ff" stroke-width="1.3">
+   <path d="M-222-222 0 0 222-222M-6 9l-204-204M6 9l204-204" opacity=".74"/>
+   <path d="M0 0-100-100a121 121 0 0 1 200 0Z" fill="#71afff" fill-opacity=".23"/>
+   <path d="M0-16-64-80 0-144 64-80Z" fill="#16467a" fill-opacity=".9"/>
+   <path d="M0 0-80-80 0-160 80-80Z"/>
+   <circle r="13" cy="-80" fill="#6a98d3"/>
+   <circle r="16" fill="#224c7b"/>
+   <path d="M-6 0V-5H6v5L0 5Z" fill="#edf6ff"/>
+   <path d="M-86-80l6-6 6 6-6 6Zm160 0 6-6 6 6-6 6ZM-6-160l6-6 6 6-6 6Z" fill="#cee8ff"/>
+  </g>
+ </g>
+ <g fill="#88c0ff" stroke="#163c6f" stroke-width="2.3">
+   <circle cx="66" cy="104" r="6"/><circle cx="195" cy="41" r="6"/><circle cx="337" cy="73" r="6"/>
+   <circle cx="137" cy="170" r="6"/><circle cx="157" cy="115" r="6"/><circle cx="241" cy="103" r="6"/>
+   <circle cx="295" cy="144" r="6"/><circle cx="221" cy="158" r="6"/><circle cx="237" cy="252" r="6"/>
+ </g>
+ <g stroke="#f6d487">
+   <path d="M217 235Q227 120 336 59" stroke-dasharray="4 5" stroke-width="2"/>
+   <path d="M217 235Q225 161 276 111" stroke-width="3" stroke-linecap="round"/>
+   <circle cx="217" cy="235" r="5" fill="#f6d487"/>
+ </g>
+ <circle cx="276" cy="111" r="28" fill="url(#ball)" opacity=".42"/>
+ <circle cx="276" cy="111" r="6" fill="white"/>
+ <circle cx="276" cy="111" r="12" stroke="white" stroke-opacity=".7"/>
+</svg>

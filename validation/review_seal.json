@@ -1,0 +1,29 @@
+{
+  "review": "Single AI visual review of SportsMOT validation football before comparison with PlayLog",
+  "utc": "2026-12-27T14:22:40+00:00",
+  "sha256": {
+    "REVIEW.md": "5f8ec90a31c7305920aa93c6f9356383e3ea992404c152ff9dbe8ad790aecccb",
+    "review_events.csv": "b4a99e9807ae6b0d8ae2e54748b7115ac45c750e4d3ea51335b717d762f37cac",
+    "review_notes.json": "6bf4b1a61a8167e8138efc1b80e05b58908fab1e1eb1256e7b7b240739719b53",
+    "review_mot.py": "99ff287748fe6f3be28755b49d8345bce4e39974d8d89ae8b29acdf996d9a9b9"
+  },
+  "archiveSha256": "35f1c585297426a2ec104f645c6bf8684e7e856c536775b167fe3f2ffd388ac3",
+  "lengths": {
+    "v_2QhNRucNC7E_c017": 450,
+    "v_G-vNjfx1GGc_c004": 675,
+    "v_G-vNjfx1GGc_c008": 480,
+    "v_G-vNjfx1GGc_c600": 500,
+    "v_G-vNjfx1GGc_c601": 481,
+    "v_ITo3sCnpw_k_c007": 701,
+    "v_ITo3sCnpw_k_c010": 560,
+    "v_ITo3sCnpw_k_c011": 776,
+    "v_ITo3sCnpw_k_c012": 850,
+    "v_dw7LOz17Omg_c053": 550,
+    "v_dw7LOz17Omg_c067": 450,
+    "v_i2_L4qquVg0_c006": 888,
+    "v_i2_L4qquVg0_c007": 451,
+    "v_i2_L4qquVg0_c009": 488,
+    "v_i2_L4qquVg0_c010": 758
+  },
+  "count": 78
+}

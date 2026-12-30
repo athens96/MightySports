@@ -1,0 +1,1172 @@
+import {
+  stadiumCamera,
+  paintStadium,
+  playerRig,
+  ballMarker,
+  playerLabel,
+  markTactics,
+  tacticalLabels
+} from './stadium.mjs'
+import { visibleRoster } from '../../web/watch-motion.mjs'
+import { sample, atPlayhead, frameIndex, sideOf, playerOf, sideColor, kitColors } from './match.mjs'
+import { reviewedFrame } from './ball.mjs'
+import { fieldMotion, motionBreak, pictureMotion, compatibleBoxes, pitchView } from './motion.mjs'
+import { drawJoints } from './pose.mjs'
+
+export function transform(width, height, tilt = true, centre = null) {
+  if (tilt && centre) {
+    const scale = Math.min(width / 32, height / 18)
+    // A raised touchline camera follows an actual ground point. Keep even
+    // the far edge of the field in front of the camera plane.
+    return (x, y, z = 0) => {
+      const d = y - centre[1]
+      const k = (scale * 96) / (96 - 0.8 * d - 0.6 * z)
+      return [width / 2 + (x - centre[0]) * k, height * 0.52 + (0.6 * d - 0.8 * z) * k, k]
+    }
+  }
+  const angle = tilt ? 0.6 : 0
+  const c = Math.cos(angle),
+    s = Math.sin(angle),
+    distance = 165
+  const front = distance / (distance - 34 * s)
+  const back = distance / (distance + 34 * s)
+  const k = Math.min(width / (117 * front), height / ((76 * c * (back + front)) / 2))
+  const cy = height * 0.5 - 17 * c * k * (front - back)
+  return (x, y, z = 0) => {
+    const d = y - 34
+    const size = (k * distance) / (distance - s * d - z * c)
+    return [width * 0.5 + (x - 52.5) * size, cy + (d * c - z * s) * size, size]
+  }
+}
+function context(canvas, viewport) {
+  const w = viewport?.width ?? canvas.clientWidth,
+    h = viewport?.height ?? canvas.clientHeight
+  const ratio = viewport?.ratio ?? Math.min(2, globalThis.devicePixelRatio || 1)
+  const cw = Math.round(w * ratio),
+    ch = Math.round(h * ratio)
+  if (canvas.width !== cw || canvas.height !== ch) {
+    canvas.width = cw
+    canvas.height = ch
+  }
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return [null, 0, 0]
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+  ctx.clearRect(0, 0, w, h)
+  return [ctx, w, h]
+}
+function path(ctx, xy, stroke, fill, thickness = 1) {
+  if (!xy.length) return
+  ctx.beginPath()
+  ctx.moveTo(xy[0][0], xy[0][1])
+  for (const q of xy.slice(1)) ctx.lineTo(q[0], q[1])
+  if (fill) {
+    ctx.fillStyle = fill
+    ctx.fill()
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke
+    ctx.lineWidth = thickness
+    ctx.stroke()
+  }
+}
+function dot(c, x, y, r, fill, edge, width = 1) {
+  c.beginPath()
+  c.arc(x, y, r, 0, Math.PI * 2)
+  if (fill) {
+    c.fillStyle = fill
+    c.fill()
+  }
+  if (edge) {
+    c.lineWidth = width
+    c.strokeStyle = edge
+    c.stroke()
+  }
+}
+
+// Visual interpolation is limited to the same track between adjacent measurements.
+// Inference, possession and event exports always use the original sampled coordinates.
+export function interpolate(r, ed, t) {
+  const f = sample(r, ed, t)
+  if (!f || f.state !== 'play') return f
+  if (motionBreak(ed, r.settings, f.t, t)) return { t, state: 'skip', scene: f.scene, p: [], b: [], owner: null }
+  const next = reviewedFrame(r.frames[frameIndex(r.frames, t) + 1], ed)
+  if (
+    !next ||
+    next.scene !== f.scene ||
+    next.period !== f.period ||
+    next.state !== 'play' ||
+    motionBreak(ed, r.settings, f.t, next.t) ||
+    next.t - f.t > 1.2 / r.fps
+  )
+    return f
+  const amt = Math.max(0, Math.min(1, (t - f.t) / (next.t - f.t)))
+  const blend = (a, b, i) => a[i] + amt * (b[i] - a[i])
+  const index = new Map(next.p.map((p) => [p[0], p]))
+  const players = f.p.map((p) => {
+    const other = index.get(p[0])
+    if (!other || !compatibleBoxes(p, other, next.t - f.t, r.info.sampleWidth)) return p
+    return p.map((v, i) => (i < 3 || i >= other.length ? v : blend(p, other, i)))
+  })
+  let ball = f.b
+  if (
+    ball.length &&
+    ball.length === next.b.length &&
+    !f.ballReviewed &&
+    !next.ballReviewed &&
+    Math.hypot(ball[0] - next.b[0], ball[1] - next.b[1]) < r.info.sampleWidth * 0.16
+  ) {
+    ball = f.b.map((v, i) => ([0, 1, 4, 5].includes(i) && i < next.b.length ? blend(f.b, next.b, i) : v))
+  }
+  const posts =
+    f.posts && next.posts && f.posts[5] === next.posts[5]
+      ? f.posts.map((val, i) => blend(f.posts, next.posts, i))
+      : f.posts
+  const corner =
+    f.corner && next.corner && f.corner[3] === next.corner[3]
+      ? f.corner.map((v, i) => blend(f.corner, next.corner, i))
+      : f.corner
+  let joints = f.joints
+  if (joints && next.joints && f.pose === next.pose && amt > 0) {
+    const targets = new Map(next.joints.map((row) => [row[0], row]))
+    joints = joints.map((row) => {
+      const other = targets.get(row[0])
+      if (!other) return row
+      return row.map((v, i) => {
+        const score = i + ((3 - (i % 3)) % 3)
+        if (
+          i % 3 === 0 ||
+          row[score] < 20 ||
+          other[score] < 20 ||
+          Math.abs(other[i] - v) > r.info.sampleWidth * 0.18
+        )
+          return v
+        return blend(row, other, i)
+      })
+    })
+  }
+  return { ...f, p: players, b: ball, posts, corner, joints }
+}
+// Drive the live inset from the same media-time motion as the large pitch.
+// This board is thrown away at the next paint. Commentary, annotations and
+// replay of an explanation always read their own observed snapshot.
+export function liveSoccerMap(r, ed, t, cue) {
+  const board = cue?.board
+  if (!board || cue.obscured || !Number.isFinite(t) || t < board.time || t - board.time > 1.21 / r.fps) return null
+  const frame = sample(r, ed, t)
+  if (
+    !frame ||
+    frame.state !== 'play' ||
+    frame.t !== board.time ||
+    frame.scene !== cue.scene ||
+    frame.period !== cue.period ||
+    (board.period != null && frame.period !== board.period) ||
+    motionBreak(ed, r.settings, frame.t, t)
+  )
+    return null
+  const screen = !!board.screen
+  const motion = screen ? null : fieldMotion(r, ed, t)
+  if (!screen && !motion) return null
+  const image = screen ? pictureMotion(r, ed, t, interpolate(r, ed, t)) : null
+  const factor = 16 / r.info.sampleWidth
+  const xy = (p) => [((p[3] + p[5]) * factor) / 2, p[6] * factor]
+  const visible = new Map(board.players.map((p) => [p.id, p]))
+  const moved = new Map(),
+    extra = []
+  const place = (p, point, estimated, opacity, brief = false) => {
+    const [id, raw, role] = p
+    const side = sideOf(ed, raw, id)
+    const current = visible.get(id)
+    if (current) {
+      if (current.unstable || (current.side !== side && side !== '?')) return
+      moved.set(id, { ...current, xy: point, estimated, opacity })
+      return
+    }
+    if (
+      !estimated ||
+      brief ||
+      opacity < 0.08 ||
+      !['H', 'A'].includes(side) ||
+      (role !== 'player' && (screen || role !== 'keeper'))
+    )
+      return
+    extra.push({ id, side, xy: point, estimated: true, opacity })
+  }
+  let ball,
+    ballEstimated,
+    ballOpacity,
+    trail = []
+  if (image) {
+    for (const p of image.p) {
+      const opacity = image.fading.get(p[0])
+      place(p, xy(p), opacity != null, opacity)
+    }
+    ballEstimated = !!image.ballAlpha
+    ballOpacity = image.ballAlpha
+    ball = (board.ball || ballEstimated) && image.b.length ? [image.b[0] * factor, image.b[1] * factor] : null
+  } else {
+    for (const body of motion.bodies.values())
+      place(body.point, [body.x, body.y], body.bridged, body.alpha, body.brief)
+    const q = motion.ball
+    ballEstimated = !!(q?.held || q?.bridged)
+    ballOpacity = q?.alpha
+    ball = board.ball || ballEstimated ? (q?.point ?? null) : null
+    if (ball) trail = q.trace.flatMap((segment) => segment.path)
+  }
+  const people = board.players.map((p) => moved.get(p.id) ?? p)
+  const players = visibleRoster([...people, ...extra], board.players, screen ? 10 : 11)
+  return {
+    ...board,
+    time: t,
+    players,
+    ball,
+    trail,
+    ballEstimated,
+    ballOpacity,
+    measured: !!ball && !ballEstimated && board.measured,
+    estimated: ballEstimated || players.some((p) => p.estimated)
+  }
+}
+
+function trails(r, ed, t, ground) {
+  const i = frameIndex(r.frames, t),
+    xy = []
+  const current = r.frames[i]
+  if (!current) return xy
+  let prev = null
+  for (let n = i; n >= 0 && t - r.frames[n].t < 1.15; n--) {
+    const f = reviewedFrame(r.frames[n], ed)
+    if (
+      !f.b.length ||
+      f.state !== 'play' ||
+      f.scene !== current.scene ||
+      f.period !== current.period ||
+      motionBreak(ed, r.settings, f.t, n === i ? t : r.frames[n + 1].t) ||
+      (n < i && r.frames[n + 1].t - f.t > 1.35 / r.fps) ||
+      (ground && (!f.map || f.b.length !== 6 || f.b[3] === 'air'))
+    )
+      break
+    const pt = ground ? f.b.slice(4, 6) : f.b.slice(0, 2)
+    if (prev && Math.hypot(prev[0] - pt[0], prev[1] - pt[1]) > (ground ? 12 : r.info.sampleWidth * 0.16)) break
+    xy.push(pt)
+    prev = pt
+  }
+  return xy
+}
+// A team overview uses the same ground coordinates as the replay. Segments
+// describe individual hand-offs, never a continuous path between two plays.
+export function drawPatternMap(canvas, cards, active) {
+  const [c, w, h] = context(canvas, { width: 585, height: 380, ratio: 2 })
+  if (!c) return
+  const project = transform(w, h, false)
+  project.key = 'pattern-map'
+  paintStadium(canvas, c, project, w, h, false)
+  c.save()
+  c.fillStyle = '#092f35a6'
+  c.fillRect(0, 0, w, h)
+  c.setLineDash([6, 6])
+  for (const y of [68 / 3, (68 * 2) / 3]) path(c, [project(0, y), project(105, y)], '#ffffff8c', null, 1.5)
+  c.setLineDash([])
+  c.lineCap = 'round'
+  c.lineJoin = 'round'
+  function mark(card, on) {
+    const under = on ? '#092026' : '#073137a6'
+    const color = on ? '#faff72' : '#81e9e8bd'
+    for (const f of card.flows) {
+      const a = project(...f.a),
+        b = project(...f.b)
+      const theta = Math.atan2(b[1] - a[1], b[0] - a[0])
+      const size = Math.min(on ? 10 : 6, Math.hypot(b[1] - a[1], b[0] - a[0]) * 0.66)
+      const tip = (sign) => [
+        b[0] - size * Math.cos(theta + sign * 0.51),
+        b[1] - size * Math.sin(theta + sign * 0.51)
+      ]
+      const line = [a, b, tip(-1), b, tip(1)]
+      path(c, line, under, null, on ? 7 : 4)
+      const ink = f.pass ? color : on ? '#ffb661' : '#ffb661ab'
+      path(c, line, ink, null, on ? 3.6 : 1.9)
+      dot(c, a[0], a[1], on ? 4.4 : 2.4, ink, under, 1.4)
+    }
+    const origin = card.shotOrigin || card.wall?.ball
+    if (origin) {
+      const [x, y] = project(...origin)
+      dot(c, x, y, on ? 8 : 4, on ? '#fcfffc' : '#ffffffbb', under, 2)
+      if (on) dot(c, x, y, 12, null, color, 2)
+    }
+  }
+  for (const card of cards) if (card !== active) mark(card, false)
+  if (active) mark(active, true)
+  c.restore()
+}
+
+export function focusPoint(frame, selected) {
+  if (!frame?.map || frame.state !== 'play') return null
+  const tracked = (id) => frame.p.find((p) => p[0] === id && p.length === 9)?.slice(7)
+  return tracked(selected) || (frame.b.length === 6 ? frame.b.slice(4) : null) || tracked(frame.owner) || null
+}
+
+// Follow an observed target with a damped camera. Reset on seek, changing
+// camera controls, a shot boundary or an interruption. No clock runs at rest.
+const cameras = new WeakMap()
+function projection(canvas, r, ed, frame, t, w, h, opts, layer, focus, recent) {
+  const old = cameras.get(canvas)
+  const key = [w, h, opts.tilt, opts.follow, opts.fit, opts.yaw, opts.elevation, opts.zoomFactor].join('/')
+  const dt = old ? t - old.t : 0
+  const moving =
+    opts.smooth &&
+    opts.animate &&
+    old?.key === key &&
+    old.r === r &&
+    old.scene === frame?.scene &&
+    old.period === frame?.period &&
+    frame?.state === 'play' &&
+    dt >= 0 &&
+    dt < 0.26 &&
+    !motionBreak(ed, r.settings, old.t, t)
+  // A temporary calibration loss may show the most recent measurement.
+  // Hold its camera without rewinding the presentation clock, or its next
+  // tick would look like a seek and jump directly into a close-up.
+  if (recent && moving) {
+    cameras.set(canvas, { ...old, t, start: old.start + dt, lock: old.lock + dt, slots: null })
+    return old.visible
+  }
+  const lock = focus ? t : moving ? old.lock : -Infinity
+  if (moving && old.focus && opts.follow && opts.tilt) {
+    if (!focus && t - lock < 0.6) focus = old.focus
+    else if (focus) {
+      const delta = Math.hypot(focus[0] - old.focus[0], focus[1] - old.focus[1])
+      const factor = Math.min(1 - Math.exp(-dt / 0.135), (32 * dt) / Math.max(0.001, delta))
+      focus = focus.map((n, i) => old.focus[i] + factor * (n - old.focus[i]))
+    }
+  }
+  const destination =
+    opts.tilt && !focus
+      ? stadiumCamera(
+          w,
+          h,
+          opts.fit === false ? [] : layer?.highlights,
+          opts.yaw,
+          opts.elevation,
+          opts.zoomFactor,
+          moving ? old.destination.framing : null,
+          dt
+        )
+      : transform(w, h, opts.tilt, focus)
+  const mode = focus ? 'focus' : 'field'
+  const change = moving && opts.tilt && mode !== old.mode
+  // When the ball returns halfway through a zoom-out, start from the
+  // actual last projection, including any previous blend still on screen.
+  const from = change ? old.visible : moving && old.from
+  const start = change ? old.t : moving ? old.start : t
+  const u = Math.min(1, (t - start) / 0.88)
+  const blend = from && u < 1
+  const slots = opts.smooth ? { previous: moving ? old.slots?.current : null, current: new Map() } : null
+  cameras.set(canvas, {
+    r,
+    key,
+    scene: frame?.state === 'play' ? frame.scene : null,
+    period: frame?.period,
+    t,
+    mode,
+    focus,
+    lock,
+    destination,
+    visible: blend ? camera : destination,
+    start,
+    from: blend ? from : null,
+    slots
+  })
+  if (!blend) return destination
+  const amount = u * u * (3 - 2 * u)
+  function camera(x, y, z = 0) {
+    const a = from(x, y, z),
+      b = destination(x, y, z)
+    return b.map((v, i) => (i >= a.length ? v : a[i] + (v - a[i]) * amount))
+  }
+  const [x, y] = from.right ?? [1, 0],
+    [a, b] = destination.right ?? [1, 0]
+  camera.right = [x + (a - x) * amount, y + (b - y) * amount]
+  return camera
+}
+
+function alignLayer(layer, motion) {
+  if (!layer || !motion) return layer
+  const xy = (id, original) => {
+    const p = motion.bodies.get(id)
+    return p ? [p.x, p.y] : original
+  }
+  // A single proximity hit while the ball passes another player should
+  // not flash their name or a six-metre circle over a confirmed exchange.
+  const id = layer.pressure?.id
+  const sustained = motion.bodies.get(id)?.ownerWeight > 0
+  const featured = layer.highlights?.length && layer.people?.includes(id)
+  const pressure = featured || sustained ? layer.pressure : null
+  const wall = layer.wall
+  return {
+    ...layer,
+    people: layer.highlights?.length || sustained ? layer.people : [],
+    defenders: pressure || layer.press ? layer.defenders : [],
+    wall: wall && { ...wall, points: wall.members.map((id, i) => xy(id, wall.points[i])) },
+    pressure: pressure && {
+      ...pressure,
+      point: xy(pressure.id, pressure.point),
+      rivals: pressure.rivals.map((p) => ({ ...p, point: xy(p.id, p.point) }))
+    }
+  }
+}
+
+function shirt(colors, ed, p, body) {
+  const swatch = (role, raw) => {
+    const side = sideOf(ed, raw, p[0])
+    return role === 'ref' ? '#283034' : role === 'keeper' && side === '?' ? '#f68655' : sideColor(colors, side)
+  }
+  if (!body || body.kits.length < 2) return swatch(p[2], p[1])
+  const rgb = [0, 0, 0]
+  let total = 0
+  for (const kit of body.kits) {
+    const hex = swatch(kit.role, kit.side)
+    total += kit.weight
+    for (let j = 0; j < 3; j++) rgb[j] += parseInt(hex.slice(1 + 2 * j, 3 + 2 * j), 16) * kit.weight
+  }
+  return (
+    '#' +
+    rgb
+      .map((x) =>
+        Math.round(x / total)
+          .toString(16)
+          .padStart(2, '0')
+      )
+      .join('')
+  )
+}
+
+// A camera-space view deliberately has no touchlines, goal, distances or
+// tactical arrows. When calibration drops, a pixel is still a pixel.
+function screenBoard(ctx, w, h, r, ed, t, f, opts) {
+  const sw = r.info.sampleWidth, sh = r.info.sampleHeight
+  const k = Math.min((w - 18) / sw, (h - 16) / sh)
+  if (!(k > 0)) return []
+  const left = (w - k * sw) / 2, top = (h - k * sh) / 2
+  const xy = (x, y) => [left + x * k, top + y * k]
+  const targets = [], colors = kitColors(r, ed, t)
+  ctx.save()
+  ctx.fillStyle = '#091d22'
+  ctx.fillRect(0, 0, w, h)
+  ctx.fillStyle = '#12343b'
+  ctx.fillRect(left, top, sw*k, sh*k)
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  for (let i = 1; i < 8; i++)
+    path(ctx, [xy(sw*i/8,0), xy(sw*i/8,sh)], '#80bfcb19')
+  for (let i = 1; i < 5; i++)
+    path(ctx, [xy(0,sh*i/5), xy(sw,sh*i/5)], '#80bfcb19')
+  for (const x of [left, w-left]) for (const y of [top, h-top])
+    path(ctx, [[x + (x === left ? 10 : -10),y],[x,y],[x,y + (y === top ? 10 : -10)]], '#7ab9c5a8', null, 1.35)
+
+  const display = opts.smooth && opts.animate ? pictureMotion(r, ed, t, f) : f
+  if (opts.people !== false) for (const p of display.p) {
+    const [id, raw, role] = p
+    const side = sideOf(ed,raw,id)
+    const color = role === 'ref' ? '#c6d2d9' : sideColor(colors,side)
+    const [x,y] = xy((p[3]+p[5])/2,p[6])
+    const radius = Math.max(3.3, Math.min(8.5, k * (p[6]-p[4]) * .16))
+    const estimated = display.fading?.get(id)
+    if (estimated) ctx.globalAlpha = estimated
+    if (id === opts.selected || id === f.owner)
+      dot(ctx,x,y,radius+3,null,'#edff75',1.5)
+    dot(ctx,x,y,radius+1,'#041313bb')
+    dot(ctx,x,y,radius,color,'#eaf4f1',1.2)
+    if (!estimated) targets.push({idx:id,x,y,side:raw,screen:true})
+    ctx.globalAlpha = 1
+  }
+  if (opts.ball !== false && display.b.length) {
+    const [x,y] = xy(display.b[0],display.b[1])
+    const line = trails(r,ed,t,false).map(([u,v]) => xy(u,v))
+    path(ctx,line,'#f2ff8f93',null,1.7)
+    ctx.globalAlpha = display.ballAlpha ?? 1
+    dot(ctx,x,y,7.5,null,'#eaff7999',1.5)
+    dot(ctx,x,y,4,'#f4ff84','#0b171e',1.6)
+  }
+  ctx.restore()
+  return targets
+}
+
+// Fullscreen owns a second camera. Never drive the analysis camera or seek the video.
+export function watchPitch(canvas, record, edits, mode, { t, smooth, cue }) {
+  if (!record) return null
+  const ed = atPlayhead(edits, t)
+  const frame = interpolate(record, ed, t)
+  if (frame?.state !== 'play' || !frame.map) return null
+  const view = pitchView(record, ed, t, frame, smooth)
+  if (view.mode === 'screen' || (cue?.leadIn && view.mode === 'recent')) return null
+  drawPitch(canvas, record, ed, t, frame, {
+    view,
+    people: true,
+    ball: true,
+    pose: true,
+    tilt: mode !== 'flat',
+    follow: mode === 'follow',
+    animate: smooth,
+    smooth,
+    viewport: { width: 342, height: 222, ratio: 2 }
+  })
+  return view.mode === 'recent' ? '직전 선수 위치' : '선수·공 위치 추정'
+}
+
+export function drawPitch(canvas, r, ed, t, frame, opts) {
+  const [ctx, w, h] = context(canvas, opts.viewport)
+  if (!ctx || w < 10 || h < 10) return []
+  const view = opts.view ?? pitchView(r, ed, t, frame, opts.animate && opts.smooth)
+  const mediaTime = t
+  const recent = view.mode === 'recent'
+  if (recent) {
+    frame = view.frame
+    t = frame.t
+    opts = { ...opts, tactic: null, coaching: null, ball: false, selected: null }
+  }
+  if (view.mode === 'screen') {
+    cameras.delete(canvas)
+    return screenBoard(ctx, w, h, r, ed, t, frame, opts)
+  }
+  const motion = opts.smooth && frame?.map && frame.state === 'play' ? fieldMotion(r, ed, t) : null
+  if (motion && opts.animate === false) {
+    for (const [id, body] of motion.bodies) if (body.bridged) motion.bodies.delete(id)
+    if (motion.ball?.bridged && !frame.b.length) motion.ball = null
+  }
+  const tracked = (id) => motion?.bodies.get(id)?.point.slice(7)
+  const follow = () => {
+    if (recent || !opts.tilt || !opts.follow) return null
+    if (!motion || !opts.animate || frame?.ballReviewed)
+      return (
+        tracked(opts.selected) || motion?.ball?.point || tracked(frame?.owner) || focusPoint(frame, opts.selected)
+      )
+    const owner = motion.bodies.get(frame.owner)
+    return (
+      tracked(opts.selected) ||
+      (motion.ball?.supported && motion.ball.point) ||
+      (owner?.ownerWeight > 0 && tracked(frame.owner)) ||
+      null
+    )
+  }
+  const focus = follow()
+  const layer = alignLayer(opts.tactic, motion)
+  const project = projection(canvas, r, ed, frame, mediaTime, w, h, opts, layer, focus, recent)
+  const slots = cameras.get(canvas).slots
+  paintStadium(canvas, ctx, project, w, h, opts.tilt)
+  if (
+    !frame?.map ||
+    frame.state !== 'play' ||
+    (!frame.p.some((p) => p.length === 9) && frame.b.length !== 6 && !motion?.bodies.size && !motion?.ball)
+  ) {
+    ctx.fillStyle = '#10201ecd'
+    ctx.fillRect(0, h * 0.5 - 17, w, 34)
+    ctx.textAlign = 'center'
+    ctx.font = '500 12px "Apple SD Gothic Neo","Malgun Gothic",system-ui'
+    ctx.fillStyle = '#d5e7df'
+    ctx.fillText(
+      !frame ? '수집 대기' : frame.state === 'play' ? '경기장 기준점 부족' : '경기 기록 일시 보류',
+      w * 0.5,
+      h * 0.5 + 4
+    )
+    return []
+  }
+  const colors = kitColors(r, ed, t)
+  const targets = [],
+    labels = [],
+    obstacles = []
+  const depth = (p) => project(p[7], p[8])[3] ?? p[8]
+  const points =
+    opts.people === false
+      ? []
+      : motion
+        ? Array.from(motion.bodies.values())
+            .filter((b) => !b.brief || b.point[0] === opts.selected || layer?.people?.includes(b.point[0]))
+            .map((b) => b.point)
+        : frame.p.filter((p) => p.length === 9)
+  points.sort((a, b) => depth(a) - depth(b))
+  markTactics(ctx, project, layer, opts.ball, opts.people !== false)
+  if (opts.coaching && opts.lines !== false && opts.people !== false) {
+    const positions = new Map(points.map((p) => [p[0], p.slice(7)]))
+    const { moment, trace } = opts.coaching
+    drawInstructions(ctx, project, moment, (p) => positions.get(p.id) ?? p.xy, { trace })
+  }
+  const location = motion
+    ? motion.ball?.point
+    : frame.b.length === 6 && frame.b[3] !== 'air'
+      ? frame.b.slice(4, 6)
+      : null
+  const ball = opts.ball && location ? project(...location) : null
+  if (ball) {
+    if (motion) {
+      ctx.save()
+      ctx.globalAlpha = motion.ball.alpha
+      for (const part of motion.ball.trace) {
+        ctx.setLineDash(part.inferred ? [4, 4] : [])
+        const segment = part.path.map(([x, y]) => project(x, y))
+        path(ctx, segment, '#003422aa', null, 3.9)
+        path(ctx, segment, part.inferred ? '#ffe5aa' : '#ffffed', null, 1.9)
+      }
+      ctx.restore()
+    } else {
+      const line = trails(r, ed, t, true)
+        .reverse()
+        .map(([x, y]) => project(x, y))
+      line.push(ball)
+      path(ctx, line, '#003422aa', null, 3.9)
+      path(ctx, line, '#ffffed', null, 1.9)
+    }
+    obstacles.push({ x: ball[0] - 9, y: ball[1] - 9, w: 18, h: 18 })
+  }
+  for (const p of points) {
+    const idx = p[0],
+      [x, y, k] = project(p[7], p[8])
+    if (x < -k * 1.8 || x > w + k * 1.8 || y < -k || y > h + 3 * k) continue
+    const body = motion?.bodies.get(idx)
+    const color = shirt(colors, ed, p, body)
+    const owner =
+      !recent &&
+      (body
+        ? ((frame.owner == null || frame.owner === idx) && body.ownerWeight > 0.48) ||
+          (idx === frame.owner && layer?.people?.includes(idx))
+        : idx === frame.owner)
+    const priority = idx === opts.selected ? 4 : owner ? 3 : layer?.people?.includes(idx) ? 2 : 0
+    const ring = priority === 4 ? '#ffffff' : priority === 3 ? '#e5ff58' : priority === 2 ? '#83faff' : null
+    let cx = x,
+      cy = y,
+      top,
+      rad
+    if (body) {
+      ctx.save()
+      ctx.globalAlpha = body.alpha
+    }
+    if (opts.tilt) {
+      const pose = opts.pose === false ? null : frame.joints?.find((q) => q[0] === idx)
+      const rig = playerRig(ctx, project, p, pose, color, ring, body, opts.pose !== false)
+      ;[cx, cy] = rig.mid
+      top = rig.top
+      rad = rig.radius
+    } else {
+      rad = Math.max(3.15, Math.min(7, k * 1.25))
+      if (ring) dot(ctx, x, y, rad + 3.5, null, ring, 1.6)
+      dot(ctx, x, y, rad + 1.1, '#122621')
+      dot(ctx, x, y, rad, color, '#edf7f3', 0.95)
+      top = cy - rad
+    }
+    if (body) ctx.restore()
+    if (body && body.alpha < 0.42) continue
+    const onScreen = cx >= 0 && cx < w && cy >= 0 && cy < h
+    if (!onScreen) continue
+    targets.push({ idx, x: cx, y: cy, side: p[1] })
+    obstacles.push({ x: cx - rad, y: top, w: rad * 2, h: Math.max(2 * rad, y - top) })
+    const label = playerOf(ed, idx)
+    if (label.no || priority) {
+      labels.push({
+        idx,
+        cx,
+        cy,
+        top,
+        text: label.no ? '#' + label.no : label.name || 'T' + idx,
+        color,
+        priority,
+        alpha: body?.alpha
+      })
+    }
+  }
+  for (const label of labels.sort((a, b) => b.priority - a.priority || a.idx - b.idx))
+    playerLabel(ctx, w, h, label, obstacles, slots)
+  tacticalLabels(ctx, project, w, h, layer, obstacles, opts.ball, opts.people !== false, slots)
+  if (ball) {
+    ctx.save()
+    ctx.globalAlpha = motion?.ball?.alpha ?? 1
+    ballMarker(ctx, ball, ball[2], motion?.ball?.bridged || motion?.ball?.held)
+    ctx.restore()
+  }
+  if (recent) {
+    ctx.fillStyle = '#0a182f26'
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = '#10201edb'
+    ctx.fillRect(8, 8, 94, 23)
+    ctx.fillStyle = '#d5e7df'
+    ctx.font = '500 11px system-ui'
+    ctx.textAlign = 'center'
+    ctx.fillText('직전 선수 위치', 55, 23)
+    return []
+  }
+  return targets
+}
+
+export function drawVideo(canvas, r, ed, t, f, opts) {
+  const [c, w, h] = context(canvas, opts.viewport)
+  if (!c || w < 10 || h < 10 || f?.state !== 'play') return []
+  const sx = w / r.info.sampleWidth,
+    sy = h / r.info.sampleHeight
+  const targets = [],
+    colors = kitColors(r, ed, t)
+  if (opts.smooth && opts.animate) f = pictureMotion(r, ed, t, f)
+  c.lineJoin = 'round'
+  if (opts.positionsOnly && f.corner) {
+    const [x, top, base, side] = f.corner
+    path(
+      c,
+      [
+        [x * sx, base * sy],
+        [x * sx, top * sy],
+        [side ? w : 0, top * sy]
+      ],
+      '#d8f1eac2',
+      null,
+      2
+    )
+  }
+  if (opts.positionsOnly && f.posts) {
+    const [l, y, r, v, height] = f.posts
+    path(
+      c,
+      [
+        [l * sx, y * sy],
+        [l * sx, (y - height) * sy],
+        [r * sx, (v - height) * sy],
+        [r * sx, v * sy]
+      ],
+      '#d8f1eac2',
+      null,
+      2
+    )
+  }
+  if (opts.people)
+    for (const p of f.p) {
+      const [id, raw, role] = p
+      const side = sideOf(ed, raw, id)
+      const col =
+        role === 'ref' ? '#d2d9dd' : role === 'keeper' && side === '?' ? '#f68655' : sideColor(colors, side)
+      const x = p[3] * sx,
+        y = p[4] * sy,
+        u = p[5] * sx,
+        v = p[6] * sy
+      const mx = (x + u) / 2,
+        focus = id === opts.selected || id === f.owner
+      const alpha = f.fading?.get(id)
+      const stroke = focus && !alpha ? '#edff75' : col
+      if (alpha) {
+        c.save()
+        c.globalAlpha = alpha
+        c.setLineDash([3, 3])
+      }
+      if (opts.positionsOnly) {
+        const rad = Math.max(2, Math.min(0.2 * (u - x), 0.105 * (v - y)))
+        dot(c, mx, y + rad * 1.5, rad, col, '#dfebe8aa', 1)
+        path(
+          c,
+          [
+            [mx, y + rad * 3],
+            [mx, y + (v - y) * 0.78]
+          ],
+          col,
+          null,
+          Math.max(2, rad * 1.65)
+        )
+        dot(c, mx, v, 2.4, '#a9bdb2')
+      }
+      const d = Math.min((u - x) * 0.45, 7)
+      c.fillStyle = stroke + '1c'
+      c.fillRect(x, y, u - x, v - y)
+      if (focus) {
+        c.lineWidth = 1.7
+        c.strokeStyle = stroke
+        c.strokeRect(x, y, u - x, v - y)
+      } else {
+        for (const [a, b, k, j] of [
+          [x, y, 1, 1],
+          [u, y, -1, 1],
+          [x, v, 1, -1],
+          [u, v, -1, -1]
+        ]) {
+          const pts = [
+            [a + k * d, b],
+            [a, b],
+            [a, b + d * j]
+          ]
+          path(c, pts, '#0a1b228a', null, 2.45)
+          path(c, pts, stroke, null, 1.4)
+        }
+      }
+      if (alpha) {
+        c.restore()
+        continue
+      }
+      const tag = playerOf(ed, id)
+      if (tag.no || tag.name || focus) {
+        const text = tag.no ? '#' + tag.no : tag.name || 'T' + id
+        c.font = 'bold 10px system-ui'
+        c.textAlign = 'center'
+        const dx = Math.min(130, c.measureText(text).width + 8)
+        c.fillStyle = '#0b171eee'
+        c.fillRect(mx - dx / 2, y - 15, dx, 14)
+        c.fillStyle = '#fff'
+        c.fillText(text, mx, y - 4, dx - 3)
+      }
+      targets.push({ idx: id, x: mx, y: (y + v) / 2, x0: x, y0: y, x1: u, y1: v, side: raw })
+    }
+  if (opts.pose !== false && opts.people) drawJoints(c, f, sx, sy, opts.selected)
+  if (opts.ball && f.b.length) {
+    const x = f.b[0] * sx,
+      y = f.b[1] * sy
+    if (f.ballAlpha) {
+      c.save()
+      c.globalAlpha = f.ballAlpha
+      c.setLineDash([3,3])
+      dot(c,x,y,8,null,'#e3ff53',2)
+      c.restore()
+      return targets
+    }
+    const line = trails(r, ed, t, false).map(([a, b]) => [a * sx, b * sy])
+    path(c, line, '#0b171e98', null, 3.5)
+    path(c, line, '#e3ff53', null, 1.6)
+    dot(c, x, y, 8, null, '#13221e', 3.5)
+    dot(c, x, y, 8, null, '#e3ff53', 2)
+    path(
+      c,
+      [
+        [x - 4, y - 15],
+        [x + 4, y - 15],
+        [x, y - 10]
+      ],
+      null,
+      '#e3ff53'
+    )
+  }
+  return targets
+}
+
+// The plan editor and the displayed pitch share one metric transform. All
+// mouse/touch coordinates use CSS pixels, independently of device pixel ratio.
+const planWidth = 585,
+  planHeight = 388
+const planProject = transform(planWidth, planHeight, false)
+planProject.key = 'coach-top'
+export function planPoint(rect, x, y) {
+  if (!rect.width || !rect.height) return null
+  const [left, top, k] = planProject(0, 0)
+  const fit = (n, max) => Math.max(0, Math.min(max, Math.round(n * 10) / 10))
+  return [
+    fit((((x - rect.left) * planWidth) / rect.width - left) / k, 105),
+    fit((((y - rect.top) * planHeight) / rect.height - top) / k, 68)
+  ]
+}
+
+function groundArrow(c, project, a, b, color, dash = false) {
+  const [x, y] = project(...a),
+    [u, v] = project(...b)
+  const length = Math.hypot(x - u, y - v)
+  if (length < 4) return
+  const dx = (u - x) / length,
+    dy = (v - y) / length
+  const size = Math.min(9, length * 0.34)
+  if (dash) c.setLineDash([6, 4])
+  path(
+    c,
+    [
+      [x, y],
+      [u, v]
+    ],
+    '#032a2a88',
+    null,
+    5.2
+  )
+  path(
+    c,
+    [
+      [x, y],
+      [u, v]
+    ],
+    color,
+    null,
+    2.6
+  )
+  c.setLineDash([])
+  path(
+    c,
+    [
+      [u - dx * size + dy * size * 0.5, v - dy * size - dx * size * 0.5],
+      [u, v],
+      [u - dx * size - dy * size * 0.5, v - dy * size + dx * size * 0.5]
+    ],
+    color,
+    null,
+    3
+  )
+}
+
+// Both cameras use the same metre coordinates. Project a circle sampled on
+// the ground plane so it foreshortens with the 3D camera.
+function drawInstructions(
+  c,
+  project,
+  moment,
+  loc,
+  { plan = moment.plan, formation = moment.comparison.formation, preview, trace = [], edit = false, label }
+) {
+  c.save()
+  c.lineJoin = c.lineCap = 'round'
+  const option = moment.advice.option
+  if (!edit && !formation && !trace.length && !moment.card && !moment.wall && moment.trend) {
+    for (const track of moment.trend.tracks) {
+      const points = track.points.map((p) => project(...p.xy))
+      path(c, points, '#05282488', null, 3.5)
+      path(c, points, '#d9fbea9c', null, 1.8)
+    }
+  }
+  if (moment.card?.movement) {
+    const trail = moment.card.movement.path.map((xy) => project(...xy))
+    c.setLineDash([2, 5])
+    path(c, trail, '#111f2f91', null, 5)
+    path(c, trail, '#f3cbff', null, 3)
+    c.setLineDash([])
+  }
+  for (const slot of formation?.slots ?? []) {
+    const [x, y, k] = project(...slot.xy)
+    const color = slot.d > plan.limit ? '#ffc75b' : '#fff3b6aa'
+    c.setLineDash([4, 3])
+    path(c, [project(...loc(slot.p)), [x, y]], color, null, slot === formation.farthest ? 2.4 : 1.5)
+    c.setLineDash([])
+    dot(c, x, y, Math.min(11, Math.max(5, 1.7 * k)), '#ffcc442d', color, 1.7)
+  }
+  if (option && !edit && !plan?.route) groundArrow(c, project, loc(option.from), loc(option.to), '#81ebff', true)
+  if (plan?.route && plan.route.scene === moment.last?.frame.scene) {
+    const sender = moment.shape.own.find((p) => p.id === plan.route.from)
+    const receiver = moment.shape.own.find((p) => p.id === plan.route.to)
+    if (sender && receiver) {
+      const [x, y] = loc(sender),
+        [u, v] = loc(receiver)
+      const distance = Math.hypot(u - x, v - y)
+      const shorten = Math.min(0.3, 2.6 / Math.max(distance, 1))
+      groundArrow(c, project, [x, y], [u - (u - x) * shorten, v - (v - y) * shorten], '#ffa78d', true)
+    }
+  }
+  if (trace.length > 1) {
+    const line = trace.map((v) => project(...v.xy))
+    path(c, line, '#072626', null, 5)
+    path(c, line, '#fffbf1', null, 2.7)
+  }
+  const goals = (plan?.targets || []).filter((q) => q.id !== preview?.id)
+  if (preview) goals.push(preview)
+  for (const q of goals) {
+    const person = moment.shape.own.find((p) => p.id === q.id)
+    if (!person || q.scene !== moment.last.frame.scene) continue
+    const [x, y, k] = project(q.x, q.y)
+    const color = '#ffd16a'
+    const circle = Array.from({ length: 49 }, (_, i) => {
+      const a = (i * Math.PI) / 24
+      return project(q.x + Math.cos(a) * plan.radius, q.y + Math.sin(a) * plan.radius)
+    })
+    c.setLineDash([5, 3])
+    path(c, circle, color, '#ffe98c2e', 1.7)
+    c.setLineDash([])
+    groundArrow(c, project, loc(person), [q.x, q.y], color, true)
+    dot(c, x, y, 3.5, color, '#332d0f')
+    label?.(x, y - plan.radius * k - 11, 'T' + q.id + ' 목표', color)
+  }
+  c.restore()
+}
+export function drawPlan(
+  canvas,
+  moment,
+  { plan = moment.plan, formation, selected, preview, trace = [], frame, edit = false, progression } = {}
+) {
+  const [c, w, h] = context(canvas, { width: planWidth, height: planHeight, ratio: 2 })
+  if (!c) return []
+  const project = planProject
+  paintStadium(canvas, c, project, w, h, false)
+  c.save()
+  c.fillStyle = '#062f38a8'
+  c.fillRect(0, 0, w, h)
+  c.lineJoin = c.lineCap = 'round'
+  const [, , scale] = project(0, 0)
+  const [x0, y0] = project(0, 0)
+  const [x1, y1] = project(105, 68)
+  c.strokeStyle = '#e3fffaa1'
+  c.lineWidth = 1.1
+  c.strokeRect(x0, y0, x1 - x0, y1 - y0)
+  for (const lane of [68 / 3, 136 / 3]) {
+    const y = project(0, lane)[1]
+    if (plan?.kind === 'wide' || plan?.kind === 'switch') {
+      c.fillStyle = '#e4fd8026'
+      c.fillRect(x0, lane < 34 ? y0 : y, x1 - x0, (y1 - y0) / 3)
+    }
+    c.setLineDash([5, 6])
+    path(
+      c,
+      [
+        [x0, y],
+        [x1, y]
+      ],
+      '#edfff87a'
+    )
+  }
+  c.setLineDash([])
+  function label(x, y, message, color = '#effff9') {
+    c.textBaseline = 'middle'
+    c.textAlign = 'center'
+    c.font = 'bold 12px system-ui, sans-serif'
+    const width = Math.min(224, Math.ceil(c.measureText(message).width) + 14)
+    x = Math.max(width / 2 + 3, Math.min(w - width / 2 - 3, x))
+    y = Math.max(11, Math.min(h - 11, y))
+    c.fillStyle = '#04282de8'
+    c.beginPath()
+    c.roundRect(x - width / 2, y - 10, width, 20, 5)
+    c.fill()
+    c.fillStyle = color
+    c.fillText(message, x, y, width - 10)
+  }
+  if (moment.reason) {
+    label(w * 0.5, h * 0.5, moment.reason)
+    c.restore()
+    return []
+  }
+  const { shape, card, last } = moment
+  const own = shape.own
+  const people = [...last.people.values()].filter((p) => ['H', 'A'].includes(p.side))
+  const current = new Map()
+  if (frame?.state === 'play' && frame.scene === last.frame.scene && frame.map && !edit)
+    for (const p of frame.p) if (p.length === 9) current.set(p[0], p.slice(7))
+  const location = (p) => current.get(p.id) ?? p.xy
+  const teamColors = kitColors(moment.r, moment.ed, last.t)
+  const selectedPlayer = own.find((p) => p.id === selected)
+  if (shape.owner) {
+    const [x, y] = project(...location(shape.owner))
+    const reach = shape.attack ? 16 : 6
+    c.setLineDash([4, 5])
+    dot(c, x, y, scale * reach, '#a1e7d014', '#d2fff187', 1.3)
+    c.setLineDash([])
+  }
+  const wall = moment.wall?.wall || card?.wall
+  if (wall) {
+    path(
+      c,
+      [wall.ball, [wall.goal[0], 30.34], [wall.goal[0], 37.66], wall.ball].map((q) => project(...q)),
+      '#ffe89fad',
+      '#ffc25030',
+      1.3
+    )
+    path(
+      c,
+      wall.points.map((q) => project(...q)),
+      '#ffac60',
+      null,
+      4
+    )
+  }
+  if (progression) {
+    c.save()
+    for (const line of progression.lines) {
+      c.setLineDash([6, 5])
+      path(
+        c,
+        line.points.map((p) => project(...p)),
+        '#fff3b7c4',
+        null,
+        2.4
+      )
+    }
+    c.setLineDash([])
+    const q = progression.option
+    if (q) {
+      const color = q.status === 'space' ? '#9df5ff' : q.status === 'unknown' ? '#edeed9' : '#ffb487'
+      groundArrow(c, project, current.get(q.from) ?? q.a, current.get(q.to) ?? q.b, color, true)
+      const danger =
+        q.status === 'closing'
+          ? q.closer
+          : q.status === 'tight'
+            ? q.marker
+            : q.status === 'blocked'
+              ? q.blocker
+              : null
+      if (danger) {
+        const [x, y] = project(...(current.get(danger.id) ?? danger.xy))
+        dot(c, x, y, 14, '#ff88552f', '#ffbc99', 2.5)
+      }
+    }
+    c.restore()
+  }
+  for (const f of card?.flows || []) if (f.end <= moment.t) groundArrow(c, project, f.a, f.b, '#ddff85')
+  const captions = []
+  if (!progression)
+    drawInstructions(c, project, moment, location, {
+      plan,
+      formation,
+      preview,
+      trace,
+      edit,
+      label: (...args) => captions.push(args)
+    })
+  const targets = []
+  const active = selectedPlayer || shape.owner
+  for (const p of people.sort(
+    (a, b) =>
+      Number(a.side === moment.team) - Number(b.side === moment.team) ||
+      Number(a === active) - Number(b === active)
+  )) {
+    const [x, y] = project(...location(p))
+    const tint = sideColor(teamColors, p.side),
+      m = p.side === moment.team
+    const focus = p === active
+    if (focus) dot(c, x, y, 15.3, '#ffffff20', '#ffffffcb', 1.8)
+    const no = playerOf(moment.ed, p.id).no
+    const identifier = (no ? '#' : 'T') + (no || p.id)
+    const radius = m ? Math.max(focus ? 11 : 9.6, Math.min(12.6, identifier.length * 2.4)) : focus ? 10 : 7
+    dot(c, x, y + 1.4, radius + 1, '#001c23a1')
+    dot(c, x, y, radius, tint, m ? 'white' : '#0c2735', m ? 1.8 : 1.4)
+    if (m) {
+      const rgb = parseInt(tint.slice(1), 16)
+      c.fillStyle = (rgb >> 16) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114 > 149000 ? '#0f282a' : '#fff'
+      c.font =
+        'bold ' + (identifier.length > 4 ? '8.4' : identifier.length > 2 ? '9' : '10') + 'px system-ui, sans-serif'
+      c.textAlign = 'center'
+      c.textBaseline = 'middle'
+      c.fillText(identifier, x, y, 2 * radius - 1.6)
+    }
+    targets.push({ id: p.id, side: p.side, x, y })
+  }
+  const ball = last.frame.b
+  if (ball.length === 6 && ball[3] !== 'air') {
+    const point = frame?.b?.length === 6 && !edit ? frame.b.slice(4) : ball.slice(4)
+    const [x, y] = project(...point)
+    if (x >= 0 && y >= 0 && x <= w && y <= h) {
+      const crowded = targets.some((p) => Math.hypot(p.x - x, p.y - y) < 9)
+      dot(c, x, y, crowded ? 4.2 : 6.2, null, '#ffe472', 1.35)
+      dot(c, x, y, crowded ? 2.6 : 3.8, '#feffff', '#072923', 1.45)
+      targets.push({ x, y, ball: true })
+    }
+  }
+  if (active) {
+    const [x, y] = project(...location(active))
+    captions.unshift([x, y - 27, active.label + (shape.owner === active ? ' · 소유' : '')])
+  }
+  const occupied = targets.map((p) => ({ x: p.x, y: p.y, w: p.ball ? 7 : 11, h: p.ball ? 7 : 11 }))
+  for (const [x, y, message, tone] of captions) {
+    c.font = 'bold 12px system-ui, sans-serif'
+    const half = Math.min(112, Math.ceil(c.measureText(message).width / 2) + 7)
+    const left = Math.max(half + 3, Math.min(w - half - 3, x))
+    const position = [y, y + 54, y - 23, y + 77].find(
+      (cy) =>
+        cy >= 11 &&
+        cy <= h - 11 &&
+        occupied.every((q) => Math.abs(q.x - left) > q.w + half + 1 || Math.abs(q.y - cy) > q.h + 11)
+    )
+    if (position == null && occupied.length > targets.length) continue
+    label(left, position ?? y, message, tone)
+    occupied.push({ x: left, y: position ?? y, w: half, h: 10 })
+  }
+  c.restore()
+  return targets.filter((p) => !p.ball)
+}
+
+export function planHit(targets, rect, x, y) {
+  if (!rect.width || !rect.height) return null
+  const distance = (q) =>
+    Math.hypot(x - rect.left - (q.x * rect.width) / planWidth, y - rect.top - (q.y * rect.height) / planHeight)
+  return (
+    targets
+      .filter((q) => distance(q) < Math.max(13, rect.width * 0.025))
+      .sort((a, b) => distance(a) - distance(b))[0] || null
+  )
+}

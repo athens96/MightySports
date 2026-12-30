@@ -1,0 +1,926 @@
+{
+  "1": {
+    "exclude": null,
+    "corners": [
+      14,
+      217,
+      248,
+      157,
+      396,
+      157,
+      634,
+      216
+    ],
+    "touches": [
+      {
+        "frame": 5,
+        "side": "near",
+        "serve": true,
+        "quality": "H"
+      },
+      {
+        "frame": 49,
+        "side": "far",
+        "serve": false,
+        "quality": "M"
+      },
+      {
+        "frame": 155,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 239,
+        "side": "far",
+        "serve": false,
+        "quality": "M"
+      },
+      {
+        "frame": 472,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 523,
+        "side": "far",
+        "serve": false,
+        "quality": "M"
+      }
+    ],
+    "note": "낮은 후면 시점으로 먼 쪽 라켓이 작습니다. 404프레임에 바닥에 튄 로브 뒤 오버헤드가 이어집니다."
+  },
+  "10": {
+    "exclude": null,
+    "corners": [
+      99,
+      281,
+      177,
+      114,
+      461,
+      115,
+      542,
+      282
+    ],
+    "touches": [
+      {
+        "frame": 2,
+        "side": "near",
+        "serve": true,
+        "quality": "H"
+      },
+      {
+        "frame": 23,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 67,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 110,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 147,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 190,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 227,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 289,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      }
+    ],
+    "note": "227프레임에 오른쪽으로 길게 뻗어 연결한 공을 먼 선수가 전진해 받아냅니다."
+  },
+  "11": {
+    "exclude": "복식",
+    "corners": null,
+    "touches": [],
+    "note": ""
+  },
+  "12": {
+    "exclude": null,
+    "corners": [
+      121,
+      268,
+      237,
+      80,
+      421,
+      79,
+      536,
+      266
+    ],
+    "touches": [
+      {
+        "frame": 20,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 64,
+        "side": "far",
+        "serve": false,
+        "quality": "M"
+      },
+      {
+        "frame": 103,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 140,
+        "side": "far",
+        "serve": false,
+        "quality": "M"
+      },
+      {
+        "frame": 173,
+        "side": "near",
+        "serve": false,
+        "quality": "M"
+      },
+      {
+        "frame": 209,
+        "side": "far",
+        "serve": false,
+        "quality": "M"
+      },
+      {
+        "frame": 243,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      }
+    ],
+    "note": "진행 중 시작합니다. 먼 쪽의 낮은 대비와 173프레임 부근 점수판 가림으로 일부 시점은 근사치입니다."
+  },
+  "13": {
+    "exclude": "첫 화면의 가까운 베이스라인 끝이 화면 밖에 있습니다.",
+    "corners": null,
+    "touches": [],
+    "note": ""
+  },
+  "103": {
+    "exclude": null,
+    "corners": [
+      76,
+      245,
+      225,
+      70,
+      414,
+      71,
+      562,
+      246
+    ],
+    "touches": [
+      {
+        "frame": 1,
+        "side": "near",
+        "serve": true,
+        "quality": "H"
+      },
+      {
+        "frame": 20,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 65,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 92,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 120,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 161,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 175,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      }
+    ],
+    "note": "네트 앞에서 로브가 머리 위를 넘어갑니다. 먼 선수가 뛰어오르고 뒤로 쫓아가는 동작은 타격에 포함하지 않았습니다."
+  },
+  "104": {
+    "exclude": null,
+    "corners": [
+      68,
+      283,
+      193,
+      108,
+      443,
+      107,
+      573,
+      281
+    ],
+    "touches": [
+      {
+        "frame": 26,
+        "side": "near",
+        "serve": false,
+        "quality": "M"
+      },
+      {
+        "frame": 100,
+        "side": "far",
+        "serve": false,
+        "quality": "M"
+      },
+      {
+        "frame": 180,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 239,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 318,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 363,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 451,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      }
+    ],
+    "note": "먼 선수가 두 차례 발리합니다. 마지막에 라켓 옆으로 빠져나간 공은 추가 타격으로 세지 않았습니다."
+  },
+  "108": {
+    "exclude": null,
+    "corners": [
+      148,
+      261,
+      243,
+      125,
+      395,
+      126,
+      492,
+      264
+    ],
+    "touches": [
+      {
+        "frame": 20,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 56,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 90,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 130,
+        "side": "far",
+        "serve": false,
+        "quality": "M"
+      },
+      {
+        "frame": 168,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 212,
+        "side": "far",
+        "serve": false,
+        "quality": "M"
+      }
+    ],
+    "note": "클레이 코트의 첫 프레임은 서브 접촉이 이미 지난 상태입니다. 프레임 끝에서 돌아오는 공의 다음 접촉은 보이지 않습니다."
+  },
+  "109": {
+    "exclude": "복식",
+    "corners": null,
+    "touches": [],
+    "note": ""
+  },
+  "110": {
+    "exclude": null,
+    "corners": [
+      85,
+      284,
+      181,
+      99,
+      458,
+      100,
+      552,
+      283
+    ],
+    "touches": [
+      {
+        "frame": 2,
+        "side": "near",
+        "serve": true,
+        "quality": "H"
+      },
+      {
+        "frame": 18,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 47,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 75,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 105,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 147,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 177,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 219,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 245,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      }
+    ],
+    "note": "실내의 파란 코트입니다. 177프레임에서 왼쪽 깊은 곳으로 뻗어 슬라이스한 공이 멀리 날아갑니다."
+  },
+  "113": {
+    "exclude": "첫 화면 왼쪽 모서리가 화면 밖이고 카메라 각도가 변합니다.",
+    "corners": null,
+    "touches": [],
+    "note": ""
+  },
+  "116": {
+    "exclude": null,
+    "corners": [
+      130,
+      229,
+      246,
+      57,
+      389,
+      57,
+      505,
+      230
+    ],
+    "touches": [
+      {
+        "frame": 4,
+        "side": "far",
+        "serve": true,
+        "quality": "H"
+      },
+      {
+        "frame": 23,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 62,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 93,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 124,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 153,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 205,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 241,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      }
+    ],
+    "note": "먼 쪽이 서브한 뒤 가까운 선수의 여러 백핸드가 이어집니다."
+  },
+  "122": {
+    "exclude": "첫 화면의 가까운 베이스라인 끝이 화면 밖에 있습니다.",
+    "corners": null,
+    "touches": [],
+    "note": ""
+  },
+  "123": {
+    "exclude": null,
+    "corners": [
+      95,
+      256,
+      223,
+      63,
+      405,
+      63,
+      535,
+      254
+    ],
+    "touches": [
+      {
+        "frame": 1,
+        "side": "near",
+        "serve": true,
+        "quality": "H"
+      },
+      {
+        "frame": 16,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 46,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 80,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 112,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 148,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 194,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      }
+    ],
+    "note": "오른쪽 끝에서 공을 살려낸 뒤 네트 쪽으로 접근합니다. 마지막에 먼 선수는 공에 닿지 못합니다."
+  },
+  "124": {
+    "exclude": null,
+    "corners": [
+      61,
+      270,
+      231,
+      68,
+      406,
+      67,
+      579,
+      265
+    ],
+    "touches": [
+      {
+        "frame": 2,
+        "side": "near",
+        "serve": true,
+        "quality": "H"
+      },
+      {
+        "frame": 61,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 152,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 262,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 349,
+        "side": "near",
+        "serve": false,
+        "quality": "M"
+      },
+      {
+        "frame": 436,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 529,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      }
+    ],
+    "note": "가까운 선수의 백핸드 한 차례가 화면 아래 점수판에 일부 가립니다. 양 끝의 선이 약간 휘어 보입니다."
+  },
+  "126": {
+    "exclude": null,
+    "corners": [
+      77,
+      296,
+      210,
+      136,
+      423,
+      135,
+      553,
+      294
+    ],
+    "touches": [
+      {
+        "frame": 2,
+        "side": "near",
+        "serve": true,
+        "quality": "H"
+      },
+      {
+        "frame": 25,
+        "side": "far",
+        "serve": false,
+        "quality": "M"
+      },
+      {
+        "frame": 67,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 100,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 134,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 173,
+        "side": "far",
+        "serve": false,
+        "quality": "M"
+      },
+      {
+        "frame": 206,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      }
+    ],
+    "note": "클레이 코트에서 재생 속도가 느린 구간이 섞입니다. 표시된 재생 프레임을 따랐습니다."
+  },
+  "128": {
+    "exclude": null,
+    "corners": [
+      97,
+      272,
+      215,
+      84,
+      423,
+      83,
+      547,
+      271
+    ],
+    "touches": [
+      {
+        "frame": 20,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 50,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 84,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 115,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 152,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 183,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      }
+    ],
+    "note": "첫 화면에서 서브는 이미 라켓을 떠나고 있고, 마지막 프레임은 먼 쪽 스윙 직전이라 제외했습니다. 왼쪽 끝까지 미끄러져 받아내는 공을 포함했습니다."
+  },
+  "129": {
+    "exclude": "첫 화면의 가까운 베이스라인 끝이 화면 밖에 있습니다.",
+    "corners": null,
+    "touches": [],
+    "note": ""
+  },
+  "132": {
+    "exclude": "첫 화면에서 오른쪽 아래 복식 선의 교점이 화면 밖에 있습니다.",
+    "corners": null,
+    "touches": [],
+    "note": ""
+  },
+  "134": {
+    "exclude": null,
+    "corners": [
+      107,
+      250,
+      219,
+      68,
+      421,
+      67,
+      539,
+      249
+    ],
+    "touches": [
+      {
+        "frame": 1,
+        "side": "far",
+        "serve": true,
+        "quality": "H"
+      },
+      {
+        "frame": 34,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 69,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 118,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 144,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 192,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 223,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      }
+    ],
+    "note": "짧게 떨어뜨린 공을 받아넘긴 뒤 로브를 점프해 처리합니다."
+  },
+  "136": {
+    "exclude": null,
+    "corners": [
+      121,
+      261,
+      241,
+      79,
+      406,
+      79,
+      530,
+      263
+    ],
+    "touches": [
+      {
+        "frame": 3,
+        "side": "near",
+        "serve": true,
+        "quality": "H"
+      },
+      {
+        "frame": 20,
+        "side": "far",
+        "serve": false,
+        "quality": "M"
+      },
+      {
+        "frame": 66,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 94,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 172,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 200,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 216,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      }
+    ],
+    "note": "햇빛과 그늘의 경계에서 타구가 오갑니다. 첫 리턴은 라켓과 공이 여러 프레임 겹칩니다. 마지막 추격은 접촉 전에 끝납니다."
+  },
+  "137": {
+    "exclude": null,
+    "corners": [
+      133,
+      279,
+      211,
+      80,
+      451,
+      80,
+      531,
+      280
+    ],
+    "touches": [
+      {
+        "frame": 0,
+        "side": "far",
+        "serve": true,
+        "quality": "M"
+      },
+      {
+        "frame": 26,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 54,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 91,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 124,
+        "side": "far",
+        "serve": false,
+        "quality": "M"
+      },
+      {
+        "frame": 163,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 193,
+        "side": "far",
+        "serve": false,
+        "quality": "H"
+      },
+      {
+        "frame": 226,
+        "side": "near",
+        "serve": false,
+        "quality": "H"
+      }
+    ],
+    "note": "첫 프레임의 라켓과 직후 공의 이동으로 서브를 표시했습니다. 124프레임 부근 슬라이스 시각은 근사치입니다."
+  }
+}

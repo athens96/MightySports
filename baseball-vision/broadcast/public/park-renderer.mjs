@@ -1,0 +1,1179 @@
+import { fence } from './defense-map.mjs'
+import { base, bases, mound, plateGuide, baseDetail, nearBase } from './park-scene.mjs'
+
+const W = 440,
+  H = 300
+const tau = Math.PI * 2
+const range = (n, fn) => Array.from({ length: n }, (_, i) => fn(i))
+function wall(t, extra = 0) {
+  const angle = (t * Math.PI) / 4
+  const r = fence(t) + extra
+  return [Math.sin(angle) * r, Math.cos(angle) * r]
+}
+const arc = (extra) => range(49, (i) => wall((i - 24) / 24, extra))
+const backstop = [
+  [82, 62],
+  [16, -6],
+  [9, -11],
+  [4, -13],
+  [-4, -13],
+  [-9, -11],
+  [-16, -6],
+  [-82, 62]
+]
+
+// Retain the same pinhole model during automatic reframing. Move the
+// viewpoint and focal length together so every player stays on the field.
+function perspective(lens) {
+  const { ox, focus, distance, angle, elev, scale, cx, cy, detail } = lens
+  const sin = Math.sin(angle),
+    cos = Math.cos(angle)
+  const up = Math.sin(elev),
+    forward = Math.cos(elev)
+  function project(x, y, z) {
+    const u = (x - ox) * cos - (z - focus) * sin
+    const v = (x - ox) * sin + (z - focus) * cos
+    const depth = distance + forward * v - up * y
+    const k = (scale * distance) / depth
+    return [cx + k * u, cy - k * (v * up + y * forward), k, depth]
+  }
+  project.lens = lens
+  project.closeBase = detail >= 0.5
+  return project
+}
+
+export function approachCamera(current, goal, elapsed) {
+  if (!current || current === goal || elapsed < 0 || elapsed > 250) return goal
+  if (!elapsed) return current
+  const p = current.lens,
+    q = goal.lens
+  const w = Math.exp(-elapsed / 110)
+  const lens = {}
+  let remaining = 0
+  for (const key of Object.keys(q)) {
+    const unit = key === 'scale' || key === 'distance'
+    const a = unit ? Math.log(p[key]) : p[key]
+    const b = unit ? Math.log(q[key]) : q[key]
+    const value = b + (a - b) * w
+    lens[key] = unit ? Math.exp(value) : value
+    remaining = Math.max(
+      remaining,
+      (Math.abs(a - b) * w) / (key === 'cx' || key === 'cy' ? 200 : key === 'ox' || key === 'focus' ? 40 : 1)
+    )
+  }
+  return remaining < 0.001 ? goal : perspective(lens)
+}
+
+function detailSize(project, wide, close) {
+  return wide + (close - wide) * (project.lens?.detail ?? Number(!!project.closeBase))
+}
+
+// Pinhole camera, with its rotation centre at the heart of the selected
+// area. Fit the entire playing surface after orbiting, including foul ground.
+export function camera({
+  yaw = 0,
+  tilt = 46,
+  zoom = 1,
+  infield = false,
+  plate = false,
+  bag = null,
+  closeBase = false,
+  pitch = false
+} = {}) {
+  const side = closeBase ? (bag === 3 ? -42 : 14) : 0
+  const angle = ((yaw + side + (pitch ? 180 : 0)) * tau) / 360,
+    elev = ((pitch ? tilt * 0.245 : tilt) * tau) / 360
+  const [ox, focus] = bases[bag] ?? [0, pitch || plate ? 8 : infield ? 23 : 45]
+  const distance = pitch ? 180 : plate || bag != null ? 92 : infield ? 126 : 240
+  const lens = { ox, focus, distance, angle, elev, cx: 0, cy: 0, scale: 1, detail: Number(closeBase) }
+  const project = perspective(lens)
+  const radius = closeBase ? (bag === 3 ? 6.7 : 9.35) : 14
+  const outline = pitch
+    ? [
+        [-4.25, -3.6],
+        [4.25, -3.6],
+        [-4.25, 2],
+        [4.25, 2],
+        [-1, 20],
+        [1, 20]
+      ]
+    : bag != null
+      ? range(24, (i) => [ox + radius * Math.cos((i * tau) / 24), focus + radius * Math.sin((i * tau) / 24)])
+      : plate
+        ? [
+            [-5, -5],
+            [5, -5],
+            [-4, 22],
+            [4, 22],
+            [-12, 9],
+            [12, 9]
+          ]
+        : infield
+          ? [
+              [0, -6],
+              [-base, base],
+              [base, base],
+              [0, 55]
+            ]
+          : [...arc(4), ...backstop]
+  const screen = outline.map(([x, z]) => project(x, 0, z))
+  const xs = screen.map((p) => p[0]),
+    ys = screen.map((p) => p[1])
+  const l = Math.min(...xs),
+    r = Math.max(...xs),
+    t = Math.min(...ys),
+    b = Math.max(...ys)
+  const scale = zoom * Math.min((W - 24) / (r - l), (H - (pitch ? 90 : plate ? 55 : infield ? 36 : 46)) / (b - t))
+  const cx = W * 0.5 - scale * (r + l) * 0.5
+  const cy = H * 0.5 - scale * (b + t) * 0.5 + (pitch ? 28 : infield ? 0 : 9)
+  return perspective({ ...lens, scale, cx, cy })
+}
+
+function path(c, points, fill, stroke, width = 1) {
+  c.beginPath()
+  for (const p of points) c.lineTo(p[0], p[1])
+  if (fill) {
+    c.closePath()
+    c.fillStyle = fill
+    c.fill()
+  }
+  if (stroke) {
+    c.strokeStyle = stroke
+    c.lineWidth = width
+    c.stroke()
+  }
+}
+function dot(c, p, radius, color, ratio = 1) {
+  c.fillStyle = color
+  c.beginPath()
+  c.ellipse(p[0], p[1], radius, radius * ratio, 0, 0, tau)
+  c.fill()
+}
+function gradient(c, y1, y2, a, b) {
+  const g = c.createLinearGradient(0, y1, 0, y2)
+  g.addColorStop(0, a)
+  g.addColorStop(1, b)
+  return g
+}
+function setup(c) {
+  c.save()
+  c.setTransform(c.canvas.width / W, 0, 0, c.canvas.height / H, 0, 0)
+  c.lineJoin = 'round'
+  c.lineCap = 'round'
+}
+
+// The ground, raised steps, rails and floodlights share one 3D camera. Cache
+// this layer between viewpoint changes. Video frames redraw only the actors.
+export function paintPark(c, project) {
+  setup(c)
+  c.fillStyle = gradient(c, 0, H, '#082c32', '#123f42')
+  c.fillRect(0, 0, W, H)
+  const level = (points, h = 0) => points.map(([x, z]) => project(x, h, z))
+  const floor = (points, color, edge, w) => path(c, level(points), color, edge, w)
+  // Fixed seeds and world coordinates keep the infield texture in place
+  // during camera rotation. Only the cached background pays this cost.
+  let seed = 1181
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  function grain(x1, x2, z1, z2, n) {
+    for (const tone of ['#281b1821', '#fffed525']) {
+      c.fillStyle = tone
+      for (let i = 0; i < n; i++) {
+        const [x, y, k] = project(x1 + (x2 - x1) * random(), 0, z1 + (z2 - z1) * random())
+        if (x < 0 || x > W || y < 0 || y > H || k <= 0) continue
+        c.fillRect(x, y, Math.min(1.5, Math.max(0.46, k * 0.105)), Math.min(0.63, Math.max(0.21, k * 0.032)))
+      }
+    }
+  }
+  const circle = (x, z, r) =>
+    range(48, (i) => [x + Math.cos((tau * i) / 48) * r, z + Math.sin((tau * i) / 48) * r])
+  const farSide = (d) => [[-82 - d, 62], ...arc(d), [82 + d, 62]]
+  // Tiered stands with breaks at stairwells.
+  for (let i = 16; i >= 0; i--) {
+    const front = level(farSide(2.4 + i * 1.5), 2.4 + i * 0.74)
+    path(c, front, null, i === 7 ? '#648083' : i % 2 ? '#16424b' : '#21525b', 4)
+    if (i === 7) continue
+    c.setLineDash([1.2, 2.6])
+    path(c, front, null, i % 3 === 0 ? '#6d908d' : '#396971', 1.2)
+    c.setLineDash([])
+  }
+  for (let j = -5; j <= 5; j++) {
+    const col = wall(j / 5, 3),
+      end = wall(j / 5, 26)
+    path(c, [project(col[0], 3, col[1]), project(end[0], 15, end[1])], null, '#17343c', 3.5)
+  }
+  const surround = [...arc(0), ...backstop]
+  // Low concrete perimeter and amber warning track.
+  floor(surround, '#976347', '#183538', 10)
+  const grass = [...arc(-4.6), [76, 60], [13, -4], [6, -8], [-6, -8], [-13, -4], [-76, 60]]
+  floor(grass, gradient(c, 12, H, '#488844', '#397843'))
+  c.save()
+  c.clip()
+  for (let i = -200; i < 140; i += 21) {
+    floor(
+      [
+        [i, -20],
+        [i + 10.5, -20],
+        [i + 150.5, 120],
+        [i + 140, 120]
+      ],
+      '#d8f47522'
+    )
+    floor(
+      [
+        [-i, -20],
+        [-i - 10.5, -20],
+        [-i - 150.5, 120],
+        [-i - 140, 120]
+      ],
+      '#01462e13'
+    )
+  }
+  const shine = c.createRadialGradient(W / 2, H * 0.55, 26, W / 2, H * 0.52, 220)
+  shine.addColorStop(0, '#dfff6820')
+  shine.addColorStop(1, '#02373155')
+  c.fillStyle = shine
+  c.fillRect(0, 0, W, H)
+  grain(-78, 78, -9, 119, 6000)
+  c.restore()
+  const dirt = gradient(c, 36, 279, '#a3613f', '#d5986c')
+  const cutout = range(49, (i) => {
+    const a = (i / 48 - 0.5) * 3.46
+    return [Math.sin(a) * 27.8, mound + Math.cos(a) * 27.8]
+  })
+  const diamond = [
+    [0, 0],
+    [base, base],
+    [0, 2 * base],
+    [-base, base],
+    [0, 0]
+  ]
+  // Keep the outfield dirt inside the foul lines except for the base cutouts.
+  c.save()
+  floor(
+    [
+      [0, -3],
+      [56, 53],
+      [-56, 53]
+    ],
+    null
+  )
+  c.clip()
+  floor([[0, -3], ...cutout], dirt)
+  c.clip()
+  for (let i = 0; i < 16; i++) {
+    const fade = range(51, (j) => {
+      const a = (j / 50 - 0.5) * 3.2
+      return [Math.sin(a) * (27.6 - 0.45 * i), mound + Math.cos(a) * (27.6 - 0.45 * i)]
+    })
+    floor(fade, null, i % 2 ? '#ffdcac17' : '#57231a15', 0.75)
+  }
+  grain(-27, 27, -1, 47, 5300)
+  c.restore()
+  const innerGrass = [
+    [0, 3.2],
+    [base - 3.2, base],
+    [0, 2 * base - 3.2],
+    [-base + 3.2, base]
+  ]
+  floor(innerGrass, gradient(c, 48, 256, '#3f7e3d', '#548d40'))
+  c.save()
+  c.clip()
+  for (let i = -40; i < 30; i += 11)
+    floor(
+      [
+        [i, 0],
+        [i + 5.5, 0],
+        [i + 45.5, 40],
+        [i + 40, 40]
+      ],
+      '#bad95f33'
+    )
+  grain(-16, 16, 3, 35, 2100)
+  c.restore()
+  for (const [x, z] of diamond.slice(0, 4)) {
+    const size = x === 0 && z === 0 ? 5.5 : 3.3
+    c.save()
+    floor(circle(x, z, size), dirt)
+    c.clip()
+    grain(x - size, x + size, z - size, z + size, 410)
+    for (const side of [-1, 1]) floor(circle(x + side * size * 0.34, z, 0.71), '#692e1617')
+    c.restore()
+  }
+  floor(circle(0, mound, 3.7), '#77452e66')
+  floor(circle(0, mound + 0.25, 3.5), '#c78952')
+  floor(circle(0, mound + 0.6, 2.7), '#d99c6c')
+  c.save()
+  floor(circle(0, mound, 3.5), null)
+  c.clip()
+  grain(-4, 4, mound - 4, mound + 4, 620)
+  floor(circle(0.12, mound - 1.5, 0.83), '#57321936')
+  c.restore()
+  const chalk = '#fff9db'
+  for (const side of [-1, 1]) {
+    floor(
+      [
+        [side * 3, 0],
+        [side * 3, 1.4],
+        [side * 1, 1.4],
+        [side * 1, -1.4],
+        [side * 3, -1.4],
+        [side * 3, 0]
+      ],
+      null,
+      chalk,
+      0.7
+    )
+    floor([[0, 0], wall(side)], null, chalk, 1.1)
+  }
+  floor(
+    [
+      [-1, mound - 0.25],
+      [1, mound - 0.25],
+      [1, mound + 0.25],
+      [-1, mound + 0.25]
+    ],
+    chalk
+  )
+  for (const [x, z] of diamond.slice(1, 4)) {
+    const half = detailSize(project,1.6,.54)
+    const bag = [
+      [x - half, z],
+      [x, z + half],
+      [x + half, z],
+      [x, z - half]
+    ]
+    floor(bag, '#734527')
+    path(c, level(bag, detailSize(project,.36,.1)), 'white', '#fff4db', 0.5)
+  }
+  floor(
+    [
+      [-0.7, 0.8],
+      [0.7, 0.8],
+      [0.7, 0],
+      [0, -0.8],
+      [-0.7, 0]
+    ],
+    'white'
+  )
+  // Perimeter fence panels, top rail and foul poles.
+  const rim = arc(0)
+  for (let i = 1; i < rim.length; i++) {
+    const section = [rim[i - 1], rim[i]]
+    path(
+      c,
+      [...level(section), ...level(section, 3.9).reverse()],
+      i % 4 === 0 ? '#165759' : '#10464c',
+      '#0a4145',
+      0.7
+    )
+  }
+  path(c, level(rim, 3.9), null, '#ffcf67', 1.5)
+  for (const side of [-1, 1]) {
+    const [x, z] = wall(side)
+    path(c, [project(x, 0, z), project(x, 14, z)], null, '#ffcd53', 1.9)
+    const a = side * 43
+    const b = side * 25
+    const dugout = [
+      [a, 30],
+      [b, 12],
+      [b + side * 3, 9],
+      [a + side * 3, 27]
+    ]
+    floor(dugout, '#061f29')
+    path(c, level(dugout, 2.3), '#21545c', '#679491', 0.85)
+  }
+  // Close rows wrap around the backstop.
+  for (let i = 0; i < 10; i++) {
+    const row = backstop.map(([x, z]) => [x + Math.sign(x) * i * 1.45, z - 1 - i * 1.45])
+    const line = level(row, 1 + i * 0.25)
+    path(c, line, null, i % 2 ? '#173b44' : '#0c3039', 4)
+    c.setLineDash([1.6, 2.5])
+    path(c, line, null, i % 3 ? '#27505a' : '#386067', 1.6)
+    c.setLineDash([])
+  }
+  c.restore()
+}
+
+// Rings stay fixed to the bags even when the camera rotates. They are
+// drawn before the people and ball and never count as player detections.
+// The analysis park and fullscreen inset share the same framing rules. Keep
+// motion history and the active camera local to each surface.
+export function parkView() {
+  let project, target, scene = { ms: 0, people: [], ball: [] },
+    lastSeen = -Infinity, plate = false, bag = null, detail = false, inner = false
+  return (frame, view, changed, yaw = 0, tilt = 46, zoom = 1) => {
+    const blank = !(frame.people.length || frame.ball.length)
+    const elapsed = frame.ms - scene.ms
+    const follow =
+      view === 'follow' &&
+      !changed &&
+      frame.smooth &&
+      scene.smooth &&
+      frame.shot === scene.shot &&
+      elapsed >= 0 &&
+      elapsed <= 250
+    // Hold the framing through a brief occlusion. A new angle, a seek or a
+    // manual adjustment is immediate, even when the media clock is paused.
+    const coast = follow && blank && frame.ms - lastSeen <= 220
+    if (!blank) lastSeen = frame.ms
+    else if (!coast) lastSeen = -Infinity
+    scene = frame
+    const outgoing = frame.ball.at(-1)?.layout === 'contact'
+    const close = coast
+      ? plate
+      : view === 'follow' &&
+        frame.people.length <= 5 &&
+        !frame.people.some((p) => p.role === 'moving') &&
+        (outgoing ||
+          (!frame.ball.at(-1)?.layout &&
+            frame.people.some((p) => p.role === 'pitcher' || p.role === 'catcher' || p.role === 'batter')))
+    const nearby = coast ? bag : view === 'follow' && !close ? nearBase(frame, bag) : null
+    const tight = coast ? detail : baseDetail(frame, nearby, nearby === bag && detail)
+    const last = frame.ball.at(-1)
+    const flat = view === 'flat'
+    const infield =
+      view === 'infield' ||
+      (view === 'follow' &&
+        !close &&
+        nearby == null &&
+        (coast
+          ? inner
+          : Boolean(last && Math.abs(last.x) < (inner ? 21 : 18) && last.z > -4 && last.z < (inner ? 45 : 40))))
+    if (!target || changed || plate !== close || nearby !== bag || detail !== tight || inner !== infield) {
+      inner = infield
+      detail = tight
+      plate = close
+      bag = nearby
+      target = flat
+        ? flatPark()
+        : camera({
+            yaw,
+            tilt,
+            zoom,
+            plate,
+            bag,
+            closeBase: detail,
+            infield,
+            pitch: view === 'pitch'
+          })
+    }
+    project = follow ? approachCamera(project, target, elapsed) : target
+    return { next: project, bag, detail, plate, outgoing }
+  }
+}
+
+const watchFields = new WeakMap()
+export function watchPark(canvas, mode, frame) {
+  if (!frame || !(frame.people?.length || frame.ball?.length)) {
+    watchFields.delete(canvas)
+    return null
+  }
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  let park = watchFields.get(canvas)
+  if (!park) {
+    const floor = canvas.ownerDocument.createElement('canvas')
+    floor.width = canvas.width
+    floor.height = canvas.height
+    park = { floor, view: parkView() }
+    watchFields.set(canvas, park)
+  }
+  const flat = mode === 'flat'
+  const { next } = park.view(frame, mode, mode !== park.mode)
+  if (park.project !== next) {
+    const ground = flat ? paintDiamond : paintPark
+    ground(park.floor.getContext('2d'), next)
+    park.project = next
+    park.mode = mode
+  }
+  ctx.drawImage(park.floor, 0, 0)
+  const draw = flat ? paintDiamondPlay : paintPlay
+  draw(ctx, next, frame)
+  const basis = frame.people.some(p => p.layout === 'relative') ? '상대 위치 추정' : '선수·심판'
+  return [basis + ' ' + frame.people.length + '명', frame.ball.length ? '공 표시' : '공 미확인'].join(' · ')
+}
+
+export function paintOccupancy(c, project, mask) {
+  if (!mask) return
+  setup(c)
+  for (let n = 1; n <= 3; n++) {
+    if (!(mask & (1 << (n - 1)))) continue
+    const [x, z] = bases[n]
+    const y = detailSize(project,.42,.14)
+    const [u, v, k] = project(x, y, z)
+    if (u < -4 || u > W + 4 || v < -4 || v > H + 4) continue
+    const r = Math.max(detailSize(project,2.6,.82), 9 / k)
+    const rim = range(41, (i) =>
+      project(x + r * Math.sin((i * tau) / 40), y, z + r * Math.cos((i * tau) / 40))
+    )
+    path(c, rim, '#ffdf7642', '#233f33', 4.8)
+    path(c, rim, null, '#ffdf76', 2.6)
+  }
+  c.restore()
+}
+
+function trace(c, points, color, width) {
+  if (points.length < 2) return
+  path(c, points, null, '#082f32aa', width + 1.9)
+  path(c, points, null, color, width)
+}
+
+const rigSize = (k) =>
+  k > 24 ? Math.min(85, Math.max(49, 1.75 * k)) : Math.min(49, Math.max(20, Math.min(31, k * 6.7), k * 3.8))
+
+function player(c, project, p) {
+  // Oversize the rig for a small inset. Feet stay at the field coordinates.
+  // Rotate each joint around the athlete's vertical axis before projection.
+  const foot = project(p.x, 0, p.z)
+  const s = detailSize(project,rigSize(foot[2]),Math.min(48, Math.max(28, foot[2] * 1.94)))
+  const size = s / foot[2]
+  const dir = p.direction
+  const right = Math.cos(dir),
+    front = Math.sin(dir)
+  const dive = p.dive ?? 0
+  const seated = p.seated ?? 0
+  const tilt = dive * Math.PI * 0.487
+  const at = (x, h, z) => {
+    // Rotate the rig about the pelvis, lower its centre of mass onto
+    // the dirt and reach along the measured direction of travel.
+    if (dive) {
+      const rise = h - 0.42
+      const along = rise * Math.sin(tilt) + z * Math.cos(tilt)
+      h = Math.max(0.049, 0.42 - 0.258 * dive + rise * Math.cos(tilt) - z * Math.sin(tilt))
+      z = along
+    }
+    return project(p.x + size * (x * right + z * front), h * size, p.z + size * (z * right - x * front))
+  }
+  const moving = p.role === 'moving',
+    hitter = p.role === 'batter',
+    first = p.role === 'baseUmpire',
+    umpire = p.role === 'umpire' || first,
+    catcher = p.role === 'catcher'
+  const attack = p.squad === 'attack' || (!p.squad && (p.approaching || p.fromBatter))
+  const blue = hitter || (moving && p.squad !== 'defense')
+  const pitcher = p.role === 'pitcher'
+  const phase = p.gait ?? (p.ms * tau) / (p.walking ? 835 : 520)
+  const drive = p.drive ?? (p.running ? 1 : 0)
+  const stride = drive * (p.walking ? 0.61 : 1) * Math.sin(phase) * (1 - dive - seated) ** 2
+  const gather = p.gather ?? 0,
+    toss = p.toss ?? 0,
+    receive = p.receive ?? 0
+  const crouch = catcher ? 0.24 : p.bunt ? 0.065 : gather * 0.21 + receive * 0.05
+  const hips = 0.47 - crouch - 0.34 * seated + 0.025 * Math.abs(stride)
+  const lean = seated
+    ? 0.13 - 0.26 * seated
+    : dive
+      ? 0.13 - 0.21 * dive
+      : catcher
+        ? 0.14
+        : p.bunt
+          ? 0.16
+          : p.walking
+            ? 0.045
+            : 0.05 + Math.abs(p.lean ?? 0) * 0.18 + 0.12 * drive + 0.19 * gather + 0.13 * receive
+  const arms = p.arms ?? 0
+  const head = at(0, hips + 0.404, lean * 1.25)
+  const shoulder = at(0, hips + 0.29, lean)
+  const belt = at(0, hips, 0)
+  const ink = '#122530',
+    trim = '#eff1e9'
+  const shade = umpire ? '#38445d' : attack ? '#c04144' : catcher ? '#9361c4' : blue ? '#117fc2' : '#08776e'
+  const jersey = umpire ? '#eff3ff' : attack ? '#ff967a' : catcher ? '#e3c6ff' : blue ? '#6fddff' : '#a2ffcd'
+  const skin = '#d29b70'
+  const cap = umpire ? '#1c2238' : attack ? '#942e4d' : catcher ? '#522e7e' : blue ? '#154787' : '#094238'
+  const parts = []
+  function limb(a, b, width, color, edge = 0.023) {
+    parts.push({
+      depth: (a[3] + b[3]) / 2,
+      paint: () => {
+        path(c, [a, b], null, ink, s * (width + edge))
+        path(c, [a, b], null, color, s * width)
+        if (width >= 0.055) {
+          const shift = (p, k) => [p[0] + s * width * k, p[1]]
+          path(c, [shift(a, 0.24), shift(b, 0.24)], null, '#1926374a', s * width * 0.4)
+          path(c, [shift(a, -0.2), shift(b, -0.2)], null, '#ffffff51', s * width * 0.22)
+        }
+      }
+    })
+  }
+  // Keep both hands on the same shaft as the barrel moves. The visible
+  // segment gives its inclination, not a measured 3D contact point.
+  const grip = (t) =>
+    at(
+      Math.sign(p.x) * (0.07 - 0.3 * t),
+      hips + 0.23 + Math.sin(p.bunt.tilt) * t,
+      lean + 0.18 + 0.95 * Math.cos(p.bunt.tilt) * t
+    )
+  for (const side of [-1, 1]) {
+    const step = stride * side
+    const raise = pitcher && side === 1 ? (p.lift ?? 0) : 0
+    // One leg extends ahead, the other flexes alongside the lowered
+    // pelvis. Keep both knees and the heel above the dirt.
+    const straight = side === 1
+    const z =
+      step * 0.25 + raise * 0.2 + (pitcher ? side * arms * 0.16 : 0) + seated * (straight ? 0.402 : 0.17)
+    const knee = at(
+      side * (0.109 + (!straight ? 0.07 * seated : 0)),
+      hips / 2 + 0.03 + raise * 0.23 + (straight ? 0.03 : 0.2) * seated,
+      0.04 + z * (seated ? 0.42 : 0.63) + (catcher ? 0.21 : 0)
+    )
+    const heel = Math.max(0, side * Math.cos(phase)) * drive * 0.158 * (1 - dive - seated) ** 2
+    const ankle = at(side * (catcher ? 0.17 : 0.115), 0.052 + heel + raise * 0.22, z)
+    const toe = at(
+      side * (catcher ? 0.17 : 0.115),
+      0.045 + heel + raise * 0.22 + 0.067 * seated,
+      z + 0.079 - 0.041 * seated
+    )
+    limb(at(side * 0.055, hips, 0), knee, 0.101, trim)
+    limb(knee, ankle, 0.076, catcher ? cap : '#d8e3e3')
+    const cuff = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f)
+    limb(cuff(knee, ankle, 0.63), ankle, 0.069, shade, 0.012)
+    limb(ankle, toe, 0.058, cap)
+    const hand = p.hand ?? 0
+    const xHand = side > 0 ? p.leftX : p.rightX
+    const yHand = side > 0 ? p.leftY : p.rightY
+    const elbow = seated
+      ? at(side * 0.22, hips + 0.18, lean - 0.1)
+      : dive
+        ? at(side * 0.18, hips + 0.15 + dive * 0.27, lean + 0.12)
+        : first
+          ? at(side * (0.15 + 0.32 * xHand), hips + 0.085 + 0.53 * yHand, lean + 0.038)
+          : umpire
+            ? at(side * 0.3, hips + 0.28, lean + 0.015)
+            : p.bunt
+              ? at(side * 0.14, hips + 0.145, lean + 0.12)
+              : at(
+                  side * (0.18 + arms * 0.11),
+                  hips + 0.15 + arms * 0.13 - gather * 0.12 + (side > 0 ? toss * 0.23 : receive * 0.04),
+                  lean -
+                    0.03 -
+                    step * 0.16 +
+                    (side < 0 ? receive * 0.24 : toss * ((p.release ?? 0) * 0.38 - 0.15))
+                )
+    const handPos = seated
+      ? at(
+          side * 0.26,
+          side === 1 ? hips + 0.23 + 0.2 * seated : Math.max(0.064, hips + 0.08 - 0.13 * seated),
+          lean + (side === 1 ? 0.03 : -0.13)
+        )
+      : dive
+        ? at(side * 0.16, hips + 0.2 + dive * 0.415, 0.13)
+        : first
+          ? at(side * xHand, hips + yHand, lean + 0.1)
+          : umpire
+            ? at(
+                side * (0.435 - 0.085 * (p.raised ?? 0)),
+                hips + 0.385 + 0.085 * (p.raised ?? 0),
+                lean + 0.05
+              )
+            : hitter
+              ? p.bunt
+                ? grip(side === Math.sign(p.x) ? 0 : 0.19)
+                : at(hand * 0.23, hips + 0.24 + side * 0.02, lean + 0.21)
+              : catcher && side === -1
+                ? at(0.34 * (p.reach ?? -0.3), hips + 0.29 + 0.25 * (p.glove ?? -0.4), lean + 0.36)
+                : at(
+                    side * (0.14 + arms * 0.26),
+                    hips +
+                      0.075 +
+                      (pitcher && side === 1 ? arms * 0.54 : arms * 0.33) +
+                      Math.abs(step) * 0.13 -
+                      gather * 0.245 +
+                      (side > 0 ? toss * 0.44 : receive * 0.12),
+                    lean +
+                      0.1 -
+                      step * 0.27 +
+                      (catcher ? 0.21 : 0) +
+                      (side < 0 ? receive * 0.35 + gather * 0.1 : toss * ((p.release ?? 0) * 0.68 - 0.29))
+                  )
+    limb(at(side * 0.095, hips + 0.27, lean), elbow, 0.084, shade)
+    limb(elbow, handPos, 0.058, hitter ? trim : skin)
+    if ((catcher || pitcher || (p.squad === 'defense' && (p.role === 'player' || moving))) && side === -1)
+      parts.push({
+        depth: handPos[3],
+        paint: () => {
+          dot(c, handPos, (catcher ? 0.096 : 0.079) * s, ink)
+          dot(c, handPos, (catcher ? 0.081 : 0.066) * s, '#a86633')
+          dot(c, [handPos[0] - 0.017 * s, handPos[1]], 0.046 * s, '#6f3d21', 0.83)
+        }
+      })
+    if (hitter && side === 1 && p.bunt) {
+      limb(grip(-0.05), grip(0.27), 0.035, '#ffe5aa', 0.038)
+      limb(grip(0.27), grip(0.51), 0.054, '#ffac72', 0.04)
+    } else if (hitter && side === 1) {
+      const bat = at(0.31 + hand * 0.26, hips + 0.71 - Math.abs(hand) * 0.26, lean + 0.2 - hand * 0.47)
+      limb(handPos, bat, 0.034, '#ffe5aa', 0.023)
+    }
+  }
+  limb(belt, shoulder, 0.181, shade, 0.032)
+  limb(at(0, hips + 0.08, lean * 0.35), shoulder, 0.172, jersey, 0.011)
+  limb(at(-0.08, hips + 0.01, 0), at(0.08, hips + 0.01, 0), 0.036, cap, 0.009)
+  if (catcher) limb(at(0, hips + 0.1, 0.06), at(0, hips + 0.26, lean + 0.06), 0.169, cap, 0.02)
+  parts.sort((a, b) => b.depth - a.depth)
+  for (const part of parts) part.paint()
+  dot(c, head, 0.082 * s, ink, 1.18)
+  dot(c, head, 0.069 * s, skin, 1.15)
+  const hat = at(0, hips + 0.454, lean * 1.25)
+  const radius = hitter || catcher ? 0.099 : 0.089
+  dot(c, hat, (radius + 0.012) * s, ink, 0.88)
+  dot(c, hat, radius * s, cap, 0.83)
+  const brim = at(0, hips + 0.438, lean * 1.25 + 0.086)
+  if (brim[3] < head[3] + 0.032) dot(c, brim, 0.078 * s, cap, 0.43)
+  dot(c, [hat[0] - 0.018 * s, hat[1] - 0.023 * s], 0.057 * s, shade, 0.68)
+  dot(c, [hat[0] - 0.029 * s, hat[1] - 0.035 * s], 0.022 * s, jersey, 0.58)
+}
+
+// Keep each tag outside all of the projected players. Recompute the side
+// after an orbit, using the same perspective camera as the rig and ball.
+function paintNames(c, project, scene, names) {
+  const obstacles = scene.people.map((p) => {
+    const [x, y, k] = project(p.x, 0, p.z)
+    const s = rigSize(k)
+    return { x: x - s * 0.49, y: y - s * 1.24, w: s * 0.98, h: s * 1.45 }
+  })
+  if (scene.ball.length) {
+    const b = scene.ball.at(-1),
+      [x, y] = project(b.x, b.y, b.z)
+    obstacles.push({ x: x - 12, y: y - 12, w: 24, h: 24 })
+    if (b.guide) {
+      const half = plateGuide.width * 0.5,
+        center = plateGuide.center
+      const [u, v, k] = project(0, center, 0)
+      obstacles.push({
+        x: u - half * k - 4,
+        y: v - k * plateGuide.height * 0.5 - 4,
+        w: 2 * half * k + 8,
+        h: k * plateGuide.height + 8
+      })
+      for (const p of scene.ball.slice(-12)) {
+        const [a, b] = project(p.x, p.y, p.z)
+        obstacles.push({ x: a - 4, y: b - 4, w: 8, h: 8 })
+      }
+    }
+  }
+  c.font = 'bold 13px system-ui, sans-serif'
+  c.textAlign = 'left'
+  c.textBaseline = 'middle'
+  const tags = Object.entries(names ?? {}).map(([role, name]) => [
+    scene.people.find((p) => p.role === role),
+    name
+  ])
+  for (const p of scene.people) if (p.number) tags.push([p, '등번호 #' + p.number])
+  for (const [p, name] of tags) {
+    if (!p || p.estimated || p.opacity < .58) continue
+    const role = p.role
+    const [x, y, k] = project(p.x, 0, p.z)
+    const s = rigSize(k)
+    if (x < 0 || x > W || y < 0 || y > H) continue
+    const nearEdge = Math.min(x, W - x) - s * 0.56 - 38
+    const w = Math.ceil(Math.min(Math.max(124, Math.min(164, nearEdge)), c.measureText(name).width)) + 22,
+      h = 24
+    const left = role === 'pitcher' ? x < W * 0.63 : x < W / 2
+    const choices = []
+    const clear = (a, b) =>
+      a >= 5 &&
+      a + w <= W - 5 &&
+      b >= 5 &&
+      b + h <= H - 5 &&
+      !obstacles.some((r) => a < r.x + r.w + 3 && a + w > r.x - 3 && b < r.y + r.h + 3 && b + h > r.y - 3)
+    for (const first of [left, !left])
+      for (const delta of [0, -28, 28, -56, 56, 84, -84]) {
+        const edge = x + (first ? -1 : 1) * (s * 0.56 + 9)
+        const a = first ? edge - w : edge,
+          b = Math.max(6, Math.min(H - h - 6, y - s * 0.69 - h / 2 + delta))
+        if (!clear(a, b)) continue
+        choices.push({ a, b, edge, cost: Math.abs(delta) + (first === left ? 0 : 15) })
+      }
+    // At the side of a close-up the other box can cover the catcher.
+    // Only use an unobstructed space directly below or above the actor.
+    if (!choices.length) {
+      const a = Math.max(6, Math.min(W - w - 6, x - w / 2))
+      const edge = Math.max(a + 4, Math.min(a + w - 4, x))
+      for (const below of [true, false]) {
+        const b = below ? y + s * 0.21 + 10 : y - s * 1.24 - 10 - h
+        if (!clear(a, b)) continue
+        const anchor = below ? y + s * 0.08 : y - s * 1.12
+        const target = below ? b : b + h
+        const crosses = obstacles.some(
+          (r, i) =>
+            i !== scene.people.indexOf(p) &&
+            Math.max(edge, x) >= r.x &&
+            Math.min(edge, x) <= r.x + r.w &&
+            Math.max(anchor, target) >= r.y &&
+            Math.min(anchor, target) <= r.y + r.h
+        )
+        if (!crosses) choices.push({ a, b, edge, anchor, target, cost: below ? 0 : 1 })
+      }
+    }
+    const box = choices.sort((a, b) => a.cost - b.cost)[0]
+    if (!box) continue
+    const { a, b, edge, anchor, target } = box
+    const color = role === 'pitcher' ? '#a2ffcd' : '#86e2ff'
+    const connector = [
+      [anchor == null ? x + Math.sign(edge - x) * s * 0.27 : x, anchor ?? y - s * 0.64],
+      [edge, target ?? b + h / 2]
+    ]
+    path(c, connector, null, '#092738', 3.5)
+    path(c, connector, null, color, 1.6)
+    c.fillStyle = '#082b32f2'
+    c.beginPath()
+    if (c.roundRect) c.roundRect(a, b, w, h, 8)
+    else c.rect(a, b, w, h)
+    c.fill()
+    dot(c, [a + 9, b + h / 2], 3, color)
+    c.fillStyle = '#f8fffc'
+    c.fillText(name, a + 16, b + h / 2 + 0.5, w - 22)
+    obstacles.push({ x: a, y: b, w, h })
+  }
+}
+
+function drawPlateGuide(c, project) {
+  const { center, width, height } = plateGuide
+  const xy = (u, v) => project(width * u, center + height * v, 0)
+  const edge = [xy(-0.5, -0.5), xy(0.5, -0.5), xy(0.5, 0.5), xy(-0.5, 0.5), xy(-0.5, -0.5)]
+  if (Math.hypot(edge[0][0] - edge[1][0], edge[0][1] - edge[1][1]) < 6) return
+  path(c, edge, '#0b393d65', '#123632d9', 3.6)
+  path(c, edge, null, '#eefffac9', 1.45)
+  for (const v of [-1 / 6, 1 / 6]) {
+    path(c, [xy(v, -0.5), xy(v, 0.5)], null, '#d9fff48c', 0.75)
+    path(c, [xy(-0.5, v), xy(0.5, v)], null, '#d9fff48c', 0.75)
+  }
+}
+
+function direction(c, points, color) {
+  if (points.length < 2) return
+  const to = points.at(-1)
+  const from = points.findLast((p) => Math.hypot(to[0] - p[0], to[1] - p[1]) > 16)
+  if (!from) return
+  const a = Math.atan2(to[1] - from[1], to[0] - from[0])
+  const tip = [to[0] - Math.cos(a) * 10, to[1] - Math.sin(a) * 10]
+  const wing = (angle) => [tip[0] - Math.cos(a + angle) * 6, tip[1] - Math.sin(a + angle) * 6]
+  path(c, [wing(-0.48), tip, wing(0.48)], null, '#0d262f', 3.7)
+  path(c, [wing(-0.48), tip, wing(0.48)], null, color, 1.8)
+}
+function estimatedRing(c, center, r, color, ratio = 1) {
+  c.save()
+  c.strokeStyle = color
+  c.lineWidth = 1.1
+  c.setLineDash([2.6, 2.6])
+  c.beginPath()
+  c.ellipse(center[0], center[1], r, r * ratio, 0, 0, tau)
+  c.stroke()
+  c.restore()
+}
+export function paintPlay(c, project, scene, names, { lines = true } = {}) {
+  setup(c)
+  const onScreen = (p) => project(p.x, p.y, p.z)
+  const people = [...scene.people].sort((a, b) => onScreen(b)[3] - onScreen(a)[3])
+  for (const p of people) {
+    c.save()
+    c.globalAlpha *= p.opacity ?? 1
+    const spot = project(p.x, 0, p.z)
+    const radius = Math.max(6, Math.min(10, spot[2] * 2.2))
+    const shade = project(p.x + 1.16, 0, p.z + 1.63)
+    path(c, [spot, shade], null, '#112a2438', radius * 1.24)
+    dot(c, [spot[0] + radius * 0.2, spot[1] - radius * 0.22], radius * 1.14, '#09272d30', 0.53)
+    if (p.role === 'moving' || (p.trailAlpha > 0 && p.path?.length)) {
+      c.save()
+      if (p.trailAlpha != null) c.globalAlpha *= p.trailAlpha
+      const tint =
+        p.squad === 'defense'
+          ? '#69ffcf'
+          : p.squad === 'attack' || p.approaching || p.fromBatter
+            ? '#ff997e'
+            : '#8ce2ff'
+      if (lines) {
+        const route = p.path.map(onScreen)
+        trace(c, route, tint, p.squad || p.approaching || p.fromBatter ? 2.3 : 1.8)
+        direction(c, route, tint)
+      }
+      dot(c, spot, radius + 1, '#092c46', 0.57)
+      dot(c, spot, radius, tint, 0.55)
+      c.restore()
+    }
+    dot(c, spot, radius * 0.87, '#0a322d9e', 0.49)
+    if (p.estimated) estimatedRing(c, spot, radius + 2, '#d4edff', 0.58)
+    c.restore()
+  }
+  for (const p of people) {
+    c.save()
+    c.globalAlpha *= p.opacity ?? 1
+    player(c, project, p)
+    c.restore()
+  }
+  if (scene.ball.at(-1)?.guide) {
+    c.save()
+    c.globalAlpha *= scene.ball.at(-1).opacity ?? 1
+    drawPlateGuide(c, project)
+    c.restore()
+  }
+  if (names || scene.people.some((p) => p.number)) paintNames(c, project, scene, names)
+  const last = scene.ball.at(-1)
+  if (last) {
+    c.globalAlpha *= last.opacity ?? 1
+    const end = onScreen(last)
+    const shadow = project(last.x, 0, last.z)
+    dot(c, shadow, 4, '#103028b0', 0.53)
+    if (lines) {
+      const route = scene.ball.map(onScreen)
+      trace(c, route, '#ffdb62', 2.2)
+      direction(c, route, '#ffdb62')
+    }
+    if (last.estimated) estimatedRing(c, end, 8, '#fff377')
+    dot(c, end, 9, '#fff37733')
+    dot(c, end, 5.7, '#65400f')
+    dot(c, end, 4.6, '#ffed70')
+    dot(c, [end[0] - 0.38, end[1] - 0.38], 3.6, '#fffdeb')
+    for (const side of [-1, 1])
+      path(
+        c,
+        [
+          [end[0] + side * 2.1, end[1] - 2.5],
+          [end[0] + side * 1.5, end[1]],
+          [end[0] + side * 2.1, end[1] + 2.5]
+        ],
+        null,
+        '#b25637',
+        0.57
+      )
+    // Point toward an off-screen ball while zoomed into the infield.
+    const dx = end[0] - W / 2,
+      dy = end[1] - H / 2
+    if (Math.abs(dx) > W / 2 || Math.abs(dy) > H / 2) {
+      const t = Math.min((W / 2 - 12) / Math.abs(dx), (H / 2 - 12) / Math.abs(dy))
+      c.translate(W / 2 + dx * t, H / 2 + dy * t)
+      c.rotate(Math.atan2(dy, dx))
+      path(
+        c,
+        [
+          [8, 0],
+          [-6, -6],
+          [-3, 0],
+          [-6, 6]
+        ],
+        '#ffdb62',
+        '#453014',
+        1.3
+      )
+    }
+  }
+  c.restore()
+}
+
+// Top-down tactics use the ground plane of the same scene as the rigs.
+// Stadium y is height. Changing a ball's height cannot move it across a base.
+export function flatPark({ infield = false } = {}) {
+  const k = infield ? 4.55 : 2.09
+  const project = (x, y, z) => [W / 2 + x * k, (infield ? 251 : 266) - z * k, k, 0]
+  project.infield = infield
+  project.ground = (x, y) => ({ x: (x - W / 2) / k, z: ((infield ? 251 : 266) - y) / k })
+  return project
+}
+
+export function paintDiamond(c, project) {
+  setup(c)
+  const xy = (x, z) => project(x, 0, z)
+  const map = (points) => points.map(([x, z]) => xy(x, z))
+  const chalk = '#f9f5d7'
+  c.fillStyle = gradient(c, 0, H, '#0c3438', '#062a30')
+  c.fillRect(0, 0, W, H)
+  const outline = [...arc(0), ...backstop]
+  const outer = map(outline)
+  path(c, outer, '#a3734b', '#052229', 7)
+  path(c, outer, null, '#65a191', 1.6)
+  c.save()
+  const grass = map([...arc(-4), ...backstop.slice(1, -1)])
+  path(c, grass, gradient(c, 0, H, '#1e7355', '#34874c'))
+  c.clip()
+  for (let z = -30; z <= 160; z += 14)
+    path(
+      c,
+      map([
+        [-115, z],
+        [115, z],
+        [115, z + 7],
+        [-115, z + 7]
+      ]),
+      '#daffb412'
+    )
+  const sand = [
+    [0, -3],
+    ...range(49, (i) => [29 * Math.sin((tau * (i - 24)) / 96), mound + 29 * Math.cos((tau * (i - 24)) / 96)])
+  ]
+  path(c, map(sand), '#c9905b', '#a56a47', 1)
+  const inner = bases.map(([x, z]) => [x * 0.81, mound + (z - mound) * 0.81])
+  path(c, map(inner), '#479760')
+  for (const [x, z] of bases) dot(c, xy(x, z), xy(0, 0)[2] * 3.1, '#c9905b')
+  dot(c, xy(0, mound), xy(0, 0)[2] * 2.83, '#c58c56')
+  c.restore()
+  path(
+    c,
+    map([
+      [-70, 70],
+      [0, 0],
+      [70, 70]
+    ]),
+    null,
+    chalk,
+    1.4
+  )
+  c.save()
+  c.setLineDash([3, 3])
+  path(c, map(bases.slice(1)), null, '#fceaca', 1)
+  c.restore()
+  path(
+    c,
+    map([
+      [-0.85, mound],
+      [0.85, mound]
+    ]),
+    null,
+    chalk,
+    1.72
+  )
+  for (const [i, [x, z]] of bases.entries()) {
+    const [a, b] = xy(x, z)
+    const size = project.infield ? 4.4 : 3.2
+    const bag = i
+      ? [
+          [-1, 0],
+          [0, 1],
+          [1, 0],
+          [0, -1]
+        ]
+      : [
+          [-0.86, 0],
+          [0, 0.96],
+          [0.86, 0],
+          [0.86, -0.8],
+          [-0.86, -0.8]
+        ]
+    path(
+      c,
+      bag.map(([u, v]) => [a + size * u, b + size * v]),
+      '#fff',
+      '#66452f',
+      0.68
+    )
+  }
+  for (const [x, z] of [
+    [-69, 69],
+    [69, 69]
+  ])
+    dot(c, xy(x, z), 2.9, '#f6c869')
+  c.restore()
+}
+
+export function paintDiamondPlay(c, project, scene, names, { lines = true } = {}) {
+  setup(c)
+  const at = (p) => project(p.x, 0, p.z)
+  const colors = (p) =>
+    p.squad === 'attack' || p.role === 'batter' || p.fromBatter
+      ? ['#bc411e', '#ffbb88']
+      : p.squad === 'defense' || p.role === 'pitcher' || p.role === 'catcher'
+        ? ['#00554e', '#7ffad3']
+        : ['#285d8c', '#a6deff']
+  if (lines)
+    for (const p of scene.people)
+      if (p.path?.length > 1) {
+        c.save()
+        c.globalAlpha *= (p.opacity ?? 1) * (p.trailAlpha ?? 1)
+        const color = colors(p)[1]
+        const route = p.path.map(at)
+        trace(c, route, color, 1.8)
+        direction(c, route, color)
+        c.restore()
+      }
+  const size = project.infield ? 7.5 : 5.55
+  for (const p of scene.people) {
+    const spot = at(p),
+      [dark, bright] = colors(p)
+    c.save()
+    c.globalAlpha *= p.opacity ?? 1
+    dot(c, spot, size + 1.1, '#071e28')
+    dot(c, spot, size, bright)
+    dot(c, spot, size - 1.68, dark)
+    if (p.estimated) estimatedRing(c, spot, size + 2, bright, 1)
+    c.restore()
+  }
+  if (names || scene.people.some((p) => p.number)) paintNames(c, project, scene, names)
+  const last = scene.ball.at(-1)
+  if (last) {
+    c.globalAlpha *= last.opacity ?? 1
+    const end = at(last)
+    if (lines) {
+      const track = scene.ball.map(at)
+      trace(c, track, '#ffdf77', 2)
+      direction(c, track, '#ffdf77')
+    }
+    dot(c, end, 6, '#102329')
+    dot(c, end, 4.9, '#ffdb4c')
+    dot(c, end, 3.2, '#fffde7')
+    if (last.estimated) estimatedRing(c, end, 8, '#ffe76f', 1)
+  }
+  c.restore()
+}
+
+// Lavender is reserved for the coach's illustrative route. It never enters
+// the observed tracks and cannot move an actor or affect a scoring decision.
+const schemes = {
+  start: [[bases[0], bases[1]]],
+  reach: [[bases[0], bases[1]]],
+  bunt: [
+    [bases[0], [-6, 10]],
+    [bases[1], bases[2]]
+  ],
+  steal: [[bases[1], bases[2]]],
+  control: [[[0, mound], bases[0]]],
+  cover: [
+    [[14, 34], bases[2]],
+    [[-14, 34], bases[2]]
+  ],
+  extra: [[bases[0], [23, 18], [1, 42], bases[2]]]
+}
+export function paintScheme(c, project, kind) {
+  const arrows = schemes[kind]
+  if (!Array.isArray(arrows)) return
+  setup(c)
+  const color = '#e3bcff'
+  for (const route of arrows) {
+    const points = route.map(([x, z]) => project(x, 0.12, z))
+    const end = points.at(-1)
+    c.setLineDash([4.6, 3])
+    path(c, points, null, '#34165d', 4)
+    path(c, points, null, color, 2.3)
+    c.setLineDash([])
+    direction(c, points, color)
+    c.beginPath()
+    c.arc(end[0], end[1], 6.2, 0, tau)
+    c.strokeStyle = '#34165d'
+    c.lineWidth = 3.5
+    c.stroke()
+    c.strokeStyle = color
+    c.lineWidth = 1.8
+    c.stroke()
+  }
+  c.restore()
+}
+
+export function paintFormation(c, project, field, active) {
+  if (!field?.length) return
+  setup(c)
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.font = 'bold 8.5px system-ui, sans-serif'
+  for (const { x, z, role } of field) {
+    const point = project(x, 0.08, z)
+    if (point[0] < 1 || point[0] > W - 1 || point[1] < 1 || point[1] > H - 1) continue
+    const selected = active === role
+    const accent = selected ? '#fff18c' : '#e7cfff'
+    const r = selected ? 12 : 10
+    if (selected) dot(c, point, r + 5, '#ffef927f')
+    dot(c, point, r + 1, '#1d0b2e')
+    dot(c, point, r, accent)
+    dot(c, point, r - 1.5, selected ? '#59361a' : '#502076')
+    c.fillStyle = accent
+    c.fillText(role, point[0], point[1] + 0.1)
+  }
+  c.restore()
+}

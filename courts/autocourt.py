@@ -1,0 +1,587 @@
+"""Find a visible court in a single frame, without a venue or a starting view.
+
+Line intersections propose a projective transform. Lines which did not supply
+those intersections must agree before the transform can be used for tracking.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import lru_cache
+
+import cv2 as cv
+import numpy as np
+
+
+@dataclass
+class Fit:
+    matrix: np.ndarray  # court metres to pixels in the supplied picture
+    quality: float
+    kind: str
+
+
+def _family(segments, weights, span, horizontal):
+    # Slope/intercept of y(x) or x(y). Join fragments split by players and
+    # ignore parallel duplicates on the opposite edge of a painted stripe.
+    x, y, u, v = (segments if horizontal else segments[:, [1, 0, 3, 2]]).T
+    dx, dy = u - x, v - y
+    keep = np.abs(dx) > np.abs(dy) * (2.65 if horizontal else 0.38)
+    if not keep.any():
+        return np.zeros((0, 5))
+    x, y, u, v = x[keep], y[keep], u[keep], v[keep]
+    slope = (v - y) / (u - x)
+    value = y - slope * x
+    length = weights[keep]
+    midpoint = (x + u) * 0.5
+    pos = (y + v) * 0.5
+    used = np.zeros(len(x), bool)
+    output = []
+    for i in np.argsort(-length)[:95]:
+        if used[i]:
+            continue
+        norm = np.hypot(1, slope[i])
+        along = (np.abs(slope - slope[i]) < 0.045 * norm**2) & (
+            np.abs(slope[i] * midpoint + value[i] - pos) < span * 0.005 * norm
+        )
+        used |= along
+        votes = length[along].sum()
+        if votes < span * 0.049:
+            continue
+        lower = min(x[along].min(), u[along].min())
+        upper = max(x[along].max(), u[along].max())
+        output.append((slope[i], value[i], lower, upper, votes))
+    if not output:
+        return np.zeros((0, 5))
+    cap = 22 if horizontal else 20
+    return np.array(sorted(output, key=lambda row: -row[-1])[:cap])
+
+
+def _segments(img, sport):
+    w = img.shape[1]
+    gray = cv.cvtColor(img, cv.COLOR_BGR2GRAY)
+    # Include differences in hue on courts with similar paint and floor luma.
+    if sport == "basketball":
+        gray = cv.addWeighted(gray, 0.7, img[:, :, 1], 0.3, 0)
+    lines = cv.createLineSegmentDetector(cv.LSD_REFINE_STD).detect(gray)[0]
+    if lines is None:
+        return None
+    seg = lines[:, 0, :].astype(np.float64)
+    length = np.linalg.norm(seg[:, :2] - seg[:, 2:], axis=1)
+    good = length >= max(12, w * 0.028)
+    if good.sum() < 4:
+        return None
+    horizontal, vertical = (
+        _family(seg[good], length[good], w, a) for a in [True, False]
+    )
+    if min(len(horizontal), len(vertical)) < 2:
+        return None
+    return horizontal, vertical
+
+
+def _quads(lines, width, height, sport):
+    """Return four corners in raster order, starting with the far left."""
+    hs, vs = lines
+    # The projected sideline and baseline must intersect each other, not
+    # merely point in similar directions. Avoid nearly collinear pairs.
+    hs = hs[np.argsort(hs[:, 0] * width * 0.5 + hs[:, 1])]
+    vs = vs[np.argsort(vs[:, 0] * height * 0.55 + vs[:, 1])]
+    m, b = hs[:, :2].T
+    n, c = vs[:, :2].T
+    den = 1 - m[:, None] * n
+    xx = (c + b[:, None] * n) / np.maximum(0.05, den)
+    yy = m[:, None] * xx + b[:, None]
+    pad = width * 0.14
+    ok = (
+        (xx >= -pad)
+        & (xx <= width + pad)
+        & (yy >= 0.014 * height)
+        & (yy <= height * 1.07)
+        & (den > 0.4)
+    )
+    # A corner is often covered, so allow a small gap to the closest fragment.
+    ok &= (
+        (xx > hs[:, 2, None] - pad)
+        & (xx < hs[:, 3, None] + pad)
+        & (yy > vs[:, 2] - pad * 0.7)
+        & (yy < vs[:, 3] + pad * 0.7)
+    )
+    top, bottom = np.triu_indices(len(hs), 1)
+    left, right = np.triu_indices(len(vs), 1)
+    rows, cols = np.nonzero(
+        (ok[top] & ok[bottom])[:, left] & (ok[top] & ok[bottom])[:, right]
+    )
+    a, d, l, r = top[rows], bottom[rows], left[cols], right[cols]
+    hidx = np.column_stack([a, a, d, d])
+    vidx = np.column_stack([l, r, r, l])
+    x, y = xx[hidx, vidx], yy[hidx, vidx]
+    far = x[:, 1] - x[:, 0]
+    near = x[:, 2] - x[:, 3]
+    lh = y[:, 3] - y[:, 0]
+    rh = y[:, 2] - y[:, 1]
+    valid = (
+        (far > 0.085 * width)
+        & (near > 0.09 * width)
+        & (near > far * 0.91)
+        & (near < far * 3.9)
+    )
+    valid &= (np.minimum(lh, rh) > 0.059 * height) & (
+        np.maximum(lh, rh) < np.minimum(lh, rh) * 1.95
+    )
+    valid &= (np.abs(m[a] - m[d]) < 0.36) & (n[r] - n[l] > -0.24)
+    if sport == "tennis":
+        valid &= (
+            (far > 0.19 * width)
+            & (near > 0.31 * width)
+            & (np.minimum(lh, rh) > 0.16 * height)
+        )
+        valid &= (
+            (x[:, 0] < 0.64 * width)
+            & (x[:, 1] > 0.36 * width)
+            & (n[l] < 0.18)
+            & (n[r] > -0.18)
+        )
+        valid &= (np.abs(m[a]) < 0.2) & (np.abs(m[d]) < 0.2)
+        # Shallow side views can have white advertising and railings behind
+        # the net. A near baseline must extend towards the player in front.
+        valid &= (y[:, 2:].mean(axis=1) > 0.51 * height) & (
+            y[:, :2].mean(axis=1) < 0.5 * height
+        )
+        valid &= (near > far * 1.14) | (np.minimum(lh, rh) > 0.54 * height)
+
+    # Require actual coverage of all four proposed edges, not just extended
+    # intersections of unrelated segments high in the crowd.
+    def overlap(q, p, start, stop):
+        return np.minimum(q, stop) - np.maximum(p, start)
+
+    for f, i, j in [(a, 0, 1), (d, 3, 2)]:
+        valid &= overlap(hs[f, 3], hs[f, 2], x[:, i], x[:, j]) > 0.16 * (
+            x[:, j] - x[:, i]
+        )
+    for f, i, j in [(l, 0, 3), (r, 1, 2)]:
+        valid &= overlap(vs[f, 3], vs[f, 2], y[:, i], y[:, j]) > 0.19 * (
+            y[:, j] - y[:, i]
+        )
+    return np.stack([x[valid], y[valid]], axis=2)
+
+
+def _matrices(q, transform):
+    # Transform the unit square to each proposed quadrilateral at once.
+    a, b, c, d = q.transpose(1, 0, 2)
+    x, y = b - c, d - c
+    delta = c - b - d + a
+    det = x[:, 0] * y[:, 1] - x[:, 1] * y[:, 0]
+    det[np.abs(det) < 0.001] = 1
+    u = (delta[:, 0] * y[:, 1] - delta[:, 1] * y[:, 0]) / det
+    v = (x[:, 0] * delta[:, 1] - x[:, 1] * delta[:, 0]) / det
+    out = np.empty((len(q), 3, 3))
+    out[:, :2, 0] = (1 + u[:, None]) * b - a
+    out[:, :2, 1] = (1 + v[:, None]) * d - a
+    out[:, :2, 2] = a
+    out[:, 2, 0], out[:, 2, 1], out[:, 2, 2] = u, v, 1
+    return out @ transform
+
+
+def _project(m, points):
+    source = np.asarray(points, dtype=float).reshape(-1, 2)
+    xy = m[:, :2, :2] @ source.T + m[:, :2, 2:3]
+    depth = m[:, 2:3, :2] @ source.T + m[:, 2:3, 2:3]
+    return xy / np.maximum(0.015, depth)
+
+
+def _evidence(img, tennis):
+    # A distance field makes validation tolerant of anti-aliasing, JPEG
+    # artefacts and slightly different thicknesses of painted markings.
+    if tennis:
+        brightness = cv.cvtColor(img, cv.COLOR_BGR2GRAY)
+        white = cv.morphologyEx(brightness, cv.MORPH_TOPHAT, np.ones((7, 7), np.uint8))
+        edges = (white > 15) & (brightness > 102)
+    else:
+        return _directions(img)
+    distance = cv.distanceTransform((~edges).astype(np.uint8), cv.DIST_L2, 3)
+    return np.clip(1 - (distance - 1.15) / 3.6, 0, 1)
+
+
+def _directions(img):
+    # Distinguish long court strokes from logos, spectators and wood grain.
+    # A probe only scores edges tangent to the predicted line or arc.
+    small = cv.GaussianBlur(img, (5, 5), 0.85)
+    dx = cv.Sobel(small, cv.CV_32F, 1, 0, ksize=3)
+    dy = cv.Sobel(small, cv.CV_32F, 0, 1, ksize=3)
+    power = dx * dx + dy * dy
+    channel = power.argmax(axis=2, keepdims=True)
+    u, v = (np.take_along_axis(s, channel, axis=2)[:, :, 0] for s in (dx, dy))
+    magnitude, direction = cv.cartToPolar(u, v)
+    bins = 12
+    orientation = np.rint(direction * (bins / np.pi)).astype(np.uint8) % bins
+    confidence = np.clip((magnitude - 28) / 48, 0.0, 1.0)
+    density = cv.blur(confidence, (17, 17))
+    confidence *= np.clip(1.52 - density * 1.52, 0.06, 1)
+    out = np.empty((bins, *magnitude.shape), np.uint8)
+    mask = cv.getStructuringElement(cv.MORPH_ELLIPSE, (7, 7))
+    for i in range(bins):
+        delta = (orientation + bins - i) % bins
+        weight = (delta == 0) + 0.84 * ((delta == 1) | (delta == bins - 1))
+        out[i] = cv.dilate(np.uint8(weight * confidence * 255), mask)
+    return out
+
+
+def _supports(m, probes, field):
+    # Bound temporary XY arrays even in dense stands or tiled graphics.
+    if len(m) > 1024:
+        return np.concatenate(
+            [_supports(m[i : i + 1024], probes, field) for i in range(0, len(m), 1024)]
+        )
+    h, w = field.shape[-2:]
+    xy = _project(m, probes)
+    x, y = np.rint(xy).astype(np.int32).transpose(1, 0, 2)
+    in_frame = (x >= 1) & (x < w - 1) & (y >= 1) & (y < h - 1)
+    if field.ndim == 3:
+        coords = xy.reshape(len(m), 2, len(probes), -1)
+        dx, dy = np.gradient(coords, axis=-1).astype(np.float32).transpose(1, 0, 2, 3)
+        angle = cv.phase(-dy.reshape(x.shape), dx.reshape(x.shape))
+        ori = np.rint(angle * (len(field) / np.pi)).astype(np.uint8) % len(field)
+        score = field[ori, y.clip(0, h - 1), x.clip(0, w - 1)] * in_frame / 255
+    else:
+        score = field[y.clip(0, h - 1), x.clip(0, w - 1)] * in_frame
+    return score.reshape(len(m), len(probes), -1).mean(axis=2)
+
+
+def _stripe(a, b):
+    return np.linspace(a, b, 25)[1:-1]
+
+
+@lru_cache
+def _tennis_marks():
+    return np.array(
+        [
+            _stripe((0, 0), (0, 10.97)),
+            _stripe((23.77, 0), (23.77, 10.97)),
+            *[_stripe((0, y), (23.77, y)) for y in (0, 10.97, 1.37, 9.6)],
+            *[_stripe((x, 1.37), (x, 9.6)) for x in (5.485, 18.285)],
+            _stripe((5.485, 5.485), (18.285, 5.485)),
+        ]
+    )
+
+
+def _tennis(q, field):
+    if not len(q):
+        return None
+    # World x runs from the near baseline to the far one. The singles
+    # alleys give a second independent hypothesis for partly cropped shots.
+    ms = np.concatenate(
+        [
+            _matrices(
+                q, np.array([[0, 1 / span, -y / span], [-1 / 23.77, 0, 1], [0, 0, 1]])
+            )
+            for span, y in [(10.97, 0), (8.23, 1.37)]
+        ]
+    )
+    support = _supports(ms, _tennis_marks(), field)
+    score = support.mean(axis=1)
+    valid = (support[:, :2].min(axis=1) > 0.36) & (support[:, 4:6].min(axis=1) > 0.52)
+    valid &= (support[:, 6:8].min(axis=1) > 0.43) & (support[:, 8] > 0.35)
+    score[~valid] = 0
+    best = int(np.argmax(score))
+    if score[best] < 0.79:
+        return None
+    return Fit(ms[best], float(score[best]), "tennis")
+
+
+def _arc(x, radius, start, end):
+    angle = np.linspace(start, end, 25)[1:-1]
+    return np.stack([x + radius * np.cos(angle), 7.5 + radius * np.sin(angle)], axis=1)
+
+
+@lru_cache
+def _key_marks(width, radius):
+    a, b = 7.5 - width * 0.5, 7.5 + width * 0.5
+    return np.array(
+        [
+            _stripe((0, a), (5.8, a)),
+            _stripe((0, b), (5.8, b)),
+            _stripe((0, a), (0, b)),
+            _stripe((5.8, a), (5.8, b)),
+            _stripe((0, 0), (0, a)),
+            _stripe((0, b), (0, 15)),
+            _stripe((0, 0), (12, 0)),
+            _stripe((0, 15), (12, 15)),
+            _arc(5.8, 1.8, -1.55, 1.55),
+            _arc(1.575, 1.25, -1.52, 1.52),
+            *[_arc(1.575, radius, r, r + 0.87) for r in (-1.305, -0.435, 0.435)],
+        ]
+    )
+
+
+@lru_cache
+def _full_marks():
+    key = _key_marks(4.9, 6.75)[[0, 1, 3]]
+    return np.array(
+        [
+            _stripe((0, 0), (28, 0)),
+            _stripe((0, 15), (28, 15)),
+            _stripe((0, 0), (0, 15)),
+            _stripe((28, 0), (28, 15)),
+            _stripe((14, 0), (14, 15)),
+            _arc(14, 1.8, 0, 2 * np.pi),
+            *key,
+            *([28, 0] + key * [-1, 1]),
+        ]
+    )
+
+
+def _full(q, field):
+    if not len(q):
+        return None
+    ms = _matrices(q, np.diag([1 / 28, 1 / 15, 1]))
+    support = _supports(ms, _full_marks(), field)
+    bounds = support[:, :4].mean(axis=1)
+    key = support[:, 6:].reshape(-1, 2, 3).mean(axis=2)
+    middle = support[:, 4:6].max(axis=1)
+    valid = (bounds > 0.52) & (key.min(axis=1) > 0.48) & (middle > 0.38)
+    score = 0.38 * bounds + 0.48 * key.mean(axis=1) + 0.14 * middle
+    score[~valid] = 0
+    best = int(np.argmax(score))
+    if score[best] < 0.63:
+        return None
+    return Fit(ms[best], float(score[best]), "full")
+
+
+_FLIP = np.array([[-1.0, 0, 28], [0, 1, 0], [0, 0, 1]])
+
+
+def _baseline(lines, w, h, lane):
+    # An upright broadcast camera sees the long court lines converge
+    # towards one horizon. Intersect a baseline with two of those lines
+    # and try plausible horizons, in case a player hides the free-throw line.
+    hs, vs = lines
+    vs = vs[(np.abs(vs[:, 0]) > 0.52) & (vs[:, 4] > 0.117 * w) & (vs[:, 3] > 0.44 * h)][
+        :3
+    ]
+    hs = hs[(np.abs(hs[:, 0]) < 0.255) & (hs[:, 4] > w * 0.125)][:13]
+    hs = hs[np.argsort(hs[:, 0] * w * 0.5 + hs[:, 1])]
+    a, b = np.triu_indices(len(hs), 1)
+    z, pair = np.indices((len(vs), len(a)))
+    z = z.ravel()
+    i, j = a[pair.ravel()], b[pair.ravel()]
+    m, b = hs[i, :2].T
+    r, c = hs[j, :2].T
+    n, k = vs[z, :2].T
+    sign = -np.sign(n)
+    y = (b + m * k) / (1 - m * n)
+    y2 = (c + r * k) / (1 - r * n)
+    x = y * n + k
+    ok = (m * sign > 0.014) & (r * sign > 0.008) & (np.abs(m - r) < 0.065)
+    ok &= (y > 0.14 * h) & (y < 0.68 * h) & (y2 - y > 0.078 * h) & (y2 < 1.05 * h)
+    ok &= ((w * 0.5 - x) * sign > 0.036 * w) & ((w * 0.5 - x) * sign < 0.56 * w)
+    ok &= (y2 > vs[z, 2] - 0.15 * h) & (y < vs[z, 3] + 0.12 * h)
+    if not ok.any():
+        return
+    x, y, d, n, m, sign, r = (q[ok, None] for q in (x, y, y2 - y, n, m, sign, r))
+
+    # Each axis points at its vanishing point at height v. For square
+    # pixels and perpendicular axes, their relative scales are determined
+    # by the horizontal offsets of the two vanishing points.
+    v = np.array([-0.05, -0.26, -0.53, -0.86, -1.35, -2.1, -3.4, -6.0]) * h
+    u = 1 / (v - y)
+    t = m * u
+    ratio2 = -(n + (x - w * 0.5) * u) / ((1 + (x - w * 0.5) * t) * m)
+    delta = d / (1 - d * u)
+    length = delta * np.sqrt(np.maximum(0, ratio2))
+    along = np.stack((1 + x * t, v * t, t), axis=2) * ((sign * length)[:, :, None])
+    across = np.stack((n + x * u, v * u, u), axis=2) * delta[:, :, None]
+    origin = np.stack((x, y, np.ones_like(x)), axis=2)
+    valid = np.abs(r - (m - d * t) / (1 - n * d * t)) < 0.032
+    top = 7.5 - lane * 0.5
+    for start, span in [(top, lane), (0, top), (0, 15 - top), (0, 15)]:
+        good = valid & (length > w * 0.024 * span) & (length < w * 0.106 * span)
+        if not good.any():
+            continue
+        yaxis = across[good] / span
+        yield np.stack(
+            (along[good] / span, yaxis, origin[np.nonzero(good)[0], 0] - start * yaxis),
+            axis=2,
+        )
+
+
+def _paint(q, field, lines):
+    h, w = field.shape[-2:]
+    right = q[:, :, 0].mean(axis=1) > w * 0.5
+    q = q.copy()
+    q[right] = q[right][:, [1, 0, 3, 2]]
+    dx = (q[:, 0, 0] - q[:, 3, 0]) * np.where(right, -1, 1)
+    good = (dx > -0.04 * w) & (np.abs(q[:, 2, 0] - q[:, 1, 0]) < dx + 0.09 * w)
+    q = q[good]
+    best = None
+    for lane, radii in [(4.9, [6.75, 7.24]), (3.66, [6.32])]:
+        base = _matrices(
+            q, np.array([[1 / 5.8, 0, 0], [0, 1 / lane, 0.5 - 7.5 / lane], [0, 0, 1]])
+        )
+        ms = np.concatenate([base, *_baseline(lines, w, h, lane)])
+        if not len(ms):
+            continue
+        x, y = _project(ms, [(0, 0), (14, 0), (14, 15), (0, 15)]).transpose(1, 0, 2)
+        near = np.abs(x[:, 2] - x[:, 3])
+        far = np.abs(x[:, 1] - x[:, 0])
+        height = y[:, 2:] - y[:, 1::-1]
+        valid = (
+            (far > 0.33 * w)
+            & (far < 1.53 * w)
+            & (near > 0.52 * w)
+            & (near < 2.9 * w)
+            & (near > far * 0.97)
+        )
+        valid &= (height.min(axis=1) > 0.32 * h) & (height.max(axis=1) < 1.9 * h)
+        valid &= (y[:, :2].min(axis=1) > 0.06 * h) & (y[:, :2].max(axis=1) < 0.66 * h)
+        valid &= (y[:, 2:].min(axis=1) > 0.56 * h) & (
+            np.abs(y[:, 1] - y[:, 0]) < 0.27 * h
+        )
+        ms = ms[valid]
+        if not len(ms):
+            continue
+        for radius in radii:
+            support = _supports(ms, _key_marks(lane, radius), field)
+            key = support[:, :4].mean(axis=1)
+            outside = support[:, 4:8].max(axis=1)
+            arc = support[:, 10:]
+            three = arc.mean(axis=1)
+            circle = support[:, 8:10].max(axis=1)
+            score = (
+                0.35 * key
+                + 0.19 * outside
+                + 0.19 * three
+                + 0.12 * arc.max(axis=1)
+                + 0.15 * circle
+            )
+            ok = (
+                (key > 0.425)
+                & (outside > 0.4)
+                & (three > 0.23)
+                & (arc.max(axis=1) > 0.4)
+                & (circle > 0.32)
+            )
+            score[~ok] = 0
+            i = int(np.argmax(score))
+            if score[i] < 0.535 or best and score[i] <= best.quality:
+                continue
+            mat = ms[i]
+            right = x[valid, 1][i] < x[valid, 0][i]
+            best = Fit(
+                mat @ _FLIP if right else mat,
+                float(score[i]),
+                "right" if right else "left",
+            )
+    return best
+
+
+def _basketball(q, field, lines):
+    h, w = field.shape[-2:]
+    far = q[:, 1, 0] - q[:, 0, 0]
+    near = q[:, 2, 0] - q[:, 3, 0]
+    height = (q[:, 2:, 1] - q[:, 1::-1, 1]).mean(axis=1)
+    full = (
+        (near > 0.58 * w)
+        & (far > 0.36 * w)
+        & (height > 0.13 * h)
+        & (near > height * 1.38)
+    )
+    full &= (q[:, 0, 0] < 0.44 * w) & (q[:, 1, 0] > 0.56 * w)
+    fit = _full(q[full], field)
+    if fit:
+        return fit
+    key = (
+        (far < 0.63 * w)
+        & (near < 0.71 * w)
+        & (near > 0.13 * w)
+        & (height > 0.081 * h)
+        & (height < 0.48 * h)
+    )
+    key &= (far > height * 0.96) & (far < height * 4.55)
+    return _paint(q[key], field, lines)
+
+
+def detect(image, sport):
+    """Locate court markings. Unreliable views return no plane."""
+    h, w = image.shape[:2]
+    lines = _segments(image, sport)
+    if lines is None:
+        return None
+    q = _quads(lines, w, h, sport)
+    if not len(q) and sport == "tennis":
+        return None
+    field = _evidence(image, sport == "tennis")
+    if sport == "tennis":
+        return _tennis(q, field)
+    fit = _basketball(q, field, lines)
+    if fit:
+        # A net, service boxes and singles alleys can mimic the lane.
+        # Reject this explanation if both complete sets of tennis markings
+        # are visible; a strong alternative is not a basketball anchor.
+        alternate = _quads(lines, w, h, "tennis")
+        if len(alternate) and _tennis(alternate, _evidence(image, True)):
+            return None
+    return fit
+
+
+def _displacement(a, b, size):
+    # Compare the same patch of visible floor, not off-screen corners of a
+    # half-court homography, where small angle errors are needlessly amplified.
+    h, w = size
+    xy = np.float64(
+        [[[x * w, y * h] for x in (0.25, 0.5, 0.75) for y in (0.43, 0.56, 0.7)]]
+    )
+    u, v = (cv.perspectiveTransform(xy, np.linalg.inv(m)) for m in (a, b))
+    return float(np.median(np.linalg.norm(u - v, axis=2)))
+
+
+class AutoCourt:
+    """Follow visible lines between independent fits. Never bridge a cut."""
+
+    def __init__(self, sport):
+        self.sport = sport
+        self.fit = None
+        self.checked = self.locked = -10.0
+        self.pending = None
+
+    def update(self, frame, size, t, step):
+        old = self.fit
+
+        def follow(fit):
+            if fit is not None and step is not None:
+                return Fit(step @ fit.matrix, fit.quality, fit.kind)
+
+        predicted = follow(old)
+        pending = follow(self.pending)
+        changed = False
+        if step is None or t - self.checked >= (
+            0.65 if predicted and not pending else 0.24
+        ):
+            self.checked = t
+            h, w = size
+            small = cv.resize(frame, (w, h), interpolation=cv.INTER_AREA)
+            fresh = detect(small, self.sport)
+            prior = pending
+            pending = None
+            if fresh is not None:
+                drift = (
+                    _displacement(predicted.matrix, fresh.matrix, size)
+                    if predicted
+                    else 0.0
+                )
+                weak = fresh.quality < (0.86 if self.sport == "tennis" else 0.60)
+                confirm = (weak and not predicted) or drift > 0.65
+                if confirm and (
+                    not prior or _displacement(prior.matrix, fresh.matrix, size) > 0.50
+                ):
+                    pending = fresh
+                else:
+                    # A small difference is usually line thickness. A large
+                    # correction needs two observations and breaks trails.
+                    changed = drift > 0.65
+                    if not predicted or drift > 0.22:
+                        predicted = fresh
+                    self.locked = t
+        if t - self.locked > 1.6:
+            predicted = None
+        self.pending = pending
+        self.fit = predicted
+        return predicted, changed or bool(old) != bool(predicted)

@@ -1,0 +1,144 @@
+#tourHeading, #tourView.tour-review, #tourNotice, #tourAbout {
+  margin-inline:auto;
+  width:min(1460px,calc(100% - 36px));
+}
+#tourHeading {
+  margin-top:18px;
+  padding:20px 24px;
+  border-radius:20px;
+  color:#f7fffd;
+  background:radial-gradient(ellipse at 96% 8%,#1c514b70,transparent 55%),#0c2531;
+  box-shadow:0 8px 32px #0c25310d;
+}
+#tourHeading button {
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  background:#ffffff0c;
+  color:#f4fffb;
+  border-radius:12px;
+  border:1px solid #abcad02b;
+  padding:10px 16px;
+  font-size:14px;
+  font-weight:650;
+}
+#tourHeading button:hover {background:#ffffff1f;}
+#tourHeading button:focus-visible {outline:3px solid #b4f8d1; outline-offset:3px;}
+.tour-title, .tour-actions, .tour-caption {display:flex; align-items:center; flex-wrap:wrap; gap:10px;}
+.tour-title > span {
+  color:#8de6c4;
+  font:750 11px/1.3 ui-monospace,monospace;
+  letter-spacing:.14em;
+  margin-right:9px;
+}
+.tour-title > strong {font-size:24px; line-height:1.2; letter-spacing:-.045em;}
+.tour-actions {margin-left:auto;}
+#tourHeading #tourWatch {background:#a5f5d7; color:#113d34; border-color:#a5f5d7; font-weight:790;}
+#tourHeading #tourWatch:hover {background:#ceffec;}
+#tourHeading [hidden] {display:none !important;}
+#tourSports {
+  display:flex;
+  align-items:center;
+  padding:3px;
+  gap:2px;
+  margin-left:14px;
+  border:1px solid #acc8d429;
+  border-radius:13px;
+  background:#061b26a8;
+}
+#tourSports button {
+  border:0;
+  color:#c5d7de;
+  background:transparent;
+  border-radius:9px;
+  padding:8px 12px;
+  gap:7px;
+  font-size:13px;
+}
+#tourSports button[aria-pressed=true] {color:#caffed; background:#20574e;}
+#tourSports .tour-count {font:600 11px/1 ui-monospace,monospace;color:#a3c1cd;}
+#tourSports [aria-pressed=true] .tour-count {color:#8af3d1;}
+#tourPicks {
+  position:relative;
+  display:flex;
+  gap:7px;
+  margin:16px 0 10px;
+  padding-top:14px;
+  border-top:1px solid #b5cfda25;
+}
+#tourPicks[data-many=yes] {display:grid; grid-template-columns:repeat(var(--games),minmax(0,1fr));}
+#tourPicks button {
+  min-width:0;
+  text-align:center;
+  justify-content:center;
+  padding:9px 13px;
+  border-radius:9px;
+  line-height:1.35;
+  white-space:nowrap;
+  font-size:14px;
+  color:#cce0e8;
+}
+#tourPicks[data-many=yes] button {padding-inline:5px;}
+#tourPicks button strong {font-size:inherit;font-weight:640;}
+#tourPicks button[aria-pressed=true] {background:#cfefe8; border-color:#cfefe8; color:#0c3e38;}
+#tourPicks button[aria-pressed=true] strong {font-weight:750;}
+.tour-caption {font-size:13px;line-height:1.55;color:#d4e4eb;align-items:baseline;gap:9px;flex-wrap:nowrap;}
+#tourType {flex:none; font-weight:700;color:#91ebcc;}
+#tourType::before {content:'';width:6px;height:6px;display:inline-block;vertical-align:2px;background:currentColor;border-radius:50%;margin:0 6px 0 1px;}
+#tourHint {word-break:keep-all;overflow-wrap:anywhere;}
+#tourNotice:not(:empty) {margin-block:10px;color:#b03922;}
+#tourView.tour-review {
+  background:white;
+  margin-block:18px;
+  padding:22px;
+  border-radius:20px;
+  box-shadow:0 3px 12px #0c25310d;
+}
+#tourView > main {margin:0 auto;}
+#tourAbout {padding:10px 12px 30px; font-size:13px; color:#496574;line-height:1.6;}
+#tourAbout summary {cursor:pointer;}
+#tourAbout a {color:inherit; text-decoration:underline;}
+@media(max-width:1320px) {
+  #tourPicks[data-many=yes] {grid-template-columns:repeat(6,minmax(0,1fr));}
+}
+@media(max-width:1020px) {
+  .tour-title > span {display:none;}
+  #tourHeading button {padding:9px;}
+  #tourSports {margin-left:4px;}
+  #tourSports button {padding:8px 10px;}
+  #tourPicks button {font-size:13px;}
+}
+@media(max-width:830px) {
+  #tourSports {order:4;width:100%;margin:0;}
+  #tourSports button {flex:1;justify-content:center;}
+  #tourPicks[data-many=yes] {grid-template-columns:repeat(4,minmax(0,1fr));}
+}
+@media(max-width:720px) {
+  #tourHeading, #tourView.tour-review, #tourNotice, #tourAbout {width:calc(100% - 16px);}
+  #tourHeading, #tourView.tour-review {margin-block:9px; padding:12px;}
+  #tourHeading button {font-size:12px;}
+  .tour-title > strong {font-size:18px;}
+  .tour-actions {gap:5px;}
+  #tourHeading .tour-actions button {padding:8px;}
+  #tourPicks, #tourPicks[data-many=yes] {
+    display:flex;
+    gap:6px;
+    scroll-padding-inline:5px;
+    overflow-x:auto;
+    overscroll-behavior-x:contain;
+    border:0;
+    margin:6px -3px 2px;
+    padding:5px 3px;
+    scrollbar-width:thin;
+    scrollbar-color:#5d797f transparent;
+  }
+  #tourPicks button, #tourPicks[data-many=yes] button {flex:none; padding:9px 12px;}
+  #tourSports button {padding:8px 5px;gap:4px;}
+  .tour-caption {font-size:12px;gap:6px;}
+}
+@media(max-width:410px) {
+  .tour-title {gap:7px;}
+  .tour-actions svg, #tourSports .tour-count {display:none;}
+  #tourHeading .tour-actions button {padding:8px 6px;}
+  .tour-title > strong {font-size:16px;}
+}

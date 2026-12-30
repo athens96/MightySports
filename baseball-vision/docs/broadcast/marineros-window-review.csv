@@ -1,0 +1,2 @@
+holdout_no,mark_frame,mark_x,mark_y,mark_style,mark_digits,reason
+124,211661,508,291,ring,88,최초 판독 영역 하단 밖에 있어 표식과 숫자를 함께 보지 못함. 검출 결과를 본 뒤 넓은 원본으로 다시 확인

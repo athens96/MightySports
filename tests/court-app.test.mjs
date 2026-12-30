@@ -1,0 +1,961 @@
+import { JSDOM } from 'jsdom'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { mountCourt } from '../web/court-app.mjs'
+import { courtDemo } from '../web/court-demos.mjs'
+
+const tick = () => new Promise((r) => setTimeout(r, 1))
+async function launch(t, sport, options = {}) {
+  const doc = new JSDOM(readFileSync(new URL('../web/court.html', import.meta.url), 'utf8'), {
+    url: 'http://127.0.0.1:8791/studio/court.html?sport=' + sport,
+    pretendToBeVisual: true
+  })
+  t.after(() => doc.window.close())
+  const { window: w } = doc
+  const d = w.document
+  w.HTMLCanvasElement.prototype.getContext = () => null
+  w.HTMLMediaElement.prototype.pause = function () {}
+  w.HTMLMediaElement.prototype.load = function () {}
+  const app = mountCourt(d, { sport, ...options })
+  await app.ready
+  const $ = (s) => {
+    const el = d.querySelector(s)
+    assert.ok(el, s)
+    return el
+  }
+  const click = async (s) => {
+    $(s).click()
+    await tick()
+  }
+  return { d, w, app, $, click }
+}
+
+for (const sport of ['basketball', 'tennis'])
+  test(
+    'a ' + sport + ' drill goes from preview to evidence, plans, players, notes and a portable snapshot',
+    async (t) => {
+      const { app, $, click, d } = await launch(t, sport)
+      await app.open({ view: 'demo', t: 5.1 })
+      assert.equal(app.active(), false)
+      assert.ok($('#sourceTag').textContent.includes('가상'))
+      assert.equal($('#review').hidden, false)
+      assert.ok(d.querySelectorAll('#events [data-event]').length >= 3)
+      await click('#events [data-event]')
+      assert.ok($('#evidence').textContent.includes('수집'))
+      await click('#compare')
+      assert.equal($('#compare').getAttribute('aria-pressed'), 'true')
+      await click('#accept')
+      assert.ok($('#evidence').textContent.includes('확인'))
+      await click('[data-panel="plan"]')
+      assert.ok($('#insight').textContent.includes('목표'))
+      assert.ok(d.querySelectorAll('[data-field]').length >= 3)
+      await click('[data-panel="players"]')
+      await click('#insight [data-player]')
+      assert.ok($('#insight').textContent.includes('이동'))
+      await click('[data-panel="review"]')
+      $('#note').value = '수비가 늦게 내려옴'
+      await click('#addNote')
+      assert.ok($('#insight').textContent.includes('수비가 늦게 내려옴'))
+      const file = app.snapshot()
+      assert.equal(file.type, 'application/json')
+      const reader = new d.defaultView.FileReader()
+      const text = new Promise((ok, no) => {
+        reader.onload = () => ok(reader.result)
+        reader.onerror = no
+      })
+      reader.readAsText(file)
+      const saved = JSON.parse(await text)
+      assert.equal(saved.notes.length, 1)
+      assert.equal(saved.edits.at(-1).value, 'keep')
+      await app.open({ view: 'record', file: { text: async () => JSON.stringify(saved) } })
+      assert.equal($('#timebar').valueAsNumber, 24)
+      assert.equal($('#endReview').disabled, false)
+      await click('#beginReview')
+      assert.equal($('#timebar').valueAsNumber, 0)
+      assert.equal(d.querySelectorAll('#events [data-event]').length, 0)
+      assert.equal($('#fault').hidden, true)
+    }
+  )
+
+test('record text is inert and a wrong sport cannot replace the open game', async (t) => {
+  const { d, app, $, click } = await launch(t, 'tennis')
+  const data = courtDemo('tennis')
+  data.teams[0] = '<svg onload=boom>'
+  data.notes.push({ t: 3, text: '<img src=bad>' })
+  await app.open({ view: 'record', file: { text: async () => JSON.stringify(data) } })
+  await click('[data-panel="review"]')
+  assert.ok($('#insight').textContent.includes('<img src=bad>'))
+  assert.equal(d.querySelectorAll('img[src=bad],svg[onload]').length, 0)
+  await assert.rejects(() =>
+    app.open({ view: 'record', file: { text: async () => JSON.stringify(courtDemo('basketball')) } })
+  )
+  assert.ok($('#teamA').textContent.includes('<svg'))
+})
+
+test('a screen route never starts capture before a click and the settings expose a mapping preview', async (t) => {
+  const { d, $, w, app } = await launch(t, 'tennis')
+  let called = 0
+  Object.defineProperty(w.navigator, 'mediaDevices', {
+    value: {
+      getDisplayMedia: () => {
+        called++
+      }
+    }
+  })
+  await app.open({ view: 'screen' })
+  assert.equal(called, 0)
+  assert.equal($('#configure').hidden, false)
+  assert.equal($('#shareNow').disabled, false)
+  assert.equal($('#shareNow').textContent, '공유할 화면 선택')
+  assert.ok($('#configure .sv-setup-scene').contains($('#shareNow')))
+  assert.ok($('#configure .sv-setup-controls').contains($('#begin')))
+  assert.ok(d.querySelectorAll('#region option').length >= 7)
+  assert.equal($('#begin').disabled, true)
+  assert.equal(app.sharing(), false)
+})
+
+test('local clip starts automatically without corners and can opt out of mapping, keeps exact timestamps and reopens partial footage', async (t) => {
+  const calls = []
+  const fake = {
+    type: null,
+    async file(file) {
+      this.type = 'file'
+      return 33
+    },
+    async seek(t) {
+      calls.push(t)
+    },
+    stop() {
+      this.type = null
+    },
+    async grab(t) {
+      return t
+    }
+  }
+  const client = {
+    async start(config) {
+      calls.push(config)
+      return 'abc'
+    },
+    async stop(key) {
+      calls.push(key)
+    },
+    async frame(key, t, raw) {
+      assert.equal(t, raw)
+      if (t >= 1.3) throw Error('화면 해상도 확인')
+      return { t, status: 'unmapped', players: [], ball: null, scene: 1 }
+    }
+  }
+  const { app, d, $, click, w } = await launch(t, 'basketball', { reader: fake, client })
+  await app.open({ view: 'new', file: { name: 'game.mp4' } })
+  assert.equal($('#begin').disabled, false)
+  assert.match($('#anchorStatus').textContent,/자동/)
+  $('#startAt').value = 1
+  $('#startAt').dispatchEvent(new w.Event('change'))
+  await tick()
+  assert.equal(calls.at(-1), 1)
+  await click('#shortRun')
+  assert.equal($('#stopAt').valueAsNumber, 31)
+  await click('#screenOnly')
+  assert.equal($('#begin').disabled, false)
+  await click('#begin')
+  await tick()
+  assert.equal($('#review').hidden, false)
+  assert.equal(app.active(), false)
+  assert.equal(calls.find((x) => x.anchors)?.anchors.length, 0)
+  assert.ok(!calls.find(x=>x.anchors).autoCourt)
+  assert.ok(calls.includes('abc'))
+  assert.equal($('#timebar').min, '1')
+  assert.ok($('#fault').textContent.includes('해상도'))
+  assert.ok(app.snapshot().size > 110)
+  assert.equal($('#finish').closest('#progress').hidden, true)
+})
+
+test('reopening a demo while collecting cannot discard a job and stopSharing ends all display tracks', async (t) => {
+  let finish,
+    close = 0
+  const fake = {
+    type: null,
+    async screen(onEnd) {
+      this.type = 'screen'
+    },
+    freeze() {},
+    stop() {
+      if (this.type === 'screen') close++
+      this.type = null
+    },
+    async grab(t) {
+      return t
+    }
+  }
+  const client = {
+    async start() {
+      return 'abc'
+    },
+    async stop() {},
+    async frame(key, t, raw, signal) {
+      return await new Promise((resolve) => {
+        finish = () => resolve({ t, status: 'unmapped', players: [], ball: null, scene: 1 })
+        signal.addEventListener('abort', finish)
+      })
+    }
+  }
+  const { app, $, click, w } = await launch(t, 'basketball', { reader: fake, client })
+  await app.open({ view: 'screen' })
+  await click('#shareNow')
+  assert.equal(app.sharing(), true)
+  await click('#screenOnly')
+  await click('#begin')
+  assert.equal(app.active(), true)
+  await assert.rejects(() => app.open({ view: 'demo' }))
+  app.stopSharing()
+  await tick()
+  assert.equal(app.sharing(), false)
+  assert.equal(app.active(), false)
+  assert.equal(close, 1)
+})
+
+test('player export is scoped and clearly separates basketball and tennis stats', async () => {
+  const { inspectCourt, chronicle, rosterCsv } = await import('../web/court-analysis.mjs')
+  for (const sport of ['basketball', 'tennis']) {
+    const game = courtDemo(sport)
+    game.edits.push({ type: 'alias', id: 'A1', name: '=test()' })
+    const report = inspectCourt(chronicle(game), 5)
+    const data = rosterCsv(report, sport)
+    assert.ok(data.includes("'=test()"))
+    assert.ok(data.includes('이동'))
+    assert.equal(data.includes('타구'), sport === 'tennis')
+    assert.equal(data.includes('패스'), sport === 'basketball')
+  }
+})
+
+test('basketball review switches between actual release and arrival without changing the evidence clock', async (t) => {
+  const { app, $, click } = await launch(t, 'basketball')
+  await app.open({ view: 'demo', t: 5.1 })
+  await click('#events [data-event^="kickout/"]')
+  const t1 = $('#timebar').valueAsNumber
+  assert.match($('#evidence').textContent, /수신 간격/)
+  await click('#compare')
+  assert.match($('#modeFlag').textContent, /패스 출발 00:04/)
+  await click('#arrival')
+  assert.equal($('#compare').getAttribute('aria-pressed'), 'false')
+  assert.equal($('#arrival').getAttribute('aria-pressed'), 'true')
+  assert.match($('#modeFlag').textContent, /수신 00:04/)
+  assert.equal($('#timebar').valueAsNumber, t1)
+  await click('#compare')
+  assert.equal($('#compare').getAttribute('aria-pressed'), 'true')
+  await click('#compare')
+  assert.equal($('#modeFlag').hidden, true)
+})
+
+test('moving back from a known event preserves forward navigation but scrubbing restores the time limit', async (t) => {
+  const { d, $, click } = await launch(t, 'basketball')
+  await click('#endReview')
+  const count = +$('#nEvents').textContent
+  const latest = $('#events [data-event]').dataset.event
+  assert.ok(count > 8)
+  await click('#events [data-event]')
+  await click('#prevEvent')
+  assert.equal($('#nextEvent').disabled, false)
+  assert.equal(+$('#nEvents').textContent, count)
+  assert.equal($('#unpin').hidden, false)
+  await click('#nextEvent')
+  assert.equal($('#events [aria-pressed=true]').dataset.event, latest)
+  for (let i = 0; i < 8; i++) await click('#prevEvent')
+  assert.ok(d.querySelector('#events [aria-pressed=true]'))
+  assert.ok($('#eventPages').textContent.includes('2 /'))
+  await click('#unpin')
+  assert.ok(+$('#nEvents').textContent < count)
+  await click('#beginReview')
+  assert.equal(+$('#nEvents').textContent, 0)
+  assert.equal($('#unpin').hidden, true)
+})
+
+for (const sport of ['basketball', 'tennis'])
+  test(sport + ' team-specific targets survive saving and reopening without affecting the opponent', async (t) => {
+    const { app, d, $, w, click } = await launch(t, sport)
+    const initial = sport === 'basketball' ? 'spread' : 'cross'
+    const custom = sport === 'basketball' ? 'corner' : 'approach'
+    await click('[data-panel="plan"]')
+    assert.equal($('#preset').value, initial)
+    $('#preset').value = custom
+    $('#preset').dispatchEvent(new w.Event('change'))
+    assert.equal($('#preset').value, custom)
+    await click('#teamB')
+    assert.equal($('#preset').value, initial)
+    const source = app.snapshot()
+    const rr = new d.defaultView.FileReader()
+    const txt = new Promise((ok) => {
+      rr.onload = () => ok(rr.result)
+    })
+    rr.readAsText(source)
+    const save = JSON.parse(await txt)
+    assert.equal(save.plans.A.preset, custom)
+    await app.open({ view: 'record', data: save })
+    await click('[data-panel="plan"]')
+    assert.equal($('#preset').value, custom)
+    await click('#teamB')
+    assert.equal($('#preset').value, initial)
+  })
+
+for (const sport of ['basketball', 'tennis'])
+  test(
+    sport + ' changes instructions at a measured moment and preserves old settings after reloading',
+    async (t) => {
+      const { app, d, $, w, click } = await launch(t, sport)
+      const initial = sport === 'basketball' ? 'spread' : 'cross'
+      const custom = sport === 'basketball' ? 'corner' : 'approach'
+      const jump = (v) => {
+        $('#timebar').value = v
+        $('#timebar').dispatchEvent(new w.Event('input'))
+      }
+      await click('[data-panel="plan"]')
+      jump(5.13)
+      await click('#planSplit')
+      assert.ok($('#planSplit').disabled)
+      $('#preset').value = custom
+      $('#preset').dispatchEvent(new w.Event('change'))
+      jump(9.95)
+      assert.match($('#insight').textContent, /직전 구간/)
+      assert.ok($('#savePlans'))
+      assert.equal($('#preset').value, custom)
+      const source = app.snapshot()
+      const rr = new d.defaultView.FileReader()
+      const txt = new Promise((ok) => {
+        rr.onload = () => ok(rr.result)
+      })
+      rr.readAsText(source)
+      const save = JSON.parse(await txt)
+      assert.equal(save.planChanges.length, 1)
+      assert.equal(save.planChanges[0].t, 5.1)
+      assert.equal(save.planChanges[0].side, 'A')
+      await app.open({ view: 'record', data: save })
+      await click('[data-panel="plan"]')
+      jump(0)
+      assert.equal($('#preset').value, initial)
+      assert.equal(d.querySelector('#planMerge'), null)
+      jump(6)
+      assert.equal($('#preset').value, custom)
+      await click('#teamB')
+      assert.equal($('#preset').value, initial)
+      await click('#teamA')
+      await click('#planMerge')
+      assert.equal($('#preset').value, initial)
+    }
+  )
+
+test('a tennis exchange can be replayed at both contacts, retaining the observation clock and player context', async (t) => {
+  const { app, $, click, d } = await launch(t, 'tennis')
+  await app.open({ view: 'demo', t: 6.4 })
+  assert.ok(d.querySelectorAll('#exchangeList [data-exchange]').length >= 2)
+  await click('#exchangeList [data-exchange]')
+  assert.match($('#evidence').textContent, /상대 횡이동/)
+  assert.match($('#evidence').textContent, /복귀 오차/)
+  assert.ok($('#exchangeCsv'))
+  const observed = $('#timebar').valueAsNumber
+  await click('#compare')
+  assert.match($('#modeFlag').textContent, /첫 타점 00:03.1/)
+  await click('#arrival')
+  assert.match($('#modeFlag').textContent, /상대 타점 00:04.4/)
+  assert.equal($('#timebar').valueAsNumber, observed)
+  await click('#beginReview')
+  assert.equal(d.querySelectorAll('#exchangeList [data-exchange]').length, 0)
+  await click('#teamB')
+  assert.equal($('#exchangeCsv').disabled, true)
+})
+
+test('basketball gap review shows both ends, never implies throw timestamps and supports undo', async (t) => {
+  const { frame, record, person } = await import('./court-helpers.mjs')
+  const { app, $, d, click } = await launch(t, 'basketball')
+  const data = record(
+    Array.from({ length: 16 }, (_, i) => {
+      const p = [person('A1', 16, 4), person('A2', 21, 12)]
+      const contact = i <= 3 ? 'A1' : i >= 13 ? 'A2' : null
+      const sample = frame(i / 10, p, contact)
+      sample.ball =
+        i >= 4 && i <= 9
+          ? null
+          : { u: 0.14 + 0.015 * i, v: 0.5, w: 0.01, h: 0.018, x: null, y: null, source: 'appearance', q: 0.57 }
+      return sample
+    })
+  )
+  await app.open({ view: 'record', data })
+  await click('#endReview')
+  await click('#events [data-event]')
+  assert.match($('#accept').textContent, /패스/)
+  await click('#compare')
+  assert.match($('#modeFlag').textContent, /공백 전 00:00.3/)
+  await click('#arrival')
+  assert.match($('#modeFlag').textContent, /공백 후 00:01.0/)
+  await click('#accept')
+  assert.match($('#events').textContent, /직접 확인/)
+  await click('#undo')
+  assert.ok(!d.querySelector('#events').textContent.includes('직접 확인'))
+})
+
+for (const [sport, match, before, arrival, title, why] of [
+  ['basketball', 'singles', 3.95, 4, '픽앤롤', /골대|골밑/],
+  ['basketball', 'singles', 4.9, 4.95, '킥아웃', /바깥|외곽/],
+  ['tennis', 'singles', 3.15, 3.2, '다운더라인', /3\.2m|직선|복귀/],
+  ['tennis', 'doubles', 3.15, 3.2, '포치', /전위|가로|파트너/]
+]) test(sport + ' 관전 · ' + title + ' 확인 전에는 밝히지 않고 복귀 후 기존 분석을 유지한다', async t => {
+  const { app, w, $, click } = await launch(t, sport, { t: before, match })
+  await click('#watchEnter')
+  assert.equal($('#watchBroadcast').hidden, false)
+  assert.doesNotMatch($('#watchBroadcast').textContent, new RegExp(title))
+  const scrub = time => {
+    $('#timebar').value = String(time)
+    $('#timebar').dispatchEvent(new w.Event('input', { bubbles: true }))
+  }
+  scrub(arrival)
+  assert.match($('#watchPhase').textContent, new RegExp(title))
+  assert.match($('#watchComment').textContent, why)
+  await click('#watchWhy')
+  assert.ok(!$('#watchMotion').hidden)
+  const position = $('#watchMotionAt')
+  assert.ok(+position.max > 2)
+  position.value = '0'
+  position.dispatchEvent(new w.Event('input'))
+  assert.equal(+$('#timebar').value, arrival)
+  assert.ok($('#watchMotionTime').textContent)
+  await click('#watchMotionPlay')
+  scrub(before)
+  assert.ok($('#watchMotion').hidden)
+  assert.doesNotMatch($('#watchBroadcast').textContent, new RegExp(title))
+  await app.watch(false)
+  assert.ok($('#watchBroadcast').hidden)
+  assert.ok(!$('#watchDesk').hidden)
+  assert.equal(+$('#timebar').value, before)
+})
+
+for(const sport of ['basketball','tennis'])test(sport+' 관전석 공유 제어가 중계와 분석의 상태를 따로 바꾼다',async t=>{
+  let stops=0
+  const reader={
+    type:null, async screen(){this.type='screen'},freeze(){},async grab(t){return t},
+    stop(){if(this.type==='screen')stops++;this.type=null}
+  }
+  const client={
+    async start(){return 'session'}, async stop(){},
+    async frame(key,t,raw,signal){
+      await tick()
+      return {t,status:'unmapped',players:[],ball:null,scene:1}
+    }
+  }
+  const {app,$,click}=await launch(t,sport,{reader,client})
+  t.after(()=>app.stopSharing())
+  await app.open({view:'screen',watchWhenReady:true})
+  await click('#shareNow')
+  assert.ok($('#watchAtStart').checked)
+  assert.ok($('#watchBroadcast').hidden)
+  await click('#screenOnly')
+  await click('#begin')
+  for(let i=0;i<10 && $('#watchBroadcast').hidden;i++)await tick()
+  assert.equal($('#watchShare').hidden,false)
+  await click('#watchShare')
+  await click('#watchSharePause')
+  assert.match($('#pauseJob').textContent,/계속/)
+  assert.ok($('#watchMap').hidden)
+  assert.equal(stops,0)
+  await click('#watchShare')
+  await click('#watchSharePause')
+  assert.match($('#pauseJob').textContent,/일시/)
+  await click('#watchShare')
+  await click('#watchShareStop')
+  assert.equal(stops,1)
+  assert.equal(app.sharing(),false)
+  assert.ok($('#watchBroadcast').hidden)
+})
+
+test('농구와 테니스 실경기 예시는 기본 모드에서 좌표의 출처를 보여주고 연습 장면으로 바꾸면 지운다',async t=>{
+  for(const [sport,id,pattern,t0] of [['basketball','closeout',/SkillCorner.*화면 밖/,6],
+    ['tennis','again',/TrackNet.*착지/,8.9]]){
+    const {app,$}=await launch(t,sport,{offline:true})
+    await app.open({view:'scene',id})
+    assert.equal(+$('#timebar').value,t0)
+    assert.equal($('#courtSample').hidden,false)
+    assert.match($('#sceneOrigin').textContent,pattern)
+    await app.watch(true,false)
+    assert.equal($('#watchSpeech').hidden,false)
+    await app.watch(false)
+    assert.equal(+$('#timebar').value,t0)
+    await app.open({view:'demo'})
+    assert.equal($('#courtSample').hidden,true)
+    assert.equal($('#sceneOrigin').textContent,'')
+  }
+})
+
+for (const sport of ['basketball','tennis']) test(sport+' 재생 시 움직임 보정을 끄더라도 기록은 그대로다',async t=>{
+  const {app,click,$}=await launch(t,sport)
+  const snap=async()=>new Promise(resolve=>{
+    const r=new ($('body').ownerDocument.defaultView.FileReader)()
+    r.onload=()=>resolve(r.result)
+    r.readAsText(app.snapshot())
+  })
+  const saved=await snap()
+  const control='[data-layer="smooth"]'
+  assert.equal($(control).getAttribute('aria-pressed'),'true')
+  await click(control)
+  assert.equal($(control).getAttribute('aria-pressed'),'false')
+  await click('#next')
+  assert.equal(await snap(),saved)
+  await click(control)
+  assert.equal($(control).getAttribute('aria-pressed'),'true')
+})
+
+test('공유 중에만 현재 처리 속도를 보여주고 관전석의 공유 도움말에서도 확인할 수 있다', async (t) => {
+  const reader = {
+    type: null,
+    async screen() {
+      this.type = 'screen'
+    },
+    freeze() {},
+    async grab(t) {
+      return t
+    },
+    stop() {
+      this.type = null
+    }
+  }
+  const client = {
+    async start() {
+      return 'share'
+    },
+    async stop() {},
+    async frame(key, t) {
+      return { t, status: 'unmapped', players: [], ball: null, scene: 1 }
+    }
+  }
+  const { app, $, click, w } = await launch(t, 'tennis', { reader, client })
+  t.after(() => app.stopSharing())
+  await app.open({ view: 'screen', watchWhenReady: true })
+  await click('#shareNow')
+  await click('#screenOnly')
+  $('#mode').value = 'detail'
+  $('#mode').dispatchEvent(new w.Event('change'))
+  assert.match($('#modeHelp').textContent, /정밀/)
+  assert.match($('#modeHelp').textContent, /빠르게/)
+  await click('#begin')
+  for (let i = 0; i < 16 && $('#watchBroadcast').hidden; i++) await tick()
+  assert.ok($('#progressBar').hidden)
+  assert.match($('#progressText').textContent, /목표 25장/)
+  assert.match($('#progressText').textContent, /공 0\//)
+  await click('#watchShare')
+  assert.match($('#watchShareHelp').textContent, /목표 25장/)
+  await click('#watchSharePause')
+  assert.doesNotMatch($('#progressText').textContent, /장\/초/)
+  await click('#watchShare')
+  await click('#watchShareStop')
+  assert.ok($('#progress').hidden)
+})
+
+for (const sport of ['basketball', 'tennis'])
+  test(
+    sport + ' · design from a real observation with the keyboard, compare the next position and reopen the plan',
+    async (t) => {
+      const { app, $, w, d, click } = await launch(t, sport)
+      await app.open({ view: 'demo', t: 3 })
+      await click('#coachToggle')
+      await click('[data-coach="edit"]')
+      await click('#placeTeam')
+      const dialog = $('#planDialog')
+      assert.ok(dialog.hasAttribute('open'))
+      const read = () =>
+        new Promise((resolve) => {
+          const reader = new w.FileReader()
+          reader.onload = () => resolve(JSON.parse(reader.result))
+          reader.readAsText(app.snapshot())
+        })
+      const original = await read()
+      const id = $('#targetPlayer').value
+      $('#coachMap').dispatchEvent(
+        new w.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })
+      )
+      $('#planNote').value = '오른쪽으로 공간 만들기 <b>'
+      await click('#planSave')
+      assert.equal(dialog.hasAttribute('open'), false)
+      assert.ok($('#insight').textContent.includes('오른쪽으로 공간 만들기 <b>'))
+      assert.equal(d.querySelectorAll('#designList b b').length, 0)
+      const saved = await read()
+      assert.deepEqual(saved.frames, original.frames)
+      const design = saved.designs[0]
+      assert.equal(design.side, 'A')
+      assert.equal(design.targets[0].id, id)
+      assert.equal(design.targets.length, 1)
+      assert.ok(
+        design.targets[0].x > saved.frames.find((f) => f.t === design.t).players.find((p) => p.id === id).x
+      )
+      assert.equal($('#timebar').valueAsNumber, 3)
+      await click('#endReview')
+      const after = await read()
+      await app.open({ view: 'record', data: after })
+      await click('[data-panel="plan"]')
+      assert.match($('#designList').textContent, /오른쪽으로 공간/)
+      await click('#designList [data-review-target]')
+      assert.ok(Math.abs($('#timebar').valueAsNumber - design.t - design.seconds) < 0.01)
+      await click('#teamB')
+      assert.doesNotMatch($('#insight').textContent, /오른쪽으로 공간/)
+      await click('#teamA')
+      await click('#beginReview')
+      assert.doesNotMatch($('#insight').textContent, /오른쪽으로 공간/)
+    }
+  )
+
+for (const sport of ['basketball', 'tennis'])
+  test(
+    sport +
+      ' · the match report separates candidates and verified records, opens the evidence and downloads standalone HTML',
+    async (t) => {
+      const data = courtDemo(sport)
+      data.teams[0] = '공격 <img src=x onerror="1">'
+      data.notes.push({ t: 18, text: '아직 보이면 안 되는 메모 </style><script>' })
+      const { app, $, d, w, click } = await launch(t, sport, { data, t: 5.2 })
+      let blob, downloaded
+      w.URL.createObjectURL = (file) => {
+        blob = file
+        return 'blob:export'
+      }
+      w.HTMLAnchorElement.prototype.click = function () {
+        downloaded = this.download
+      }
+      const read = () =>
+        new Promise((resolve) => {
+          const reader = new w.FileReader()
+          reader.onload = () => resolve(reader.result)
+          reader.readAsText(blob)
+        })
+      await click('#report')
+      const dlg = $('#matchReport')
+      assert.ok(dlg.hasAttribute('open'))
+      assert.ok(dlg.textContent.includes(data.teams[0]))
+      assert.doesNotMatch(dlg.textContent, /아직 보이면/)
+      assert.equal(dlg.querySelectorAll('[data-club]').length, 2)
+      assert.equal(dlg.querySelectorAll('img,script').length, 0)
+      assert.match(dlg.textContent, /선수별/)
+      assert.match(dlg.textContent, /계획 이행/)
+      assert.match(dlg.textContent, /후보/)
+      await click('#reportHtml')
+      const html = await read()
+      assert.equal(downloaded, sport + '-report.html')
+      assert.doesNotMatch(html, /아직 보이면|<script|<img|<button|blob:|https?:\/\//)
+      assert.ok(html.includes('공격 &lt;img'))
+      await click('#reportAll')
+      assert.match(dlg.textContent, /아직 보이면/)
+      await click('#reportHtml')
+      const saved = await read()
+      assert.doesNotMatch(saved, /<script|<img|<button/)
+      assert.ok(saved.includes('아직 보이면'))
+      const event = $('#matchReport [data-known]')
+      const at = +event.dataset.known
+      event.click()
+      assert.equal(dlg.hasAttribute('open'), false)
+      assert.ok(Math.abs($('#timebar').valueAsNumber - at) < 0.01)
+      assert.equal(d.querySelector('#evidence h2').textContent, event.dataset.actionName)
+      await click('#accept')
+      await click('#checked')
+      await click('#report')
+      assert.match(dlg.textContent, /확인한 전술만/)
+      assert.equal(dlg.querySelectorAll('[data-known]').length, 1)
+      await click('#closeReport')
+      assert.equal(dlg.hasAttribute('open'), false)
+      await app.open({ view: 'demo', t: 0 })
+      await click('#report')
+      assert.ok(!dlg.textContent.includes(data.teams[0]))
+    }
+  )
+
+test('opening another match or setup releases the last report, placement and input handlers', async (t) => {
+  const { app, $, d, click } = await launch(t, 'basketball')
+  await click('#coachToggle')
+  await click('[data-coach="edit"]')
+  await click('#placeTeam')
+  $('#planNote').value = '다른 경기에 남지 않는 작전'
+  assert.equal($('#planDialog').open, true)
+  await app.open({ view: 'demo', t: 4 })
+  assert.equal($('#planDialog').open, false)
+  assert.equal($('#planNote').value, '')
+  assert.equal($('#targetPlayer').options.length, 0)
+  assert.equal($('#coachMap').onkeydown, null)
+  assert.equal($('#planSave').onclick, null)
+  await click('#report')
+  assert.ok($('#matchReport').open)
+  await app.open({ view: 'new' })
+  assert.equal($('#matchReport').open, false)
+  assert.equal($('#reportHtml').onclick, null)
+  assert.equal($('#reportContent').childElementCount, 0)
+  assert.ok(!d.querySelector('main').classList.contains('coaching'))
+})
+
+test('a report link brings its supporting play into view and clears stale labels on close', async (t) => {
+  const { click, $, w } = await launch(t, 'tennis')
+  const visited = []
+  w.HTMLElement.prototype.scrollIntoView = function () {
+    visited.push(this.id)
+  }
+  await click('#report')
+  await click('#reportAll')
+  await click('#matchReport [data-known]')
+  assert.ok(visited.includes('evidence'))
+  assert.equal($('#reportContent').textContent, '')
+  assert.equal($('#reportPlans').onclick, null)
+})
+
+test('a narrow live pane has a smaller backing store, a wide pane regains detail without moving the playhead', async (t) => {
+  const { w, $, click } = await launch(t, 'basketball')
+  const field = $('#court'),
+    tick = $('#timebar').valueAsNumber
+  let width = 368
+  Object.defineProperty(field, 'clientWidth', { get: () => width })
+  Object.defineProperty(field, 'clientHeight', { get: () => (width * 815) / 1450 })
+  Object.defineProperty(w, 'devicePixelRatio', { value: 2 })
+  w.dispatchEvent(new w.Event('resize'))
+  assert.ok(field.width >= 736 && field.width <= 960)
+  assert.equal(field.width * 815, field.height * 1450)
+  await click('#follow')
+  width = 910
+  w.dispatchEvent(new w.Event('resize'))
+  assert.equal(field.width, 1450)
+  assert.equal(field.height, 815)
+  assert.equal($('#timebar').valueAsNumber, tick)
+  assert.equal($('#follow').getAttribute('aria-pressed'), 'true')
+})
+
+for (const sport of ['basketball', 'tennis'])
+  test(sport + ' · cancelling a placement is reversible for this side and match only', async (t) => {
+    const { app, $, d, click } = await launch(t, sport)
+    await app.open({ view: 'demo', t: 3, coach: true, tab: 'edit' })
+    await click('#placeTeam')
+    await click('#holdPlayer')
+    $('#planNote').value = '자리 유지'
+    await click('#planSave')
+    assert.match($('#designList').textContent, /자리 유지/)
+    await click('#designList [data-cancel-design]')
+    assert.equal(d.querySelector('#designList'), null)
+    await click('#report')
+    await click('#reportAll')
+    assert.doesNotMatch($('#reportContent').textContent, /자리 유지/)
+    await click('#closeReport')
+    await click('#teamB')
+    assert.equal(d.querySelector('#undoDesign'), null)
+    await click('#teamA')
+    await click('#undoDesign')
+    assert.match($('#designList').textContent, /자리 유지/)
+    assert.equal(d.querySelector('#undoDesign'), null)
+    await click('#designList [data-cancel-design]')
+    await click('#beginReview')
+    assert.equal(d.querySelector('#undoDesign'), null)
+    await click('#endReview')
+    assert.ok($('#undoDesign'))
+    await app.open({ view: 'demo', t: 5, coach: true, tab: 'edit' })
+    assert.equal(d.querySelector('#undoDesign'), null)
+  })
+
+test('a focused scene menu tracks the latest playhead on blur without jumping while browsing', async (t) => {
+  const { app, $, click, w } = await launch(t, 'basketball')
+  await app.open({ view: 'demo' })
+  await click('#endReview')
+  const select = $('#tacticSelect')
+  const last = select.value
+  assert.ok(select.options.length >= 3)
+  select.focus()
+  const seek = $('#timebar')
+  seek.valueAsNumber = 5.1
+  seek.dispatchEvent(new w.Event('input'))
+  assert.equal(select.value, last)
+  select.blur()
+  assert.ok(select.value)
+  assert.notEqual(select.value, last)
+  assert.equal(seek.valueAsNumber, 5.1)
+})
+
+for (const sport of ['basketball', 'tennis']) {
+  test(
+    sport + ' · 화면 공유는 코트 자동 탐색으로 바로 시작하고 보정되지 않은 선수도 전체 화면에 표시한다',
+    async (t) => {
+      let config
+      const fake = {
+        async screen() {
+          this.type = 'screen'
+        },
+        freeze() {},
+        stop() {
+          this.type = null
+        },
+        async grab(t) {
+          return t
+        }
+      }
+      const client = {
+        async start(cfg) {
+          config = cfg
+          return 'first'
+        },
+        async stop() {},
+        async frame(k, t) {
+          return {
+            t,
+            scene: 2,
+            status: 'unmapped',
+            reason: 'anchors',
+            players: [{ id: 'P01', side: '?', x: null, y: null, u: 0.31, v: 0.6, w: 0.06, h: 0.16, q: 0.9 }],
+            ball: { x: null, y: null, u: 0.61, v: 0.47, w: 0.02, h: 0.02, source: 'yolox', q: 0.87 }
+          }
+        }
+      }
+      const { app, $, click } = await launch(t, sport, { reader: fake, client })
+      t.after(() => app.stopSharing())
+      await app.open({ view: 'screen' })
+      await click('#shareNow')
+      assert.equal($('#begin').disabled, false)
+      assert.equal($('#screenOnly').checked, false)
+      assert.match($('#anchorStatus').textContent, /자동/)
+      await click('#watchAtStart')
+      await click('#begin')
+      assert.equal(config.autoCourt, true)
+      assert.deepEqual(config.anchors, [])
+      for (let i = 0; i < 60 && $('#watchMap').hidden; i++) await new Promise((resolve) => setTimeout(resolve, 10))
+      assert.equal($('#watchBroadcast').hidden, false)
+      assert.equal($('#watchMap').hidden, false)
+      assert.equal($('#watchMiniWait').hidden, true)
+      assert.match($('#fieldTitle').textContent, /화면/)
+      assert.match($('#phaseCaption').textContent, /1명/)
+      assert.equal($('#watchBallToggle').hidden, sport !== 'tennis')
+      if (sport === 'tennis') {
+        assert.equal($('#watchBallToggle').getAttribute('aria-pressed'), 'true')
+        await click('#watchBallToggle')
+        await click('[data-watch-view="flat"]')
+        assert.equal($('#watchBallToggle').getAttribute('aria-pressed'), 'false')
+      }
+      assert.equal($('#adjustView').disabled, true)
+      await click('[data-watch-view="follow"]')
+      assert.equal($('#watchMini').dataset.rendering, 'follow')
+      await click('[data-watch-view="tilt"]')
+      assert.equal($('#watchMini').dataset.rendering, 'flat')
+      assert.ok(!$('#watchMap').hidden)
+      assert.equal($('#fault').textContent, '')
+      app.stopSharing()
+      await tick()
+      await click('[data-panel="tactics"]')
+      assert.match($('#insight').textContent, /화면 위치 추적/)
+      assert.match($('#insight').textContent, /선수.*1명/)
+      await click('[data-panel="quality"]')
+      assert.match($('#insight').textContent, /화면 추적.*선수.*공/)
+      await click('#report')
+      assert.match($('#reportContent').textContent, /화면 추적.*선수.*공/)
+    }
+  )
+}
+
+test('추천 영상 옆의 경기만 선택하고 수동 영역을 바꾸거나 취소해도 보정점이 생기지 않는다', async (t) => {
+  const reference = {
+    width: 1600,
+    height: 900,
+    ownerDocument: {
+      createElement: () => ({
+        getContext: () => ({
+          drawImage() {},
+          getImageData(_x, _y, width, height) {
+            const data = new Uint8ClampedArray(width * height * 4).fill(19)
+            for (let x = 24; x < 408; x++)
+              for (let y = 31; y < 247; y++) data.set([186, 142, 66, 255], (y * width + x) * 4)
+            return { width, height, data }
+          }
+        })
+      })
+    }
+  }
+  const reader = {
+    async screen() {
+      this.type = 'screen'
+    },
+    freeze() {
+      this.fullPreview = reference
+      return (this.reference = reference)
+    },
+    setRegion(region) {
+      this.region = region
+      if (!region) return (this.reference = reference)
+      return (this.reference = { width: Math.round(region[2] * 1600), height: Math.round(region[3] * 900) })
+    },
+    stop() {
+      this.type = this.region = this.fullPreview = null
+    }
+  }
+  const { app, w, $, click } = await launch(t, 'basketball', { reader })
+  const overlay = $('#overlay'),
+    video = $('#video')
+  for (const [key, val] of Object.entries({ videoWidth: 1600, videoHeight: 900 }))
+    Object.defineProperty(video, key, { value: val })
+  for (const [key, val] of Object.entries({ clientWidth: 800, clientHeight: 450 }))
+    Object.defineProperty($('#media'), key, { value: val })
+  $('#frozen').getContext = () => ({ drawImage() {} })
+  overlay.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 450 })
+  await app.open({ view: 'screen' })
+  await click('#shareNow')
+  assert.equal($('#areaTools').hidden, false)
+  assert.match($('#areaHint').textContent, /자동/)
+  assert.match(video.style.clipPath, /inset/)
+  const auto = reader.region
+  await click('#pickArea')
+  assert.equal($('#begin').disabled, true)
+  assert.equal($('#frozen').width, 1600)
+  await click('#pickArea')
+  assert.equal(reader.region, auto)
+  assert.equal($('#begin').disabled, false)
+  await click('#pickArea')
+  const move = (type, x, y) => {
+    const evt = new w.MouseEvent(type, { clientX: x, clientY: y, button: 0, cancelable: true })
+    Object.defineProperty(evt, 'pointerId', { value: 1 })
+    overlay['on' + type](evt)
+  }
+  move('pointerdown', 610, 411)
+  move('pointermove', 400, 300)
+  move('pointerup', 50, 51)
+  await click('#overlay')
+  assert.equal($('#frozen').width, 1120)
+  assert.equal($('#frozen').height, 720)
+  assert.equal($('#backPoint').disabled, true)
+  assert.equal($('#begin').disabled, false)
+  await click('#clearArea')
+  assert.equal(video.style.clipPath, '')
+  assert.equal($('#frozen').width, 1600)
+  assert.equal($('#fault').textContent, '')
+  app.stopSharing()
+})
+
+test('작은 공유 영상에는 테니스 공이 잘 보이도록 영역 크기와 장면 갱신 방법을 안내한다', async (t) => {
+  const reader = {
+    width: 880,
+    async screen() {
+      this.type = 'screen'
+    },
+    freeze() {
+      const shot = {
+        width: this.width,
+        height: Math.round((this.width * 9) / 16),
+        ownerDocument: { createElement: () => ({ getContext: () => null }) }
+      }
+      this.reference = this.fullPreview = shot
+      return shot
+    },
+    stop() {
+      this.type = null
+    }
+  }
+  const { app, $, click } = await launch(t, 'tennis', { reader })
+  $('#frozen').getContext = () => ({ drawImage() {} })
+  await app.open({ view: 'screen' })
+  await click('#shareNow')
+  assert.equal($('#fault').textContent, '')
+  assert.match($('#areaHint').textContent, /880 × 495/)
+  assert.match($('#areaHint').textContent, /크게.*장면 갱신/)
+  reader.width = 1600
+  await click('#freezeAgain')
+  assert.match($('#areaHint').textContent, /1600 × 900/)
+  assert.doesNotMatch($('#areaHint').textContent, /크게/)
+  $('#mode').value = 'fast'
+  $('#mode').onchange()
+  assert.match($('#areaHint').textContent, /1280 × 720/)
+  assert.equal($('#begin').disabled, false)
+  app.stopSharing()
+})

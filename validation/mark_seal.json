@@ -1,0 +1,23 @@
+{
+  "review": "First-image-only placement of the selectable pitch landmarks by a single AI reviewer",
+  "utc": "2026-12-27T14:51:41+00:00",
+  "sha256": {
+    "MARKS.md": "673fcd2525139c22c16963c872f1e37d5fed856db8c236015b05d58380e379a9",
+    "first_marks.json": "6de0d70a4843cea9c4cd5f5f709fe9c264c54c5fcb849adb12faf2c9952e0165",
+    "mark_review.py": "ffc472ae587cecf0e49c8ce4615918f466e74857b4c0ebd39a920cb77ebc4049"
+  },
+  "images": {
+    "left/2014_Match_Highlights1_clip_00007-1": "01da79ceb8b3939ce39fff091c4e4260b30dea081dba2b04b8240b55b755adc9",
+    "left/2014_Match_Highlights2_clip_00006-1": "b2a75e7be71e51de048345776761f807a8dcf9d0c769d2bde8a2d10e30109299",
+    "left/2014_Match_Highlights3_clip_00004-2": "cecad795175f66bc59f394441c73751c593dca872109f5f320178634043e81e3",
+    "left/2014_Match_Highlights3_clip_00009-1": "2825f4f410a3c00eeac6c824618917a19771e0ec1022243b3fae5e9786868e53",
+    "left/2014_Match_Highlights6_clip_00013-1": "903a9fa956f0cbaafff1dd4b27e4db22c8c5d5515b022eac6ae07698462f0c83",
+    "right/2014_Match_Highlights3_clip_00013-1": "748dbc904ecdde6f10214b208efbd6e61570323b1c2e2e0fe3acc69718820897",
+    "right/2014_Match_Highlights5_clip_00010-2": "44940b1a73198333f9b0ad976eb6a6990be6bb53d141b6ad5b011c3625345009",
+    "right/2018_Match_Highlights5_clip_00016-1": "daa6a5fedc6b2e56dc2bf12d6c205efae689d7dd9af3fffc405ae41bac36ea80",
+    "right/2018_Match_Highlights6_clip_00015-2": "41011046305ad2de6547933f26fc95e4a109733160a21eaf2bb690513ddaff4c",
+    "right/2018_Match_Highlights6_clip_00023-3": "90b34b96bdcc58293b50f78ad51488c8a86708552f9347f51cdf4b33cb384b0d"
+  },
+  "menu": "81eb3c191d73722aa2cb821e2235d1d00df6bc7a8bdb06022d5ad2e35762fb73",
+  "points": 85
+}

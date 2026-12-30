@@ -1,0 +1,80 @@
+pa,inning,side,batter,code,ms,known_ms,release_seen,note
+1,1,away,Bryant Flete,GO,486560,494000,1,내야 땅볼 뒤 1루 송구와 심판 판정
+2,1,away,Jose Sanabria,1B,590360,599750,1,중견수 앞 타구 뒤 타자주자 1루
+3,1,away,Yoel Yanqui,BB,737530,747000,1,볼넷 뒤 타자 1루 이동
+4,1,away,Angel Aguilar,1B,828980,848250,1,외야 안타와 홈 쇄도 뒤 1점 표시
+5,1,away,Deivi Muñoz,1B,914280,924000,1,우측 안타와 주자 진루
+6,1,away,Johan Lopez,FC,1136650,1155250,1,내야 야수선택과 포스 아웃 뒤 2점 표시
+7,1,away,Giovanny Rivero,SB,1177850,1184000,0,Johan Lopez 2루 도루
+7,1,away,Giovanny Rivero,K,1291540,1298000,1,헛스윙 삼진 후 공수 교대
+8,1,home,Lazaro Alonso,K,1530300,1536000,1,헛스윙 삼진 뒤 타자 퇴장
+9,1,home,Kelvin Meleán,1B,1669410,1682000,1,외야 안타 뒤 1루 점유
+10,1,home,Anthony Jimenez,K,1837350,1847000,1,헛스윙 삼진과 같은 투구에 주자 2루 이동
+10,1,home,Anthony Jimenez,SB,1839450,1871500,0,Kelvin Meleán 2루 도루 · 삼진과 같은 투구
+11,1,home,Gabriel Rodriguez,SB,1926850,1933500,0,Kelvin Meleán 3루 도루
+11,1,home,Gabriel Rodriguez,PO,1955630,1963000,1,내야 뜬공 포구 뒤 공수 교대
+12,2,away,Jesús Ugueto,1B,2163290,2173000,1,외야 타구 뒤 1루 도착
+13,2,away,Luis Barcelo,FO,2267770,2276000,1,외야 뜬공 포구
+14,2,away,Bryant Flete,1B,2327290,2338000,1,안타 뒤 주자 1·2루
+15,2,away,Jose Sanabria,DP,2416520,2425000,1,2루와 1루 연속 송구 뒤 교대
+16,2,home,Luis Sardiñas,FO,2581520,2590750,1,파울 지역에서 뜬공 포구
+17,2,home,Yefri Pérez,GO,2648430,2657000,1,땅볼 뒤 1루 송구
+18,2,home,Luis Rodriguez,FO,2741490,2750000,1,외야 포구 뒤 교대
+19,3,away,Yoel Yanqui,BB,2994390,3002000,1,볼넷 뒤 1루로 이동
+20,3,away,Angel Aguilar,1B,3046990,3063000,1,외야 안타 뒤 1·3루 표시
+21,3,away,Deivi Muñoz,SF,3144250,3162250,1,외야 포구와 홈 진루 뒤 3점 확인
+22,3,away,Johan Lopez,CS,3273500,3283500,0,Angel Aguilar 2루 도루 실패 · 2아웃으로 변경
+22,3,away,Johan Lopez,GO,3302650,3310000,1,땅볼 처리와 1루 아웃 뒤 교대
+23,3,home,Jason Lopez,HR,3492040,3548500,1,담장 너머 타구와 베이스 순회 뒤 홈 첫 득점 확인
+24,3,home,Rayder Ascanio,BB,3588300,3597000,1,볼넷 뒤 1루 이동
+25,3,home,Lazaro Alonso,BB,3841710,3852000,1,볼넷 뒤 주자 1·2루
+26,3,home,Kelvin Meleán,FO,3969580,3980000,1,외야 포구와 3루 진루
+27,3,home,Carlos Arroyo,SF,4112130,4127500,1,대타의 외야 희생플라이 뒤 홈 2점 표시
+28,3,home,Gabriel Rodriguez,FO,4151240,4160000,1,외야 포구 뒤 교대
+29,4,away,Giovanny Rivero,GO,4350450,4359000,1,땅볼 뒤 1루 아웃
+30,4,away,Jesús Ugueto,K,4442560,4449000,1,삼진 뒤 타자 퇴장
+31,4,away,Luis Barcelo,GO,4470340,4479000,1,점수판 없이 땅볼과 1루 송구 · 직전 타순과 기록 대조
+32,4,home,Luis Sardiñas,BB,4670580,4680000,1,볼넷 뒤 1루 진루
+33,4,home,Yefri Pérez,1B,4816130,4827000,1,내야 타구 뒤 1루 세이프와 후속 주자 확인
+34,4,home,Luis Rodriguez,FC,5096890,5105000,1,2루 포스 아웃과 타자주자 생존
+35,4,home,Jason Lopez,DP,5202450,5211000,1,2루에서 1루로 이어지는 병살
+39,5,away,Angel Aguilar,K,5733990,5743000,1,삼진 후 타자 퇴장 · 직전 세 타석은 송출 공백
+40,5,away,Deivi Muñoz,FO,5781430,5789000,1,점수판 없이 외야 뜬공 포구 뒤 교대 · 기록 대조
+41,5,home,Rayder Ascanio,1B,5931730,5946000,1,선상 타구 뒤 1루 점유
+42,5,home,Lazaro Alonso,2B,5987740,6010750,1,담장 앞 장타와 2·3루 표시
+43,5,home,Kelvin Meleán,K,6190950,6200000,1,헛스윙 뒤 포수가 공 처리 · 반복 화면 제외
+44,5,home,Carlos Arroyo,BB,6454160,6461000,1,볼넷 뒤 만루 표시
+45,5,home,Gabriel Rodriguez,K,6652120,6661000,1,삼진 후 타자 퇴장
+46,5,home,Luis Sardiñas,K,6819580,6829000,1,삼진 뒤 교대
+47,6,away,Johan Lopez,GO,6999350,7008000,1,땅볼 뒤 1루 송구
+48,6,away,Giovanny Rivero,BB,7168720,7177000,1,볼넷 뒤 1루 이동
+49,6,away,Jesús Ugueto,DP,7244320,7252000,1,2루와 1루의 연속 아웃 뒤 교대
+50,6,home,Yefri Pérez,FO,7520280,7530000,1,담장 앞 뜬공 포구
+51,6,home,Luis Rodriguez,K,7604730,7611000,1,삼진 후 타자 퇴장
+52,6,home,Micael Ramirez,PO,7666560,7676000,1,내야 뜬공 포구와 심판 판정
+53,7,away,Franyer Noria,GO,7871320,7884000,1,땅볼 처리 뒤 1루 송구
+54,7,away,Bryant Flete,BB,8042480,8053000,1,볼넷 뒤 1루 이동
+55,7,away,Jose Sanabria,DP,8233130,8242000,1,2루에서 1루로 송구해 병살
+56,7,home,Rayder Ascanio,GO,8455300,8464000,1,땅볼 뒤 1루 아웃
+57,7,home,Lazaro Alonso,K,8527840,8535000,1,삼진 뒤 타자 퇴장 · 앞선 투구 전 카운트 변화는 제외
+58,7,home,Kelvin Meleán,BB,8683840,8694000,1,볼넷 뒤 1루 점유 표시
+59,7,home,Carlos Arroyo,1B,8739800,8752000,1,외야 안타 뒤 1·2루
+60,7,home,Gabriel Rodriguez,BB,8941460,8950000,1,볼넷 뒤 만루 표시
+61,7,home,Luis Sardiñas,1B,9065250,9082250,1,만루에서 외야 안타 뒤 두 주자 득점 · 팀 점수가 3점과 4점으로 나뉘어 표시
+62,7,home,Yefri Pérez,1B,9397180,9412750,1,외야 안타 뒤 동점 표시
+63,7,home,Luis Rodriguez,FO,9434390,9443000,1,외야 뜬공 포구
+64,8,away,Yoel Yanqui,GO,9692290,9701000,1,땅볼 뒤 1루 아웃
+65,8,away,Angel Aguilar,GO,9812050,9822000,1,내야 수비와 1루 송구
+66,8,away,Deivi Muñoz,1B,9923320,9978000,1,외야 안타 뒤 2루 진루 · 추가 진루 원인은 보류
+67,8,away,Johan Lopez,BB,10044760,10054000,1,볼넷 뒤 1·2루 점유
+68,8,away,Giovanny Rivero,K,10344420,10354000,1,삼진으로 8회초 종료
+69,8,home,Micael Ramirez,1B,10555520,10565000,1,외야 안타 뒤 1루 도착
+70,8,home,Rayder Ascanio,SH,10619440,10638000,1,희생번트 · 1루 주자 2루 진루
+71,8,home,Lazaro Alonso,IBB,10653500,10654000,0,투구 없는 고의4구 · 1·2루 점유 표시
+72,8,home,Kelvin Meleán,FC,10779830,10799000,1,야수선택 · 2루에서 주자 아웃 뒤 1·3루
+73,8,home,Carlos Arroyo,GO,11032170,11045000,1,땅볼 아웃으로 공격 종료
+74,9,away,Jesús Ugueto,1B,11267140,11281000,1,외야 안타 뒤 1루 출루
+75,9,away,Franyer Noria,FO,11317570,11339000,1,외야에서 뜬공 처리
+76,9,away,Bryant Flete,DP,11376750,11386000,1,2루와 1루에서 연속 아웃
+77,9,home,Gabriel Rodriguez,3B,11567550,11593000,1,펜스 앞까지 간 타구 · 3루 슬라이딩과 주자 표시
+78,9,home,Luis Sardiñas,E,11642760,11719000,1,끝내기 실책 · 주자 1명 홈인과 종료표 5–6 대조 · 타점은 리그 합계에서 배분

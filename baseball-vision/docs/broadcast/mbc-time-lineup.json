@@ -1,0 +1,110 @@
+{
+  "autoBoard": true,
+  "teams": {
+    "away": "KT",
+    "home": "SSG"
+  },
+  "lineup": [
+    {
+      "side": "away",
+      "slot": 1,
+      "name": "로하스"
+    },
+    {
+      "side": "away",
+      "slot": 2,
+      "name": "허경민"
+    },
+    {
+      "side": "away",
+      "slot": 3,
+      "name": "강백호"
+    },
+    {
+      "side": "away",
+      "slot": 4,
+      "name": "장성우"
+    },
+    {
+      "side": "away",
+      "slot": 5,
+      "name": "김상수"
+    },
+    {
+      "side": "away",
+      "slot": 6,
+      "name": "최성민"
+    },
+    {
+      "side": "away",
+      "slot": 7,
+      "name": "문상철"
+    },
+    {
+      "side": "away",
+      "slot": 8,
+      "name": "오윤석"
+    },
+    {
+      "side": "away",
+      "slot": 9,
+      "name": "배정대"
+    },
+    {
+      "side": "away",
+      "slot": "P",
+      "name": "소형준"
+    },
+    {
+      "side": "home",
+      "slot": 1,
+      "name": "최지훈"
+    },
+    {
+      "side": "home",
+      "slot": 2,
+      "name": "정준재"
+    },
+    {
+      "side": "home",
+      "slot": 3,
+      "name": "에레디아",
+      "no": "27"
+    },
+    {
+      "side": "home",
+      "slot": 4,
+      "name": "한유섬"
+    },
+    {
+      "side": "home",
+      "slot": 5,
+      "name": "박성한"
+    },
+    {
+      "side": "home",
+      "slot": 6,
+      "name": "오태곤"
+    },
+    {
+      "side": "home",
+      "slot": 7,
+      "name": "최준우"
+    },
+    {
+      "side": "home",
+      "slot": 8,
+      "name": "박지환"
+    },
+    {
+      "side": "home",
+      "slot": 9,
+      "name": "조형우"
+    },
+    {
+      "side": "home",
+      "slot": "P",
+      "name": "문승원"
+    }
+  ]
+}

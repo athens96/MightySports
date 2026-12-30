@@ -1,0 +1,19 @@
+{
+  "format": "pitchlog-reference-1",
+  "home": "에버턴",
+  "away": "옥스퍼드",
+  "teamAliases": {"H": ["Everton"], "A": ["Oxford"]},
+  "title": "EFC Statto · 2017-11-16 · WSL Cup",
+  "url": "https://www.efcstatto.com/women/match-centre/?match=547",
+  "score": [4, 0],
+  "players": [
+    {"side": "H", "name": "Chloe Kelly", "no": "11"},
+    {"side": "H", "name": "Claudia Walker", "no": "9"}
+  ],
+  "goals": [
+    {"side": "H", "minute": "10", "player": "Chloe Kelly"},
+    {"side": "H", "minute": "69", "player": "Claudia Walker"},
+    {"side": "H", "minute": "81", "player": "Chloe Kelly"},
+    {"side": "H", "minute": "83", "player": "Chloe Kelly"}
+  ]
+}

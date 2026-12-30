@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>9회말 한 타석의 기록 · Mighty Sports</title>
+<style>
+  :root {
+    --ink:#172e2b; --muted:#566b64; --green:#086544; --light:#e1f2e8;
+    --line:#d8e1da; --paper:#f3f5ef; --gold:#ffda79; --board:#0c3731;
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+    font-variant-numeric:tabular-nums; color:var(--ink); background:var(--paper);
+  }
+  * {box-sizing:border-box}
+  body {margin:0; word-break:keep-all; line-height:1.55}
+  h1,h2,h3,p {margin:0}
+  h1 {font-size:clamp(25px,3.1vw,37px); letter-spacing:-.05em; line-height:1.2}
+  h2 {font-size:21px; letter-spacing:-.035em}
+  h3 {font-size:16px}
+  button,input {font:inherit; cursor:pointer; color:inherit; accent-color:var(--green)}
+  button {background:white; border:1px solid var(--line); border-radius:9px; padding:8px 14px; font-size:14px; font-weight:650; line-height:1.5}
+  button:hover:not(:disabled) {background:#ecf4e9}
+  button:focus-visible,input:focus-visible {outline:3px solid #d49408; outline-offset:3px}
+  button:disabled {opacity:.42; cursor:default}
+  button.primary,button.primary:hover {background:var(--green); color:white; border-color:var(--green)}
+  .row {display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap}
+  .group {display:flex; align-items:center; gap:9px; flex-wrap:wrap}
+  .page {width:min(1152px,93%); margin:auto}
+  header {padding:18px 0; border-bottom:1px solid #ced9d2}
+  .brand {font-weight:800; font-size:18px; letter-spacing:-.04em}
+  .sub,.small,footer {font-size:14px; color:var(--muted)}
+  .intro {padding:25px 0 20px; align-items:end}
+  .intro p {margin-top:8px}
+  .mode {padding:4px; background:#e1e7df; border-radius:11px; display:flex; align-items:center}
+  .mode button {background:transparent; border:0; padding:8px 16px; color:#435c53}
+  .mode button[aria-pressed="true"] {background:white; color:var(--green); box-shadow:0 1px 4px #112a2014}
+  .layout {display:grid; grid-template-columns:minmax(0,1.95fr) minmax(300px,1fr); gap:18px; align-items:start}
+  .panel {background:white; border:1px solid var(--line); border-radius:18px; overflow:hidden; min-width:0}
+  .board {background:var(--board); color:white; display:grid; grid-template-columns:1fr 1fr; align-items:center; padding:18px 24px 12px; gap:14px}
+  .board .small {color:#bbd8ce; font-size:13px}
+  .inning {font-size:14px; font-weight:650; color:var(--gold)}
+  .teams {margin:12px 0 10px}
+  .team {display:grid; grid-template-columns:1fr auto; align-items:center; gap:8px; font-size:24px; font-weight:700}
+  .team + .team {border-top:1px solid #ffffff30; padding-top:4px}
+  .team span {font-weight:500; margin-left:7px}
+  .team strong {font:700 44px/1.18 ui-monospace,monospace; color:white}
+  .team strong.ahead {color:var(--gold)}
+  .players {font-size:14px; padding-bottom:4px; line-height:1.75}
+  .players b {color:#bbd8ce; margin-right:7px; font-weight:500}
+  figure {margin:0; text-align:center}
+  .diamond {width:100%; height:197px; display:block; margin:auto; overflow:visible}
+  .diamond text {font-family:inherit; font-size:14px; font-weight:650; fill:#f3faf5}
+  .diamond .base {stroke:#fff; fill:var(--board); stroke-width:2}
+  .diamond .active {fill:var(--gold); stroke:var(--gold)}
+  .diamond .unknown {stroke:var(--gold); stroke-dasharray:4 2}
+  .diamond .route {fill:none; stroke:var(--gold); stroke-width:3; stroke-dasharray:6 6; stroke-linecap:round}
+  .diamond .off {display:none}
+  figcaption {min-height:20px; margin:4px 0}
+  .transport {padding:13px 22px; border-bottom:1px solid var(--line)}
+  .transport input {display:block; min-width:100px; flex:1; margin:0}
+  .clock {color:var(--green); font:700 17px ui-monospace,monospace; white-space:nowrap}
+  .transport button {padding:6px 12px}
+  .transport .row {margin-top:10px}
+  .detail {padding:18px 22px 20px}
+  .pill {background:var(--light); color:#075738; border-radius:6px; padding:4px 9px; font-size:13px; font-weight:700}
+  .pill[data-tone="wait"] {background:#fff1cf; color:#815107}
+  .pill[data-tone="update"] {background:#e7eefc; color:#254e98}
+  .evidence {display:grid; grid-template-columns:max-content 1fr; gap:5px 14px; font-size:14px; margin:12px 0 15px}
+  .evidence dt {color:var(--muted); font-weight:650}
+  .evidence dd {margin:0}
+  .timing {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0 0 14px; padding:10px 0; border-block:1px solid var(--line); text-align:center}
+  .timing div+div {border-left:1px solid var(--line)}
+  .timing dt {font-size:12px; color:var(--muted)}
+  .timing dd {font:650 15px/1.5 ui-monospace,monospace; color:var(--green); margin:0}
+  .impact {padding:13px 15px; background:#f2f6f1; border-radius:11px; font-size:14px}
+  .impact strong {font-size:16px}
+  .impact p {font-size:13px; margin-top:5px; color:var(--muted)}
+  .events {padding:17px 14px 16px}
+  .events>div,.events>p {padding:0 8px}
+  .events>p {margin:5px 0 10px; font-size:13px}
+  .events h2 {font-size:18px}
+  ol {margin:0; padding:0; list-style:none}
+  .event {display:grid; width:100%; grid-template-columns:67px 13px 1fr max-content; gap:9px; align-items:center; text-align:left; border:1px solid transparent; min-height:44px; padding:8px}
+  .event .time {font:500 13px ui-monospace,monospace; color:var(--muted)}
+  .event .source {font-size:12px; color:var(--muted); font-weight:500}
+  .dot {border:2px solid #9caea7; width:10px; height:10px; border-radius:50%}
+  .past .dot {background:#78998c; border-color:#78998c}
+  .event[aria-current] {background:var(--light); border-color:#b2d7be; color:#075738}
+  .event[aria-current] .dot {background:var(--green); border-color:var(--green); box-shadow:0 0 0 3px #bfe2cb}
+  .event[aria-current] .time {font-weight:bold; color:var(--green)}
+  .events .note {line-height:1.7; padding-top:13px; border-top:1px solid var(--line); margin:11px 8px 0; padding-inline:0}
+  .report {margin-top:18px; padding:22px; scroll-margin-top:12px}
+  .report h3 {margin-top:20px}
+  .report p {margin-top:6px}
+  .scroll {overflow-x:auto}
+  table {width:100%; border-collapse:collapse; text-align:right; white-space:nowrap; font-size:14px; margin-top:10px}
+  th,td {padding:8px 11px; border-bottom:1px solid var(--line)}
+  thead {background:#f2f6f1; color:var(--muted)}
+  th:first-child,td:first-child {text-align:left}
+  td.total {color:var(--green); font-weight:800}
+  footer {padding:20px 0 30px; font-size:13px}
+  @media(max-width:910px) {
+    .layout {grid-template-columns:1fr}
+    .events ol {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px}
+    .board {padding:14px 20px}
+    .intro {padding:18px 0}
+    .intro p {margin-top:5px}
+  }
+  @media(max-width:620px) {
+    .page {width:94%}
+    .events ol {grid-template-columns:1fr}
+    .board {grid-template-columns:minmax(0,1fr) minmax(0,1fr); padding:15px 12px; gap:8px}
+    .team {font-size:20px}
+    .team strong {font-size:34px}
+    .inning,.board .small,.players {font-size:12px}
+    .diamond {height:auto}
+    .transport,.detail,.report {padding:14px}
+    .group {gap:6px}
+    .transport button {font-size:13px; padding:6px 9px}
+    header .sub {font-size:12px}
+    header button {font-size:13px; padding:6px 9px}
+    header {padding:12px 0}
+    .intro p {font-size:13px}
+    .intro .mode,.intro .mode button {flex:1}
+    .detail h2 {font-size:18px}
+    .impact strong {font-size:15px}
+    .evidence {gap:6px 9px}
+    .brand {font-size:16px}
+    .report h2 {font-size:19px}
+  }
+  @media(prefers-reduced-motion:reduce) { * {scroll-behavior:auto} }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="row">
+    <div class="group">
+      <svg width="29" height="29" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M16 1 31 16 16 31 1 16Z" fill="#086544"/>
+        <path d="m16 8 8 8-8 8-8-8Z" fill="none" stroke="white" stroke-width="1.6"/>
+        <circle cx="16" cy="8" r="3.2" fill="#ffda79"/>
+      </svg>
+      <span class="brand">Mighty Sports</span><span class="sub">가상 경기 시안</span>
+    </div>
+    <button type="button" id="toReport">최종 리포트 보기</button>
+  </header>
+  <main>
+    <section class="row intro" aria-label="재생 방식">
+      <div>
+        <h1>9회말, 한 타석의 기록</h1>
+        <p class="sub">같은 장면에서 당시의 판단과 경기 후 정정된 성적을 비교하세요.</p>
+      </div>
+      <div class="mode" role="group" aria-label="기록 기준">
+        <button id="asKnown" aria-pressed="true">당시 수집</button>
+        <button id="asRevised" aria-pressed="false">정정 반영</button>
+      </div>
+    </section>
+    <div class="layout">
+      <section class="panel" aria-label="경기 상황과 근거">
+        <div class="board">
+          <div>
+            <div id="inning" class="inning"></div>
+            <div class="teams">
+              <div class="team"><div>나루<span class="small">원정</span></div><strong>2</strong></div>
+              <div class="team"><div>해솔<span class="small">홈</span></div><strong id="homeScore"></strong></div>
+            </div>
+            <div class="players"><b>타자</b>4번 한이준 #27<br><b>투수</b>최건우 #51</div>
+            <div class="small" id="pitchCount"></div>
+          </div>
+          <figure>
+            <svg class="diamond" viewBox="0 0 280 208" aria-labelledby="fieldTitle" role="img">
+              <title id="fieldTitle">주자 위치 도식</title>
+              <path d="M140 179 11 64Q140 -43 269 64Z" fill="#145245"/>
+              <path d="M140 179 35 85Q140 -2 245 85Z" fill="#1c6251"/>
+              <path d="M140 179 60 108Q140 42 220 108Z" fill="#28705a"/>
+              <path d="M13 61 140 179 267 61" fill="none" stroke="#8bc3a9" stroke-width="1.6"/>
+              <path d="m140 44 73 67-73 68-73-68Z" fill="#a99167"/>
+              <path d="m140 59 56 52-56 53-56-53Z" fill="#216753"/>
+              <circle cx="140" cy="115" r="9" fill="#b6a379"/>
+              <path d="M135 115h10" stroke="#eee" stroke-width="2"/>
+              <g id="advance" class="off">
+                <path class="route" d="m140 44-73 67 73 68"/>
+                <path class="route" d="m140 179 73-68"/>
+              </g>
+              <path id="second" class="base" d="m140 36 8 8-8 8-8-8Z"/>
+              <path class="base" d="m67 103 8 8-8 8-8-8Z"/>
+              <path id="first" class="base" d="m213 103 8 8-8 8-8-8Z"/>
+              <path id="home" class="base" d="M132 172h16v9l-8 7-8-7Z"/>
+              <text id="secondName" x="140" y="24" text-anchor="middle"></text>
+              <text id="firstName" x="219" y="96" text-anchor="middle"></text>
+              <text id="homeName" x="140" y="204" text-anchor="middle"></text>
+            </svg>
+            <figcaption id="fieldNote" class="small"></figcaption>
+          </figure>
+        </div>
+        <div class="transport">
+          <div class="group">
+            <span id="clock" class="clock"></span>
+            <input id="cursor" type="range" min="0" max="10" value="8" step="1" aria-label="수집 시점">
+            <span id="stepNumber" class="small"></span>
+          </div>
+          <div class="row">
+            <div class="group">
+              <button id="restart">처음부터</button>
+              <button id="prev">이전</button>
+              <button id="play" class="primary">재생</button>
+              <button id="next">다음</button>
+            </div>
+            <span class="small">장면당 3초 · 요약 재생</span>
+          </div>
+        </div>
+        <div class="detail" aria-live="polite" aria-atomic="true">
+          <div class="row"><h2 id="headline"></h2><span id="badge" class="pill"></span></div>
+          <dl class="evidence">
+            <dt>당시 관찰</dt><dd id="observed"></dd>
+            <dt>판단</dt><dd id="decision"></dd>
+          </dl>
+          <dl class="timing" aria-label="선택한 근거의 수집 시각 예시">
+            <div><dt>관련 장면</dt><dd id="sceneAt"></dd></div>
+            <div><dt>근거 도착</dt><dd id="arrivedAt"></dd></div>
+            <div><dt>화면 반영</dt><dd id="publishedAt"></dd></div>
+          </dl>
+          <div class="impact">
+            <div class="row"><span id="lineLabel"></span><strong id="batterLine"></strong></div>
+            <p id="effect"></p>
+          </div>
+        </div>
+      </section>
+      <aside class="panel events" aria-label="이동할 수집 시점">
+        <div class="row"><h2>수집 순서</h2><span class="small">경과 시간</span></div>
+        <p class="small">시점을 선택하면 그때의 근거가 열립니다.</p>
+        <ol id="steps"></ol>
+        <p class="note small" id="modeNote"></p>
+      </aside>
+    </div>
+    <section class="report panel" id="report" hidden tabindex="-1" aria-label="경기 리포트">
+      <div class="row">
+        <h2>해솔 3대2 승리</h2><span class="pill" id="reportVersion"></span>
+      </div>
+      <p class="small" id="summary"></p>
+      <div class="scroll">
+        <table aria-label="이닝별 득점과 팀 기록">
+          <thead><tr><th>팀</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>득점</th><th>안타</th><th>실책</th></tr></thead>
+          <tbody>
+            <tr><th>나루</th><td>0</td><td>1</td><td>0</td><td>0</td><td>0</td><td>1</td><td>0</td><td>0</td><td>0</td><td class="total">2</td><td>7</td><td id="awayErrors"></td></tr>
+            <tr><th>해솔</th><td>0</td><td>0</td><td>0</td><td>1</td><td>0</td><td>0</td><td>1</td><td>0</td><td>1</td><td class="total">3</td><td id="homeHits"></td><td>0</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>해솔 타자 · 관련 선수 발췌</h3>
+      <div class="scroll">
+        <table aria-label="해솔 타자 기록">
+          <thead><tr><th>타순</th><th>등번호</th><th>선수</th><th>타석</th><th>타수</th><th>안타</th><th>득점</th><th>타점</th></tr></thead>
+          <tbody>
+            <tr><th>3번</th><td>12</td><td>박도윤</td><td>4</td><td>4</td><td>2</td><td>0</td><td>1</td></tr>
+            <tr><th>3번 대주자</th><td>8</td><td>서지호</td><td>0</td><td>0</td><td>0</td><td>1</td><td>0</td></tr>
+            <tr><th>4번</th><td>27</td><td>한이준</td><td>4</td><td>4</td><td id="batterHits"></td><td>0</td><td id="batterRbi"></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>나루 투수 · 관련 선수 발췌</h3>
+      <p id="pitcherLine"></p>
+      <p class="small">이전 이닝 성적은 예시로 미리 입력했습니다. 대주자 서지호의 득점은 박도윤의 안타와 구분됩니다.</p>
+    </section>
+  </main>
+  <footer>화면 설계용 가상 데이터입니다. 영상 인식이나 실시간 중계 연결은 수행하지 않습니다. 필드 위치와 이동은 설명용 도식입니다.</footer>
+</div>
+<noscript>수집 시점을 바꾸려면 브라우저에서 자바스크립트를 사용할 수 있어야 합니다.</noscript>
+<script>
+  const moments = [
+    {
+      scene:0, arrival:0, at:0, name:'타석 확인', source:'점수판', title:'2사 2루, 4번 타자 한이준', status:'중계 확인',
+      seen:'9회말 동점. 2루에는 3번 박도윤이 있고 한이준의 카운트는 1볼 2스트라이크입니다.',
+      reason:'명단과 자막으로 타자와 주자를 연결합니다. 앞선 투구는 이 구간의 투구 수에서 제외합니다.'
+    },
+    {
+      scene:2800, arrival:2800, at:3000, name:'대주자 투입', source:'교체 자막', title:'2루 주자가 서지호로 바뀝니다', status:'중계 확인',
+      seen:'3번 박도윤 #12 대신 대주자 서지호 #8을 투입한다는 자막이 나왔습니다.',
+      reason:'3번 타순과 2루 주자를 함께 바꿉니다. 앞선 안타는 박도윤의 기록으로 남습니다.'
+    },
+    {
+      scene:8100, arrival:8500, at:9000, name:'파울', source:'투구·자막', title:'카운트가 같아도 투구는 한 개', status:'중계 확인',
+      seen:'투수의 릴리스와 스윙 뒤에 파울 자막이 보입니다. 점수판은 여전히 1볼 2스트라이크입니다.',
+      reason:'일반 파울로 투구 한 개만 추가합니다. 같은 타석이 이어집니다.'
+    },
+    {
+      scene:24100, arrival:24100, at:24200, name:'두 번째 투구', source:'공·투수', title:'손에서 공이 떨어지는 순간', status:'동작 관찰',
+      seen:'최건우의 손목 앞에서 공 후보를 찾았습니다. 이어지는 프레임에서 홈 쪽으로 움직입니다.',
+      reason:'새 투구를 열고 공을 관찰한 구간을 저장합니다. 볼과 스트라이크 판정은 기다립니다.'
+    },
+    {
+      scene:24500, arrival:24500, at:24600, name:'카메라 전환', source:'공·타자', title:'스윙 직후 공이 화면에서 사라집니다', status:'확인 중',
+      seen:'배트 근처까지 보이던 공이 내야 화면으로 전환되면서 사라집니다. 타자는 1루 쪽으로 뜁니다.',
+      reason:'타구 후보로 남기고 공의 경로는 여기서 끊습니다. 타구의 정확한 도착 위치는 미상입니다.'
+    },
+    {
+      scene:28900, arrival:28900, at:29000, name:'홈 통과', source:'주자·야수', title:'홈을 밟은 주자, 점수는 확인 중', status:'득점 후보',
+      seen:'서지호가 홈을 밟고 한이준이 1루에 도착합니다. 점수판은 아직 2대2입니다.',
+      reason:'관찰한 이동을 기록합니다. 득점 인정 여부와 안타 여부는 각각 확인합니다.'
+    },
+    {
+      scene:29000, arrival:30500, at:31000, name:'점수 갱신', source:'점수판', title:'해솔이 한 점 앞섭니다', status:'득점 확인',
+      seen:'점수판이 해솔 3점으로 바뀐 뒤 세 번 연속 같은 값이 보입니다. 앞서 홈을 밟은 주자는 서지호입니다.',
+      reason:'서지호의 득점을 반영합니다. 한이준의 출루가 안타인지 실책인지는 아직 모릅니다.'
+    },
+    {
+      scene:24100, arrival:34600, at:35000, name:'리플레이', source:'장면 비교', title:'같은 스윙을 다시 보여 줍니다', status:'중복 제외',
+      seen:'재방송 전환 표식이 보이고 직전 타석과 같은 동작이 느린 화면으로 나옵니다.',
+      reason:'직전 투구에 참고 장면으로 연결합니다. 투구 수와 점수는 그대로입니다.'
+    },
+    {
+      scene:29000, arrival:40700, at:41000, name:'안타 자막', source:'결과 자막', title:'중계는 안타와 1타점으로 표시합니다', status:'잠정 기록',
+      seen:'한이준의 이름 옆에 안타와 1타점이 표시됐습니다. 홈팀 점수는 그대로 3점입니다.',
+      reason:'중계 자막을 근거로 한이준의 안타와 타점, 최건우의 피안타를 한 개씩 추가합니다.'
+    },
+    {
+      scene:53400, arrival:53500, at:54000, name:'경기 종료', source:'종료 자막', title:'해솔의 3대2 승리를 확인합니다', status:'경기 종료 확인',
+      seen:'경기 종료 자막과 최종 점수 2대3이 일치합니다. 양 팀의 이닝별 득점 합계도 맞습니다.',
+      reason:'중계 기준 리포트를 만듭니다. 타격 결과는 나중에 대조할 수 있도록 최초 기록을 남깁니다.'
+    },
+    {
+      scene:29000, arrival:1079200, at:1080000, name:'기록 정정', source:'기록지', title:'안타가 유격수 실책으로 바뀝니다', status:'기록지 대조',
+      seen:'경기 후 받은 가상 기록지에 유격수 실책 출루, 타점 없음, 최건우의 자책점 0점이 명시됐습니다.',
+      reason:'같은 플레이의 세 번째 판본을 적용합니다. 서지호의 득점과 해솔의 승리는 유지됩니다.'
+    }
+  ];
+  const get = id => document.getElementById(id);
+  const put = (id, value) => { get(id).textContent = value; };
+  const last = moments.length - 1;
+  let index = Number(get('cursor').value);
+  let revised = false;
+  let timer = null;
+
+  function stamp(ms) {
+    const pad = n => String(n).padStart(2, '0');
+    return pad(Math.floor(ms / 60000)) + ':' + pad(Math.floor(ms / 1000) % 60) + '.' + Math.floor(ms % 1000 / 100);
+  }
+  function stateAt(at, useLatest) {
+    const correction = at >= 1080000 || (useLatest && at >= 29000);
+    const scored = correction || at >= 31000;
+    const classified = correction || at >= 41000;
+    const hit = classified && !correction ? 1 : 0;
+    return {
+      runner: at < 3000 ? '박도윤' : '서지호',
+      pitches: Number(at >= 9000) + Number(at >= 24200),
+      moved: at >= 29000, ended: at >= 54000,
+      correction, scored, classified, homeScore: scored ? 3 : 2,
+      homeHits: 8 + hit, awayErrors: Number(correction),
+      batterHits: 1 + hit, batterRbi: hit, pitcherHits: 1 + hit
+    };
+  }
+  const items = moments.map((m, i) => {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.className = 'event';
+    for (const [name, label] of [['time',stamp(m.at)], ['dot',''], ['label',m.name], ['source',m.source]]) {
+      const span = document.createElement('span');
+      span.className = name;
+      span.textContent = label;
+      button.append(span);
+    }
+    button.addEventListener('click', () => select(i));
+    row.append(button);
+    get('steps').append(row);
+    return button;
+  });
+  get('cursor').max = last;
+
+  function render() {
+    const m = moments[index];
+    const s = stateAt(m.at, revised);
+    const late = s.correction && m.at < 1080000;
+    get('cursor').value = index;
+    get('cursor').setAttribute('aria-valuetext', stamp(m.at) + ' ' + m.name);
+    put('clock', stamp(m.at));
+    put('stepNumber', (index + 1) + ' / ' + moments.length);
+    get('prev').disabled = index === 0;
+    get('next').disabled = index === last;
+    get('asKnown').setAttribute('aria-pressed', String(!revised));
+    get('asRevised').setAttribute('aria-pressed', String(revised));
+    put('modeNote', revised
+      ? '정정 반영은 선택한 장면까지 일어난 일에 최신 판정을 적용합니다. 뒤에 나온 장면은 앞당기지 않습니다.'
+      : '당시 수집은 그때까지 들어온 정보만 보여 줍니다. 안타 자막 시점에서 정정 반영을 선택해 보세요.');
+    items.forEach((item,i) => {
+      item.classList.toggle('past',i < index);
+      if (i === index) item.setAttribute('aria-current','step');
+      else item.removeAttribute('aria-current');
+    });
+    put('inning', s.ended ? '경기 종료 · 해솔 승' : s.scored ? '9회말 · 2사 · 종료 확인 중' :
+      m.at >= 24600 ? '9회말 · 2사 · 타구 처리 중' : '9회말 · 2사 · 1볼 2스트라이크');
+    put('homeScore', s.homeScore);
+    get('homeScore').classList.toggle('ahead',s.scored);
+    put('pitchCount','이 구간의 투구 ' + s.pitches + '개');
+    get('advance').classList.toggle('off',!s.moved);
+    get('second').setAttribute('class', s.moved ? 'base' : m.at >= 24600 ? 'base unknown' : 'base active');
+    for (const base of ['first','home']) {
+      get(base).setAttribute('class', s.scored ? 'base active' : s.moved ? 'base unknown' : 'base');
+    }
+    put('secondName', s.moved ? '' : s.runner);
+    put('firstName', s.moved ? '한이준' : '');
+    put('homeName', s.moved ? s.runner : '');
+    put('fieldNote', s.moved ? '점선은 진루 추정 경로' : m.at >= 24600 ? '마지막 확인 위치 · 2루' : '2루 주자 · ' + s.runner);
+    put('fieldTitle', s.moved ? '서지호 홈 통과, 한이준 1루 도착. 경로는 추정' : s.runner + '의 마지막 확인 위치는 2루');
+    put('headline',late ? '결승 득점 장면은 실책 출루로 정정됐습니다' : m.title);
+    put('badge',late ? '경과 18분 정정' : m.status);
+    get('badge').dataset.tone = s.correction ? 'update' : m.at >= 24600 && !s.classified ? 'wait' : 'ok';
+    put('observed',m.seen);
+    put('sceneAt',stamp(m.scene));
+    put('arrivedAt',stamp(m.arrival));
+    put('publishedAt',stamp(m.at));
+    put('decision',late
+      ? '경과 18분에 대조한 기록지 기준으로 서지호의 득점과 한이준의 실책 출루를 적용합니다. 타점은 없습니다.'
+      : m.reason);
+    put('lineLabel',s.classified ? '한이준 · 경기 누적' : '한이준 · 직전 타석까지');
+    put('batterLine', (s.classified ? 4 : 3) + '타수 ' + s.batterHits + '안타 ' + s.batterRbi + '타점');
+    put('effect',s.correction ? '안타와 피안타, 타점은 각 1개 감소합니다. 나루의 실책은 1개 늘고 점수는 유지됩니다.'
+      : s.classified ? '해솔 안타 9개 · 나루 실책 0개 · 최건우 피안타 2개'
+      : s.scored ? '서지호 득점 1개를 반영했습니다. 이번 타석의 안타와 타점은 보류합니다.'
+      : '이번 타석의 결과가 확인되면 타자와 투수의 성적을 함께 갱신합니다.');
+    get('report').hidden = !s.ended;
+    if (s.ended) {
+      put('reportVersion',s.correction ? '정정 리포트 · 기록지 대조' : '첫 리포트 · 중계 기준');
+      put('summary',s.correction ? '9회말 2사 2루에서 유격수 실책으로 서지호가 득점했습니다. 한이준에게 타점은 없습니다.'
+        : '9회말 2사 2루에서 서지호가 득점했습니다. 중계는 한이준에게 안타와 1타점을 기록했습니다.');
+      for (const id of ['awayErrors','homeHits','batterHits','batterRbi']) put(id,s[id]);
+      put('pitcherLine','최건우 #51 · 아웃 2개(⅔이닝) · 피안타 ' + s.pitcherHits + '개 · 1실점 · 자책점 ' + (s.correction ? '0점(기록지 확인)' : '확인 중'));
+    }
+  }
+  function stop() {
+    clearInterval(timer);
+    timer = null;
+    put('play','재생');
+  }
+  function select(i) {
+    stop();
+    index = Math.max(0,Math.min(last,i));
+    render();
+  }
+  get('play').addEventListener('click', () => {
+    if (timer !== null) return stop();
+    if (index === last) select(0);
+    put('play','일시정지');
+    timer = setInterval(() => {
+      index++;
+      render();
+      if (index === last) stop();
+    }, 3000);
+  });
+  get('prev').addEventListener('click', () => select(index - 1));
+  get('next').addEventListener('click', () => select(index + 1));
+  get('restart').addEventListener('click', () => select(0));
+  get('cursor').addEventListener('input', e => select(Number(e.target.value)));
+  get('asKnown').addEventListener('click', () => { revised = false; select(index); });
+  get('asRevised').addEventListener('click', () => { revised = true; select(index); });
+  get('toReport').addEventListener('click', () => {
+    select(last);
+    get('report').focus({preventScroll:true});
+    get('report').scrollIntoView({block:'start'});
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+  render();
+</script>
+</body>
+</html>

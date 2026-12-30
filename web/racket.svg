@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 270" fill="none">
+ <defs>
+  <linearGradient id="surface" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#5d94cc"/><stop offset="1" stop-color="#3279aa"/></linearGradient>
+  <pattern id="net" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 0H6V6" stroke="#ceecff" stroke-opacity=".36"/></pattern>
+ </defs>
+ <g transform="matrix(.99 -.28 .43 .85 -72 116)">
+  <path d="M0 0H420V193H0Z" fill="url(#surface)" fill-opacity=".45"/>
+  <g stroke="#aeeaff" stroke-width="2.2" stroke-opacity=".92">
+   <rect width="420" height="193"/>
+   <path d="M0 24H420M0 169H420M97 24V169M323 24V169M97 96.5H323M0 96.5H5M415 96.5H420"/>
+  </g>
+  <path d="M210-15H218V205H210z" fill="#07244f" opacity=".4"/>
+  <path d="M210-15 l8-18 V187l-8 18Z" fill="#10385f"/>
+  <path d="M210-15 l8-18 V187l-8 18Z" fill="url(#net)" stroke="#c0eaff" stroke-width=".9"/>
+  <path d="M218-33V187" stroke="#e0f3ff" stroke-width="2.8"/>
+  <path d="M110 33Q250 152 365 146L413 126" stroke="#e8ff86" stroke-width="2.7" stroke-dasharray="6 5"/>
+  <circle cx="365" cy="146" r="5" fill="#edfda8"/>
+ </g>
+ <g stroke-width="2.1" stroke="#093757">
+  <circle cx="142" cy="193" r="8" fill="#f7bd93"/><circle cx="340" cy="119" r="8" fill="#98e8fd"/>
+ </g>
+ <circle cx="230" cy="154" r="13" fill="#e0fa6c" opacity=".19"/><circle cx="230" cy="154" r="6" fill="#eeff8c"/>
+</svg>

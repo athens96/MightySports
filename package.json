@@ -1,0 +1,27 @@
+{
+  "name": "mighty-sports",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 start.py",
+    "check": "python3 start.py --check",
+    "test": "python3 tools/test_js.py studio",
+    "format": "prettier --write web/*.mjs tools/*.mjs web/*.css web/*.html tests/*.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "fake-indexeddb": "^6.1.0",
+    "jsdom": "26.1.0",
+    "prettier": "^3.6.2"
+  },
+  "prettier": {
+    "printWidth": 115,
+    "singleQuote": true,
+    "semi": false,
+    "trailingComma": "none"
+  },
+  "dependencies": {
+    "mediabunny": "1.66.8"
+  }
+}

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-CODE_HASH'; style-src 'sha256-STYLE_HASH'">
+<title>한 경기 복기 · Mighty Sports</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 13h5l3-10 5 18 3-11 2 3h4"/></svg> Mighty Sports <i></i> <span id="sport"></span></div>
+  <h1 id="teams"></h1>
+  <span id="duration"></span>
+</header>
+<main>
+  <section id="bar" aria-label="복기하는 장면 선택">
+    <label>대상<select id="team"><option value="">양쪽 모두</option></select></label>
+    <label>해설<select id="kind">
+      <option value="">전체 해설</option><option value="good">잘한 점</option><option value="caution">주의할 점</option><option value="next">다음 수</option>
+      <option value="dialogue">질문과 결과</option><option value="repeat">반복된 전개</option><option value="duel">양쪽의 대응</option>
+    </select></label>
+    <span class="space"></span>
+    <span id="index"></span>
+    <button id="auto" aria-pressed="false">자동 넘김</button>
+  </section>
+  <nav aria-label="시간순으로 넘기기">
+    <button id="back" aria-label="이전 해설">‹</button>
+    <input id="seek" type="range" min="1" value="1" step="1" aria-label="해설 순서">
+    <button id="forward" aria-label="다음 해설">›</button>
+  </nav>
+  <section id="none" hidden><h2>이 조건에 맞는 해설이 없습니다.</h2><button id="reset">전체 해설로</button></section>
+  <article id="story" hidden>
+    <div class="intro">
+      <div class="meta">
+        <time id="time"></time><span id="period"></span><strong id="focus"></strong><span id="score"></span>
+      </div>
+      <p id="steps" aria-label="시간순 전개" hidden></p>
+      <div class="reading">
+        <span id="badge"></span>
+        <p id="line" aria-live="polite" aria-atomic="true"></p>
+      </div>
+      <div id="prompt" hidden>
+        <div><b id="ask"></b><p id="context"></p></div>
+        <div role="group" aria-labelledby="ask"><button id="pick0"></button><button id="pick1"></button></div>
+      </div>
+      <div id="decision" role="status" hidden><b id="verdict"></b><p id="explanation"></p></div>
+      <div class="related">
+        <button id="answer" hidden>이후 전개 보기 →</button>
+        <button id="question" hidden>← 질문으로</button>
+        <button id="earlier" hidden>← 지난 장면으로</button>
+        <button id="overlay" aria-pressed="false" hidden>제안과 실제 경로</button>
+        <a id="clip" target="_blank" rel="noopener noreferrer" hidden>무음 영상으로 보기 ↗</a>
+        <button id="area" aria-pressed="false" hidden>확대해서 비교</button>
+      </div>
+    </div>
+    <div class="body">
+      <section class="stage" aria-label="판독 당시의 전술판">
+        <div class="boards">
+          <figure id="pair" hidden>
+            <figcaption><b id="first"></b><span id="from"></span></figcaption>
+            <canvas id="left" width="820" height="548" aria-label="이전 전술판"></canvas>
+          </figure>
+          <figure id="picture" hidden>
+            <figcaption><b id="last"></b><span id="to"></span></figcaption>
+            <canvas id="right" width="820" height="548" aria-label="선택한 시점의 전술판"></canvas>
+          </figure>
+          <p id="absent" hidden>이 장면에는 확인한 위치가 없습니다.</p>
+        </div>
+        <div class="legend"><span id="legend"></span><span id="notes"></span></div>
+        <div id="same" hidden><h3 id="type"></h3><p id="change"></p><p id="hint"></p></div>
+        <div id="duel" hidden></div>
+      </section>
+      <section class="why">
+        <div><span id="state"></span><h2 id="phase"></h2></div>
+        <div id="also"></div>
+        <details id="extra" open><summary>판독 근거</summary><ul id="facts"></ul></details>
+        <div id="origin"></div>
+      </section>
+    </div>
+  </article>
+  <details id="browse"><summary>장면 목록 펼치기 <span>이후 해설도 표시됩니다</span></summary><div id="list"></div></details>
+</main>
+<footer>
+  <p>저장된 경기 기록을 순서대로 읽은 해설입니다. 시각은 원본 영상 기준이며 거리와 전술은 관측한 범위의 추정입니다. 좌우 화살표로 장면을 넘길 수 있습니다.</p>
+  <p id="credits" hidden>자료 제공 <a href="https://archive.org/details/snafuinfinitysoccer-boys_090924-vs-wakefield" target="_blank" rel="noopener noreferrer">Belmont Media Center · Belmont vs Wakefield</a> · 2024. 9. 9. · CC0 · 영상에서 추정한 선수와 공의 위치</p>
+</footer>
+<script type="application/json" id="book">/*BOOK*/</script>
+<script>/*CODE*/</script>
+</body>
+</html>

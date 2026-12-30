@@ -1,0 +1,440 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { JSDOM } from 'jsdom'
+import { createWatch } from '../web/watch.mjs'
+import { separate, fieldLimit } from '../web/watch-layout.mjs'
+
+function room(t, { sport = 'soccer', store, blocked = false, image } = {}) {
+  const dom = new JSDOM('<main><article><section></section></article></main>', {
+    pretendToBeVisual: true,
+    url: 'https://test.invalid'
+  })
+  const win = dom.window,
+    doc = win.document
+  t.after(() => win.close())
+  const $ = (id) => doc.getElementById('watch' + id)
+  if (blocked)
+    Object.defineProperty(win, 'localStorage', {
+      get() {
+        throw new win.DOMException('disabled', 'SecurityError')
+      }
+    })
+  if (store) win.localStorage.setItem('sports-vision.watch-layout.v1', store)
+  const player = doc.querySelector('article'),
+    stage = doc.querySelector('section')
+  const jumps = []
+  const watch = createWatch({ doc, player, stage, sport, image, seek: (time) => jumps.push(time) })
+  const hud = $('Broadcast'),
+    upper = hud.querySelector('.sv-hud-top'),
+    lower = hud.querySelector('.sv-hud-bottom')
+  // JSDOM has no CSS layout. Model the safe rectangle below the broadcast strip,
+  // including a player that does not start at the viewport origin.
+  const area = { width: 960, height: 460 }
+  const box = (element, values) => {
+    for (const k in values) Object.defineProperty(element, k, { get: () => values[k](), configurable: true })
+  }
+  hud.getBoundingClientRect = () => ({ left: 30, top: 50, width: area.width + 40, height: area.height + 110 })
+  upper.getBoundingClientRect = () => ({ left: 50, top: 70, bottom: 130, height: 60 })
+  box(hud, { clientWidth: () => area.width + 40, clientHeight: () => area.height + 110 })
+  box(upper, { offsetTop: () => 20, offsetHeight: () => 60 })
+  box(lower, {
+    offsetLeft: () => 20,
+    offsetTop: () => 90,
+    offsetWidth: () => area.width,
+    offsetHeight: () => area.height
+  })
+  lower.getBoundingClientRect = () => ({ left: 50, top: 140, width: area.width, height: area.height })
+  for (const [id, w, h] of [
+    ['Speech', 480, 120],
+    ['Brief', 480, 80],
+    ['Wrapup', 480, 160],
+    ['Mini', 210, 190]
+  ]) {
+    const el = $(id)
+    box(el, { offsetWidth: () => (el.hidden ? 0 : w), offsetHeight: () => (el.hidden ? 0 : h) })
+    el.getBoundingClientRect = () => ({
+      left: 50 + Number.parseFloat(el.style.left || (id === 'Mini' ? area.width - w : 0)),
+      top: 140 + Number.parseFloat(el.style.top || area.height - h),
+      width: w,
+      height: h
+    })
+  }
+  function cue(t = 10, extra = {}, options = {}) {
+    watch.update(
+      t,
+      () => ({
+        t,
+        at: t,
+        start: t - 2,
+        sport,
+        scene: 1,
+        sides: [
+          { id: 'H', name: '블루' },
+          { id: 'A', name: '옐로' }
+        ],
+        side: 'H',
+        state: '공격',
+        key: 'move',
+        phase: '공격',
+        good: '빈 공간을 잘 봤어요',
+        facts: ['왼쪽'],
+        ...extra
+      }),
+      { playing: true, force: true, ...options }
+    )
+  }
+  const pointer = (target, type, clientX, clientY) =>
+    target.dispatchEvent(
+      new win.MouseEvent('pointer' + type, { button: 0, clientX, clientY, bubbles: true, cancelable: true })
+    )
+  const adjust = (key, value) => {
+    const input = $('Layout' + key)
+    input.value = String(value)
+    input.dispatchEvent(new win.Event('input', { bubbles: true }))
+    input.dispatchEvent(new win.Event('change', { bubbles: true }))
+  }
+  const anchor = (x, y) => $('LayoutPanel').querySelector(`[data-anchor="${x},${y}"]`)
+  const choose = (key) => $('LayoutPanel').querySelector(`[data-layout-card="${key}"]`).click()
+  const escape = () =>
+    doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  cue()
+  watch.enter(false)
+  return { $, win, doc, hud, lower, area, watch, cue, jumps, pointer, adjust, anchor, choose, escape }
+}
+
+test('해설과 미니 경기장의 배치·크기·투명도를 따로 설정하고 재입장과 종목 전환 때 복원한다', (t) => {
+  const { $, win, lower, watch, cue, anchor, adjust, choose, jumps } = room(t)
+  assert.ok($('Layout'), '전체 화면 배치 버튼')
+  assert.ok($('LayoutPanel').hidden)
+  $('Settings').click()
+  $('Layout').click()
+  assert.equal($('Settings').getAttribute('aria-expanded'), 'false')
+  assert.equal($('Layout').getAttribute('aria-expanded'), 'true')
+  assert.equal($('LayoutPanel').hidden, false)
+  assert.equal($('LayoutAuto').getAttribute('aria-pressed'), 'true')
+  anchor(0, 0).click()
+  adjust('Size', 125)
+  adjust('Transparency', 40)
+  assert.equal($('Speech').style.top, '0px')
+  assert.equal(lower.style.getPropertyValue('--sv-text-opacity'), '0.6')
+  assert.equal(lower.style.getPropertyValue('--sv-text-scale'), '1.25')
+  choose('mini')
+  assert.equal($('LayoutTransparency').value, '0')
+  assert.equal($('LayoutSize').value, '100')
+  adjust('Size', 85)
+  adjust('Transparency', 15)
+  anchor(1, 0.5).click()
+  assert.equal($('Mini').style.left, '750px')
+  assert.equal($('Mini').style.top, '135px')
+  assert.equal(lower.style.getPropertyValue('--sv-mini-opacity'), '0.85')
+  $('LayoutDone').click()
+  assert.ok($('LayoutPanel').hidden)
+  $('Views').querySelector('[data-watch-view="tilt"]').click()
+  assert.equal($('Views').querySelector('[aria-pressed="true"]').textContent, '3D')
+  cue(11)
+  watch.leave()
+  assert.ok(!$('Desk').hidden)
+  watch.enter(false)
+  assert.equal($('Speech').style.top, '0px')
+  assert.equal($('Mini').style.top, '135px')
+  assert.deepEqual(jumps, [])
+  const store = win.localStorage.getItem('sports-vision.watch-layout.v1')
+  assert.ok(store)
+  for (const sport of ['soccer', 'baseball', 'basketball', 'tennis']) {
+    const other = room(t, { sport, store })
+    other.$('Layout').click()
+    other.choose('text')
+    assert.equal(other.$('LayoutSize').value, '125')
+    assert.equal(other.$('LayoutTransparency').value, '40')
+    other.choose('mini')
+    assert.equal(other.$('LayoutSize').value, '85')
+    assert.equal(other.anchor(1, 0.5).getAttribute('aria-pressed'), 'true')
+    other.$('LayoutReset').click()
+    assert.equal(other.$('LayoutSize').value, '100')
+    assert.equal(other.$('LayoutTransparency').value, '0')
+    assert.equal(other.$('LayoutAuto').getAttribute('aria-pressed'), 'true')
+    other.choose('text')
+    assert.equal(other.$('LayoutTransparency').value, '0')
+    assert.equal(other.lower.classList.contains('sv-placed'), false)
+  }
+})
+
+test('버튼은 그대로 쓰고 카드만 끌어 옮긴다. 화면 밖은 제한하고 드래그 취소는 복원한다', (t) => {
+  const { $, win, doc, area, pointer, cue, watch } = room(t)
+  const camera = $('Views').querySelector('[data-watch-view="follow"]')
+  pointer(camera, 'down', 830, 445)
+  pointer(doc, 'move', 100, 100)
+  pointer(doc, 'up', 100, 100)
+  camera.click()
+  assert.equal(camera.getAttribute('aria-pressed'), 'true')
+  assert.equal(win.localStorage.getItem('sports-vision.watch-layout.v1'), null)
+  const drag = (x, y, finish = 'up') => {
+    const { left, top } = $('Mini').getBoundingClientRect()
+    pointer($('Mini'), 'down', left + 15, top + 60)
+    pointer(doc, 'move', x + 15, y + 60)
+    pointer(doc, finish, x + 15, y + 60)
+  }
+  drag(425, 140)
+  assert.equal($('Mini').style.left, '375px')
+  assert.equal($('Mini').style.top, '0px')
+  const saved = win.localStorage.getItem('sports-vision.watch-layout.v1')
+  assert.ok(saved)
+  drag(-1000, -1000, 'cancel')
+  assert.equal($('Mini').style.left, '375px')
+  assert.equal(win.localStorage.getItem('sports-vision.watch-layout.v1'), saved)
+  area.width = 1220
+  cue(12)
+  assert.equal($('Mini').style.left, '505px')
+  drag(2000, 2000)
+  assert.equal($('Mini').style.left, '1010px')
+  assert.equal($('Mini').style.top, '270px')
+  drag(-500, -900)
+  assert.equal($('Mini').style.left, '0px')
+  assert.equal($('Mini').style.top, '0px')
+  // A stale pointer must not commit when a watch is disposed.
+  pointer($('Mini'), 'down', 63, 200)
+  pointer(doc, 'move', 532, 355)
+  const last = win.localStorage.getItem('sports-vision.watch-layout.v1')
+  watch.dispose()
+  pointer(doc, 'up', 580, 360)
+  assert.equal(win.localStorage.getItem('sports-vision.watch-layout.v1'), last)
+})
+
+test('해설이 대기 설명으로 바뀌어도 유지되고, 근거·최근 장면을 읽을 때 배치가 방해하지 않는다', (t) => {
+  const { $, watch, cue, lower, anchor, adjust, escape } = room(t)
+  $('Layout').click()
+  anchor(0.5, 0).click()
+  adjust('Transparency', 35)
+  escape()
+  assert.ok($('LayoutPanel').hidden)
+  assert.equal(watch.active, true)
+  assert.equal($('Speech').style.left, '240px')
+  $('Why').click()
+  assert.ok(!$('Facts').hidden)
+  assert.ok(!lower.classList.contains('sv-placed'))
+  escape()
+  assert.ok($('Facts').hidden)
+  assert.ok(lower.classList.contains('sv-placed'))
+  $('History').click()
+  assert.ok(!$('Log').hidden)
+  assert.ok(!lower.classList.contains('sv-placed'))
+  $('Layout').click()
+  assert.ok($('Log').hidden)
+  assert.equal($('Speech').style.left, '240px')
+  $('Clean').click()
+  assert.ok($('LayoutPanel').hidden)
+  assert.ok($('Mini').hidden)
+  $('Clean').click()
+  cue(13, { scene: null, wait: '경기 외 화면' })
+  assert.ok(!$('Brief').hidden)
+  assert.equal($('Brief').style.left, '240px')
+  assert.equal($('Brief').style.top, '0px')
+  assert.equal(lower.style.getPropertyValue('--sv-text-opacity'), '0.65')
+  watch.reset(true)
+  cue(25)
+  assert.equal($('Speech').style.left, '240px')
+})
+
+test('저장이 막히거나 잘못된 값이 들어와도 기본값을 제공하고 그 경기에서 조절할 수 있다', (t) => {
+  for (const opts of [
+    { blocked: true },
+    { store: '{' },
+    { store: '{"mini":null,"text":{"size":"0","anchor":["x",2],"transparency":null}}' }
+  ]) {
+    const { $, watch, adjust, anchor } = room(t, opts)
+    $('Layout').click()
+    assert.equal($('LayoutSize').value, '100')
+    assert.equal($('LayoutTransparency').value, '0')
+    assert.equal($('LayoutAuto').getAttribute('aria-pressed'), 'true')
+    anchor(0, 0).click()
+    adjust('Size', 115)
+    adjust('Transparency', 55)
+    watch.leave()
+    watch.enter(false)
+    $('Layout').click()
+    assert.equal($('LayoutSize').value, '115')
+    assert.equal($('LayoutTransparency').value, '55')
+    assert.equal(anchor(0, 0).getAttribute('aria-pressed'), 'true')
+  }
+})
+
+test('공 피하기는 위치를 지정하지 않은 카드에만 적용되고 자동 복원 시 크기와 투명도를 유지한다', (t) => {
+  let point = [0.1, 0.94]
+  const image = () => ({
+    node: { getBoundingClientRect: () => ({ left: 50, top: 140, width: 960, height: 460 }) },
+    aspect: 96 / 46,
+    point
+  })
+  const { $, cue, anchor, adjust, choose, lower } = room(t, { image })
+  $('Layout').click()
+  anchor(0, 1).click()
+  adjust('Transparency', 30)
+  adjust('Size', 105)
+  $('LayoutDone').click()
+  cue(12)
+  assert.equal($('Speech').style.top, '340px')
+  assert.equal($('Mini').style.top, '270px')
+  point = [0.98, 0.93]
+  cue(13)
+  assert.equal($('Speech').style.top, '340px')
+  assert.equal($('Mini').style.top, '0px')
+  $('Layout').click()
+  choose('text')
+  $('LayoutAuto').click()
+  assert.equal($('LayoutTransparency').value, '30')
+  assert.equal($('LayoutSize').value, '105')
+  assert.notEqual(lower.style.getPropertyValue('--watch-shift'), '-270px')
+})
+
+test('좁은 세로·가로와 큰 화면에서 두 카드의 9×9 위치를 모두 대조한다', () => {
+  const grid = [0, 0.5, 1].flatMap((x) => [0, 0.5, 1].map((y) => [x, y]))
+  for (const [w, h, sw, sh, mw, mh] of [
+    [304, 145, 186, 145, 108, 115],
+    [365, 590, 365, 170, 175, 163],
+    [466, 183, 320, 183, 136, 132],
+    [790, 235, 560, 130, 220, 185],
+    [930, 520, 500, 175, 209, 222],
+    [1380, 660, 700, 148, 302, 274],
+    [1880, 881, 1120, 280, 634, 486]
+  ]) {
+    function box([u, v], width, height) {
+      return { x: Math.round((w - width) * u), y: Math.round((h - height) * v), w: width, h: height }
+    }
+    for (const a of grid)
+      for (const b of grid)
+        for (const flip of [false, true]) {
+          const speech = box(a, sw, sh),
+            field = box(b, mw, mh)
+          const [first, second] = flip ? [field, speech] : [speech, field]
+          const initial = { ...first }
+          separate(first, second, w, h)
+          assert.ok(
+            speech.x + sw + 10 <= field.x ||
+              field.x + mw + 10 <= speech.x ||
+              speech.y + sh + 10 <= field.y ||
+              field.y + mh + 10 <= speech.y
+          )
+          for (const c of [speech, field]) {
+            assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= w && c.y + c.h <= h)
+          }
+          if (
+            initial.x >= second.w + 10 ||
+            w - initial.x - initial.w >= second.w + 10 ||
+            initial.y >= second.h + 10 ||
+            h - initial.y - initial.h >= second.h + 10
+          )
+            assert.deepEqual(first, initial)
+        }
+  }
+})
+
+test('같은 자리에 놓으면 마지막으로 직접 지정한 카드가 우선이고 숨긴 카드를 위한 공간은 남기지 않는다', (t) => {
+  const { $, choose, anchor, win, cue } = room(t)
+  $('Layout').click()
+  anchor(1, 1).click()
+  choose('mini')
+  anchor(1, 1).click()
+  assert.equal($('Mini').style.left, '750px')
+  assert.equal($('Mini').style.top, '270px')
+  const saved = win.localStorage.getItem('sports-vision.watch-layout.v1')
+  assert.notDeepEqual([$('Speech').style.left, $('Speech').style.top], ['480px', '340px'])
+  $('MapToggle').click()
+  cue(13)
+  assert.ok($('Mini').hidden)
+  assert.deepEqual([$('Speech').style.left, $('Speech').style.top], ['480px', '340px'])
+  $('MapToggle').click()
+  cue(14)
+  assert.equal(win.localStorage.getItem('sports-vision.watch-layout.v1'), saved)
+  assert.notDeepEqual([$('Speech').style.left, $('Speech').style.top], ['480px', '340px'])
+  choose('text')
+  anchor(1, 1).click()
+  assert.deepEqual([$('Speech').style.left, $('Speech').style.top], ['480px', '340px'])
+  assert.notDeepEqual([$('Mini').style.left, $('Mini').style.top], ['750px', '270px'])
+})
+
+test('투명도만 바꾸면 원래의 자동 배치를 그대로 사용하고 기본 화면에 배치 효과를 남기지 않는다', (t) => {
+  const { $, lower, adjust, watch, anchor, cue } = room(t)
+  $('Layout').click()
+  adjust('Transparency', 75)
+  assert.equal($('LayoutTransparencyValue').value, '75%')
+  assert.equal(lower.style.getPropertyValue('--sv-text-opacity'), '0.25')
+  assert.ok(!lower.classList.contains('sv-placed'))
+  anchor(1, 0).click()
+  cue(10.7, {}, { playing: false, endLabel: '영상 끝', startTime: 0 })
+  assert.ok(!$('Wrapup').hidden)
+  assert.deepEqual([$('Wrapup').style.left, $('Wrapup').style.top], ['480px', '0px'])
+  watch.leave()
+  assert.equal($('Wrapup').style.left, '')
+  assert.equal($('Wrapup').style.top, '')
+  assert.equal($('Wrapup').parentElement, $('Desk'))
+})
+
+test('세로 화면은 두 카드를 위아래로 놓을 수 있으면 미니 경기장 확대 폭을 보존한다', () => {
+  assert.equal(fieldLimit(364, 553, 50, true), 364)
+  assert.equal(fieldLimit(297, 430, 50, true), 297)
+  assert.equal(fieldLimit(304, 140, 50, true), 124)
+  assert.equal(fieldLimit(304, 140, 50, false), 138)
+  for (let width = 290; width <= 1700; width += 17)
+    for (let height = 135; height <= 970; height += 13) {
+      const extra = width < 740 ? 50 : height < 310 ? 72 : 90
+      const w = fieldLimit(width, height, extra, true)
+      const h = Math.ceil(((w - 12) * 296) / 456) + extra
+      assert.ok(w <= width && w >= 108)
+      assert.ok(width - w - 10 >= 170 || height - h - 10 >= 130)
+    }
+})
+
+test('손가락으로 긴 해설 본문은 스크롤하고 제목은 끌 수 있고 조절 중인 값은 종료할 때 저장한다', (t) => {
+  const { $, doc, win, watch } = room(t)
+  const speech = $('Speech'),
+    kicker = speech.querySelector('.sv-kicker')
+  Object.defineProperty(speech, 'scrollHeight', { value: 380 })
+  Object.defineProperty(speech, 'clientHeight', { value: 120 })
+  const touch = (el, type, x, y, id = 4) => {
+    const event = new win.MouseEvent('pointer' + type, { clientX: x, clientY: y, bubbles: true, cancelable: true })
+    Object.defineProperties(event, { pointerType: { value: 'touch' }, pointerId: { value: id } })
+    el.dispatchEvent(event)
+  }
+  touch($('Comment'), 'down', 70, 530)
+  touch(doc, 'move', 70, 280)
+  touch(doc, 'up', 70, 280)
+  assert.equal(speech.style.top, '')
+  touch(kicker, 'down', 76, 499)
+  touch(doc, 'move', 80, 281, 9)
+  assert.equal(speech.style.top, '')
+  touch(doc, 'move', 76, 159)
+  touch(doc, 'up', 76, 159)
+  assert.equal(speech.style.top, '0px')
+  $('Layout').click()
+  const size = $('LayoutSize')
+  size.value = '140'
+  size.dispatchEvent(new win.Event('input', { bubbles: true }))
+  assert.equal($('LayoutSizeValue').value, '140%')
+  assert.equal($('LayoutSize').getAttribute('aria-valuetext'), '140%')
+  watch.leave()
+  watch.enter(false)
+  $('Layout').click()
+  assert.equal($('LayoutSize').value, '140')
+  assert.equal($('Speech').style.top, '0px')
+  assert.ok(!doc.querySelector('.sv-dragging'))
+})
+
+test('선택한 칸에서 방향키로 위치를 조절해도 영상은 이동하지 않는다', (t) => {
+  const { $, win, doc, anchor, jumps } = room(t)
+  $('Layout').click()
+  anchor(0.5, 0.5).focus()
+  for (const [key, x, y] of [
+    ['ArrowRight', 1, 0.5],
+    ['ArrowDown', 1, 1],
+    ['ArrowRight', 1, 1],
+    ['ArrowUp', 1, 0.5],
+    ['ArrowLeft', 0.5, 0.5]
+  ]) {
+    const e = new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+    doc.activeElement.dispatchEvent(e)
+    assert.equal(e.defaultPrevented, true)
+    assert.equal(doc.activeElement, anchor(x, y))
+    assert.equal(anchor(x, y).getAttribute('aria-pressed'), 'true')
+  }
+  assert.deepEqual(jumps, [])
+})

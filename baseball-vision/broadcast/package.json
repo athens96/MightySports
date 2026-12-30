@@ -1,0 +1,23 @@
+{
+  "name": "bbvision-broadcast",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "game": "node analyze-game.mjs",
+    "build:vision": "node prepare-vision.mjs",
+    "test": "python3 ../../tools/test_js.py baseball",
+    "test:vision": "npm run bundle && node --test --test-concurrency=1 tests/*.integration.mjs",
+    "fixture": "node tests/make-fixture.mjs",
+    "fixture:practice": "node tests/make-practice.mjs",
+    "bundle": "node bundle.mjs"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "esbuild": "0.28.2",
+    "jsdom": "26.1.0",
+    "onnxruntime-node": "^1.31.1"
+  },
+  "dependencies": {
+    "onnxruntime-web": "1.31.1"
+  }
+}

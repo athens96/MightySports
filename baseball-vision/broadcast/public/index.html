@@ -1,0 +1,1117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>야구 중계 동작 분석 · Mighty Sports</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="/sports-vision/web/watch.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+<header>
+  <div class="container bar">
+    <div class="group brand">
+      <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M16 1 31 16 16 31 1 16Z" fill="#0a6b4d"/>
+        <path d="m16 8 8 8-8 8-8-8Z" fill="none" stroke="#fff" stroke-width="1.6"/>
+        <circle cx="16" cy="8" r="3.2" fill="#ffda79"/>
+      </svg>
+      Mighty Sports
+    </div>
+    <span class="privacy">이 기기에서만 분석</span>
+  </div>
+</header>
+<main class="container sv-studio">
+  <div class="bar top">
+    <div>
+      <h1>야구 중계 동작 분석</h1>
+      <p>선수 자세와 공의 이동에서 플레이를 찾습니다. 점수판은 선택 사항입니다.</p>
+    </div>
+    <div class="group results">
+      <button id="coachToggle" aria-expanded="false" aria-controls="coachWorkspace">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <rect x="2" y="4" width="20" height="16" rx="3"/><path d="m12 6 6 6-6 6-6-6Z"/>
+        </svg>
+        <span id="coachLabel">전술 계획판</span>
+      </button>
+      <button id="report" aria-haspopup="dialog">경기 리포트</button>
+      <button id="download" title="경기 기록과 전술 계획을 JSON으로 저장" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>결과 저장
+      </button>
+    </div>
+  </div>
+  <div class="bar" id="sources">
+    <button type="button" id="moreSources" aria-expanded="false" aria-controls="sourceChoices">예시·기록</button>
+    <div class="group switch" id="sourceChoices" role="group" aria-label="예시 및 경기 기록">
+      <button id="pitching">투구 예시</button>
+      <button id="batting">타격 예시</button>
+      <button id="example">점수판 예시</button>
+      <button id="practice">타석 실습</button>
+      <button id="openGame" hidden>전체 중계 실측</button>
+      <button id="analysisToggle" aria-expanded="false" aria-controls="analysisPanel">경기 분석 도구</button>
+    </div>
+    <div class="group inputs" role="group" aria-label="영상 입력">
+      <div id="voiceSetup"></div>
+      <button id="openFile" class="solid">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 2h10v12zM3 10h18"/></svg>녹화 파일 열기
+      </button>
+      <input id="videoFile" type="file" accept="video/*" hidden>
+      <button id="share" title="공유할 화면 선택">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M9 11l3-3 3 3m-3-3v6"/></svg>화면 공유
+      </button>
+    </div>
+  </div>
+  <div role="alert" class="problem" id="error" hidden></div>
+  <div class="columns" id="reviewColumns">
+    <section class="panel player" aria-label="원본 영상과 동작 분석">
+      <div class="bar caption">
+        <h2 id="previewLabel" hidden>분석할 장면</h2>
+        <span class="sv-source" id="source">예시 준비 중</span>
+        <label class="check overlayControl sv-overlay"><input type="checkbox" id="overlayOn" checked>인식 표시</label>
+        <button class="small" id="detach" hidden>화면 연결 해제</button>
+      </div>
+      <div class="stage" id="stage">
+        <div id="screenIntro" class="sv-connect" hidden>
+          <b>경기 화면을 연결하세요</b>
+          <p>재생이 허용된 경기 화면을 선택하세요. 중계 자막은 언어를 선택하고 탭 소리도 공유하세요.</p>
+          <button id="screenStart" class="sv-connect-action">공유할 화면 선택</button>
+        </div>
+        <video id="video" playsinline muted controls controlslist="nofullscreen" preload="auto" data-example="./sample.mp4" data-pitching="./pitching.mp4" data-batting="./batting.mp4" data-practice="./practice.mp4" aria-label="검증 영상"></video>
+        <canvas id="recognition" width="960" height="540" hidden aria-label="자동 검출한 선수 관절과 공 궤적"></canvas>
+        <canvas id="crop" hidden aria-label="고정 팀명과 각 팀 점수 영역을 차례로 드래그하세요"></canvas>
+        <canvas id="targetFrame" hidden aria-label="추적할 공의 중심이나 선수의 헬멧을 누르세요"></canvas>
+      </div>
+      <button type="button" id="watchRun" hidden>동작 분석 시작</button>
+      <div id="tracker" class="pad" hidden>
+        <div class="bar">
+          <h2>짧은 구간 추적</h2>
+          <button class="small" id="trackCancel">닫기</button>
+        </div>
+        <p class="hint" id="trackHint" role="status"></p>
+        <div class="group trackControls">
+          <label>대상 <select id="trackKind"><option value="ball">공</option><option value="player">선수</option></select></label>
+          <label>초당 표본 <select id="trackRate"><option>8</option><option>24</option><option>25</option><option selected>30</option><option>60</option></select></label>
+          <label>길이 <select id="trackLength"><option value="0.4">0.4초</option><option value="1" selected>1초</option><option value="2">2초</option></select></label>
+          <label>이름 <input id="trackLabel" maxlength="40" placeholder="선수명 또는 장면 · 선택"></label>
+          <button id="seedDemo" class="small" hidden>예시 공 선택</button>
+        </div>
+        <div class="bar">
+          <div class="group">
+            <button id="stepBack" class="small" title="설정한 초당 표본에 맞춰 뒤로 이동">이전 표본</button>
+            <button id="stepNext" class="small" title="설정한 초당 표본에 맞춰 앞으로 이동">다음 표본</button>
+            <span id="targetInfo">위치 미지정</span>
+          </div>
+          <div class="group">
+            <button id="trackRun" class="solid" disabled>추적 실행</button>
+            <button id="trackKeep" class="solid" hidden>좌표 기록</button>
+          </div>
+        </div>
+      </div>
+      <div id="editor" class="pad" hidden>
+          <div id="layoutPreview" hidden>
+            <p class="hint">저장한 영역을 현재 영상에 맞췄습니다. 팀명과 점수가 맞는지 확인하고 필요하면 다시 그리세요. 광고 표식·종료 화면과 개별 이름 자막은 불러오지 않습니다.</p>
+            <label class="check" id="layoutRoster" hidden><input type="checkbox" id="layoutInclude"> <span id="layoutNames"></span></label>
+          </div>
+        <div id="fields" class="group" role="group" aria-label="지정할 영역">
+          <button data-field="anchor">① 고정 팀명</button>
+          <button data-field="away">② 원정 점수</button>
+          <button data-field="home">③ 홈 점수</button>
+          <button data-field="inning">④ 이닝 · 선택</button>
+          <button data-field="balls">B 볼</button>
+          <button data-field="strikes">S 스트라이크</button>
+          <button data-field="countDigits">숫자 B-S</button>
+          <button data-field="outs">O 아웃</button>
+          <button data-field="side">▲ 초·말</button>
+          <button data-field="bases">주자 3칸</button>
+          <button data-field="slot">타순</button>
+          <button data-field="batter">타자명</button>
+          <button data-field="batterNo">타자 등번호</button>
+          <button data-field="pitcher">투수명</button>
+          <button data-field="pitcherNo">투수 등번호</button>
+          <button data-field="awayPlayer">원정 선수명</button>
+          <button data-field="homePlayer">홈 선수명</button>
+          <button data-field="call">결과 자막</button>
+          <button data-field="final">종료 자막</button>
+          <button data-field="recap">이전 타석 요약 · HOY</button>
+          <button data-field="season">시즌 성적 · TEMPORADA</button>
+          <button data-field="kmh">구속 숫자 · km/h</button>
+          <button data-field="mph">투구 수·구속·구종 · VTV</button>
+          <button data-field="pitchTally">투구 수 전용 칸</button>
+          <button data-field="rhe">득점·안타·실책 표</button>
+          <button data-field="linescore" hidden>④ 9회 종료 이닝표 (선택)</button>
+        </div>
+        <p id="prompt" class="hint"></p>
+        <div id="trial" role="status"></div>
+        <div class="bar">
+          <div class="group">
+            <button id="clearBox">선택 영역 지우기</button>
+            <button id="clearLamps" hidden>B·S·O 지우기</button>
+          </div>
+          <div class="group">
+            <button id="cancel">취소</button>
+            <button class="solid" id="apply">설정 적용</button>
+          </div>
+        </div>
+      </div>
+      <div class="sv-deck" id="videoPlayback" hidden>
+        <div class="sv-scrub">
+          <div id="played" class="sv-progress"></div>
+          <input type="range" id="replayTime" min="0" max="1" step=".01" value="0" aria-label="영상 시각">
+        </div>
+        <div class="sv-transport">
+          <div class="sv-play-controls" role="group" aria-label="재생 조작">
+            <button id="replayPrev" class="sv-prev" aria-label="0.1초 뒤로" title="0.1초 뒤로">‹</button>
+            <button id="replayPlay" class="sv-play" aria-label="재생">▶</button>
+            <button id="replayNext" class="sv-next" aria-label="0.1초 앞으로" title="0.1초 앞으로">›</button>
+            <span class="sv-clock" id="replayClock"></span>
+          </div>
+          <div class="sv-actions" role="group" aria-label="영상 설정">
+            <select class="sv-rate" id="replayRate" aria-label="재생 속도">
+              <option value=".25">0.25×</option>
+              <option value=".5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+            </select>
+            <button id="videoOptions" type="button" title="영상 도구" aria-controls="videoTools" aria-expanded="false">영상 도구</button>
+          </div>
+        </div>
+      </div>
+      <div id="videoTools" class="sv-toolbox" hidden>
+      <div id="controls" class="pad">
+        <div id="setupHeading" class="sv-setup-title" hidden>
+          <h2>분석 설정</h2><button type="button" id="hideSettings" class="small">경기장 보기</button>
+        </div>
+        <div id="replayAudio" class="group" hidden>
+          <label class="check"><input id="audioEnabled" type="checkbox">원본 소리</label>
+          <input id="audioVolume" type="range" min="0" max="1" value="1" step=".05" aria-label="음량">
+        </div>
+        <div id="visionBar" class="bar">
+          <div class="group visionLegend"><span>선수 자세</span><span>공 궤적</span></div>
+          <div class="group">
+            <time id="analysisClock" hidden></time>
+            <span id="modelStatus" role="status">동작 모델 준비 중</span>
+            <button class="small" id="stopClip" hidden>구간 재생 중지</button>
+          </div>
+        </div>
+        <div class="bar" id="analysisSettings">
+          <div class="group">
+            <button id="setup" disabled>점수판 설정</button>
+            <label class="check" id="autoBoardControl" hidden title="직접 설정한 점수판이 없을 때만 찾습니다. 국내 좌측 상단 4종과 VTV 하단 등 지원 배치만 인식합니다.">
+              <input type="checkbox" id="autoBoard" checked>점수판 자동 탐색
+            </label>
+            <button id="markEnding" hidden>별도 종료 화면</button>
+            <button id="noEnding" hidden>종료 화면 해제</button>
+            <button id="markAd" disabled>광고 표식 설정</button>
+            <button id="noAd" hidden>광고 표식 해제</button>
+            <label class="check" title="경기 중 여러 배경에서 확인한 상단 고정 표식과 점수판이 모두 사라지면 기록을 보류합니다. 점수판이나 표식이 돌아오면 재개합니다.">
+              <input type="checkbox" id="skipChannel" checked>방송 표식 이탈 시 보류
+            </label>
+            <label class="check" title="경기 자막이 보이지 않고 서로 다른 화면을 나누는 세로 경계가 지속되면 동작과 점수 기록을 잠시 멈춥니다.">
+              <input type="checkbox" id="skipPanels" checked>분할 화면 자동 보류
+            </label>
+            <label class="check" title="득점·안타·실책 집계표를 설정하면 이닝 사이 기록을 보류합니다. 경기 점수판이나 앞서 관찰한 투구 구도가 보이면 자동으로 재개합니다.">
+              <input type="checkbox" id="skipBreaks" checked>이닝 사이 자동 보류
+            </label>
+            <button id="skip" hidden aria-pressed="false">수동 제외</button>
+          </div>
+          <div class="group">
+            <label id="rateLabel" class="group" for="fileRate">검증 속도
+                <select id="fileRate" title="자동은 동작 분석이 늦어지면 파일 재생을 늦추고 여유가 생기면 다시 1배속까지 올립니다.">
+                  <option value="auto">자동 · 최대 1배속</option>
+                  <option value="0.5">0.5배속</option>
+                  <option value="1" selected>1배속</option>
+                  <option value="2">2배속</option>
+                  <option value="4">4배속</option>
+                </select>
+            </label>
+            <label id="watchSetup" class="check" hidden>
+              <input type="checkbox" id="watchAtStart">분석 시작 시 전체창 관전
+            </label>
+            <button id="finish" hidden>검증 종료</button>
+            <button class="solid" id="start" disabled>동작 분석 시작</button>
+          </div>
+        </div>
+        <p class="hint" id="boardSearch" hidden></p>
+        <p class="hint" id="tip" role="status">영상을 준비하고 있습니다.</p>
+        <div id="screenArea" hidden>
+          <div class="bar">
+            <div class="group">
+              <label class="group" for="areaMode">분석 영역
+                <select id="areaMode">
+                  <option value="auto">자동 맞춤</option>
+                  <option value="full">전체 탭</option>
+                  <option value="manual" disabled>직접 지정</option>
+                </select>
+              </label>
+              <button class="small" id="areaSet">영상 영역 지정</button>
+            </div>
+            <span id="areaReadout"></span>
+          </div>
+          <p class="hint" id="areaHelp">공이 작게 보이면 화면에서 경기 영상 전체를 드래그해 여백과 채팅을 빼세요.</p>
+          <p class="hint">같은 중계 형식이면 점수판이 보일 때 설정을 불러오세요. 화면용 설정에는 영상 안의 영역과 팀·명단만 저장합니다.</p>
+        </div>
+        <div id="toolActions" class="bar">
+          <div class="group">
+            <button class="small" id="addPlay" disabled>타석 기록</button>
+            <button class="small" id="trackOpen" disabled>수동 정밀 추적</button>
+          </div>
+          <div class="group" id="layoutActions" hidden>
+            <button class="small" id="saveProfile">파일용 설정 저장</button>
+            <button class="small" id="loadProfile">설정 불러오기</button>
+            <input id="profileFile" type="file" accept=".json,application/json" hidden>
+          </div>
+        </div>
+        <details id="lineupBox">
+          <summary>출전 명단 <span id="lineupSize">선택 사항</span></summary>
+          <p class="hint">한 줄에 타순, 이름, 등번호 순으로 적으세요. 투수는 타순 대신 P를 씁니다. 대타는 같은 타순에 추가하세요. 명단은 이 영상에만 적용됩니다.</p>
+          <div class="rosterFields">
+            <label>원정팀 명단<textarea id="awayLineup" rows="5" maxlength="4000" placeholder="1,이정수,0&#10;P,김도윤,17"></textarea></label>
+            <label>홈팀 명단<textarea id="homeLineup" rows="5" maxlength="4000" placeholder="4,한이준,00&#10;5,박민수,7"></textarea></label>
+          </div>
+          <div class="group">
+            <button class="small solid" id="useLineup">명단 적용</button>
+            <button class="small" id="loadStarters">KT–삼성 5차전 명단 채우기</button>
+            <button class="small" id="loadImported" hidden>불러온 경기 명단 채우기</button>
+            <button class="small" id="saveLineup" disabled title="적용한 출전 명단과 팀명만 저장합니다. 다른 영상에서 설정 불러오기로 열 수 있습니다.">적용한 명단 저장</button>
+          </div>
+          <p class="hint" id="lineupHint" role="status">점수판 자동 탐색 전에 명단을 적용하세요. 수동 설정에서는 타자명·투수명 영역을 지정해 주세요.</p>
+          <fieldset id="galleryTools" hidden>
+            <legend>이름 자막 후보 <span id="galleryCount"></span></legend>
+            <p class="hint">자막을 누르면 녹화 영상이 해당 장면에서 멈춥니다. 이름을 확인하고 아래 명단에서 선수를 고른 뒤 연결하세요. 구종이나 구속도 섞일 수 있습니다.</p>
+            <div class="group">
+              <label>표시
+                <select id="galleryScope">
+                  <option value="stable">5초 이상</option>
+                  <option value="all">전체</option>
+                  <option value="batter">타자</option>
+                  <option value="pitcher">투수</option>
+                </select>
+              </label>
+              <button class="small" id="galleryReset" disabled>선택 해제</button>
+            </div>
+            <div id="galleryList" aria-label="녹화에서 찾은 자막"></div>
+            <p class="hint" id="galleryHint" role="status"></p>
+            <p class="hint">자막 이미지는 현재 파일을 보는 동안만 메모리에 보관합니다. 설정에는 직접 연결한 시각과 선수 정보만 남습니다.</p>
+          </fieldset>
+          <div id="nameTools" hidden>
+            <p class="hint">이름을 잘못 읽으면 선수 이름만 선명하게 보이는 장면에서 멈추세요. 아래 명단에서 같은 선수를 골라 자막을 연결하면 같은 글꼴도 비교합니다.</p>
+            <div class="group">
+              <label>자막 속 선수 <select id="namePlayer"></select></label>
+              <button class="small" id="linkName">현재 자막 연결</button>
+              <button class="small" id="unlinkName">연결 해제</button>
+            </div>
+            <p id="nameHint" class="hint" role="status"></p>
+          </div>
+        </details>
+        <form id="playForm" hidden>
+          <div class="bar"><b id="playAt"></b><span class="hint">직접 확인한 내용만 기록</span></div>
+          <div class="playFields">
+            <label>이닝<input name="inning" type="number" min="1" max="30" required></label>
+            <label>공격<select name="side" required><option value="">초·말</option><option value="away">원정 · 초</option><option value="home">홈 · 말</option></select></label>
+            <label>타순<input name="slot" type="number" min="1" max="9" placeholder="선택"></label>
+            <label>타자<input name="batter" maxlength="32" list="batterNames" placeholder="선수명" required></label>
+            <label>타자 등번호<input name="no" maxlength="3" inputmode="numeric" pattern="[0-9]{1,3}" placeholder="선택"></label>
+            <label>투수<input name="pitcher" list="pitcherNames" maxlength="32" placeholder="선택"></label>
+            <label>투수 등번호<input name="pitcherNo" maxlength="3" inputmode="numeric" pattern="[0-9]{1,3}" placeholder="선택"></label>
+            <label>결과<select name="code" required></select></label>
+            <label hidden>도루 주자<input name="runner" list="runnerNames" maxlength="37" placeholder="이현 #00"></label>
+            <label hidden>도루 대상<select name="targetBase"><option value="">미확인</option><option value="2">2루</option><option value="3">3루</option><option value="4">홈</option></select></label>
+            <label>타점<input name="rbi" type="number" min="0" max="4" placeholder="미확인"></label>
+            <label>득점자<input name="runners" maxlength="158" placeholder="김수현 #0, 이현 #00" title="쉼표로 구분하고 동명이인은 이름 뒤에 #등번호를 붙이세요."></label>
+          </div>
+          <datalist id="batterNames"></datalist>
+          <datalist id="pitcherNames"></datalist>
+          <datalist id="runnerNames"></datalist>
+          <label>메모<input name="note" maxlength="160" placeholder="예) 유격수 포구 실책, 추가 진루"></label>
+          <p class="hint" id="playHint" role="status"></p>
+          <div class="group"><button type="button" id="cancelPlay">취소</button><button type="submit" class="solid">기록 반영</button></div>
+        </form>
+      </div>
+      </div>
+    </section>
+    <aside class="panel stats">
+      <section class="park" id="livePark" aria-label="중계와 함께 보는 3D 야구장">
+        <div class="bar">
+          <h2><span data-title id="fieldTitle">3D 야구장</span> <small data-layout></small></h2>
+          <div class="parkViews" role="group" aria-label="야구장 시점">
+            <button type="button" id="flat" data-viewpoint="flat" aria-pressed="false" title="위에서 본 선수와 공의 바닥 위치">2D</button>
+            <button type="button" id="tilt" data-viewpoint="all" aria-pressed="false" title="전체 야구장">3D</button>
+            <button type="button" id="follow" data-viewpoint="follow" aria-pressed="true" title="투구와 베이스 주변 플레이를 확대합니다">근접</button>
+          </div>
+        </div>
+        <canvas id="parkField" width="880" height="600" tabindex="0" role="img"
+          aria-label="선수와 공의 추정 위치" aria-describedby="parkGuide"></canvas>
+        <div class="fieldTools" role="group" aria-label="전술 화면 조절">
+          <button type="button" id="smoothMotion" aria-pressed="true"
+            title="재생 중 선수와 공의 짧은 가림을 잇고 확대를 부드럽게 합니다. 점선 원은 추정 위치이며 경기 기록에 반영하지 않습니다.">움직임 보정</button>
+          <button type="button" id="tacticLines" aria-pressed="true">전술선</button>
+          <button type="button" data-viewpoint="infield" aria-pressed="false">내야</button>
+          <button type="button" data-viewpoint="pitch" aria-pressed="false" title="중계 방향으로 타석을 확대합니다. 마지막으로 본 공의 위치는 스트라이크 판정과 다를 수 있습니다.">투구</button>
+          <button type="button" id="enlargeField" aria-pressed="false">크게 보기</button>
+        </div>
+        <div class="routeKey" id="fieldGuide">
+          <span class="attackKey">공격</span><span class="defendKey">수비</span>
+          <span class="unknownKey">소속 미확인</span><span class="flightKey">공 궤적</span>
+        </div>
+        <div class="bar parkCaption">
+          <span id="parkState"></span>
+          <time id="parkClock" hidden></time>
+          <button type="button" id="parkPlay">예시 재생</button>
+        </div>
+        <p id="parkGuide">드래그 또는 방향키로 회전 · 위치와 높이는 추정값</p>
+      </section>
+      <section class="playbook" aria-label="전술 리플레이">
+        <div class="playbookBar"><h2>전술 리플레이</h2>
+          <button type="button" id="tacticPatterns" disabled aria-haspopup="dialog">동작별 전개</button>
+          <button type="button" id="tacticNotes" disabled>전술 분석 TXT</button>
+        </div>
+        <div class="tacticNav">
+          <button type="button" id="tacticPrev" aria-label="이전 전술 장면" disabled>‹</button>
+          <select id="tacticSelect" aria-label="전술 장면 선택" disabled></select>
+          <button type="button" id="tacticNext" aria-label="다음 전술 장면" disabled>›</button>
+        </div>
+        <div class="playbookTitle"><small id="tacticBadge"></small><strong id="tacticName"></strong></div>
+        <p id="tacticWhy"></p>
+        <p id="tacticInsight" hidden></p>
+        <div id="tacticSteps" class="phaseRow" role="group" aria-label="전개 단계로 이동" hidden></div>
+        <p id="tacticDetail" hidden></p>
+        <div class="tacticPlayback" id="tacticControls" hidden>
+          <button type="button" id="playTactic" class="solid">전개 재생</button>
+          <input type="range" id="tacticTime" aria-label="전술 장면 시각" step="1" min="0" max="1" value="0">
+          <output for="tacticTime" id="tacticElapsed"></output>
+          <button type="button" id="compareTactic">단계 비교</button>
+        </div>
+        <details class="tacticHelp"><summary>판독 기준과 한계</summary>
+          <p>투구와 연결된 동작 또는 같은 구도에서 겹치는 움직임을 묶습니다. 자동 후보와 직접 검토한 동작을 구분합니다. 광고와 반복 구간은 제외합니다.</p>
+          <p>선수와 공의 크기를 키웠습니다. 경로와 높이는 추정치입니다. 카메라가 바뀌면 경로를 끊고 새로 그립니다. 공격과 수비 색은 소속을 추정할 수 있을 때에만 표시합니다.</p>
+          <p>번트 의도, 포구, 세이프와 아웃은 영상과 기록을 함께 확인하세요. 이 분석은 공식 점수나 타석 결과를 바꾸지 않습니다.</p>
+        </details>
+      </section>
+      <section class="autoSummary" aria-label="장면에서 검출한 동작">
+        <div class="bar"><h2>영상에서 찾은 플레이</h2><span id="sceneState">입력 대기</span></div>
+        <div class="autoMetrics">
+          <div><b id="pitchTotal">0</b>투구</div>
+          <div><b id="swingTotal">0</b>스윙</div>
+          <div><b id="buntTotal">0</b>번트 자세</div>
+          <div><b id="ballTotal">0</b>공 경로</div>
+          <div><b id="fieldTotal">0</b>수비·주루</div>
+        </div>
+        <p id="frameStatus">인식한 동작은 검토할 후보로 기록합니다.</p>
+        <p id="trackedPitches" hidden></p>
+        <div id="inningNow">
+          <div class="bar"><b id="batterNow">타석 분석</b><button class="small" id="openAtBats">타석 보기</button></div>
+          <p id="atBatNow">투구 뒤의 동작과 점수판 변화를 연결합니다.</p>
+        </div>
+        <div id="inputHealth" hidden>
+          <p id="inputAdvice"></p>
+          <details>
+            <summary>화면 입력 점검</summary>
+            <p id="inputDetails"></p>
+            <p>연속된 화면에서 공을 찾으면 노란색으로 경로를 표시합니다. 투구·송구 여부가 불확실하면 공 이동으로 기록합니다. 카메라가 바뀌면 새 경로를 시작합니다.</p>
+          </details>
+        </div>
+        <button id="recentBall" type="button" hidden>
+          <canvas width="248" height="116" id="flightPlot" aria-label="최근 공 경로 확대"></canvas>
+          <span><strong id="flightTitle"></strong><small id="flightTime"></small><small>확대 경로 · 누르면 근거 보기</small></span>
+        </button>
+      </section>
+      <section class="gameEnd pad" id="gameEnd" aria-label="분석 결과 요약" hidden></section>
+      <section class="liveActions pad">
+        <div class="bar"><h2>최근 동작</h2><button id="allActions" class="small" disabled>전체 보기</button></div>
+        <div id="actionFeed" aria-label="최근 동작 목록"></div>
+        <p id="actionHint" class="hint">동작 분석을 시작하면 감지한 시각과 근거가 여기에 쌓입니다.</p>
+      </section>
+      <details id="boardPanel">
+      <summary>점수판과 팀 설정 <span id="boardMode">선택 사항</span></summary>
+      <div class="scorebox">
+        <div class="bar">
+          <span id="status" role="status">입력 대기</span><strong id="inning">회 미확인</strong>
+        </div>
+        <div class="team"><span>원정</span><b id="awayName">원정팀</b><strong id="awayScore">–</strong></div>
+        <div class="team"><span>홈</span><b id="homeName">홈팀</b><strong id="homeScore">–</strong></div>
+        <div id="lamps" class="group" hidden>
+          <span id="balls">볼 –</span>
+          <span id="strikes">스트라이크 –</span>
+          <span id="outs">아웃 –</span>
+        </div>
+        <div id="onBases" hidden></div>
+        <div class="bar summary">
+          <span id="result">확인한 점수가 없습니다</span>
+          <span id="similarity"></span>
+        </div>
+      </div>
+      <div class="pad">
+        <div class="clocks">
+          <div><span>영상 경과</span><b id="elapsed">00:00:00</b></div>
+          <div><span>점수판 판독 유지</span><b id="active">00:00:00</b></div>
+        </div>
+        <div class="strip" id="strip" aria-label="판독 구간"></div>
+        <div class="group legend"><span>기록</span><span>확인 중</span><span>제외·공백</span></div>
+        <div id="review" hidden>
+          <p id="reviewText"></p>
+          <button id="accept">화면과 대조한 점수로 변경</button>
+        </div>
+        <div class="group names">
+          <label>원정팀<input id="awayInput" maxlength="18" value="나루"></label>
+          <label>홈팀<input id="homeInput" maxlength="18" value="해솔"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="official" disabled>경기 종료와 위 점수를 직접 확인함</label>
+      </div>
+      </details>
+    </aside>
+  </div>
+  <section class="panel pad" id="analysisPanel" aria-label="경기 분석 도구" hidden>
+    <div class="bar">
+      <div class="group switch" id="analysisSources" role="group" aria-label="분석 자료">
+        <button data-source="current" aria-pressed="true">현재 영상</button>
+        <button data-source="measured" aria-pressed="false">중계 실측</button>
+        <button data-source="ks5" aria-pressed="false">KT–삼성 5차전</button>
+        <button data-source="import" aria-pressed="false" hidden>불러온 기록</button>
+      </div>
+      <div class="group">
+        <input type="file" id="analysisFile" accept=".json,application/json" hidden>
+        <button class="small" id="analysisCoach">전술 계획판</button>
+        <button class="small" id="analysisReport" aria-haspopup="dialog">경기 리포트</button>
+        <button class="small" id="openAnalysis">기록 열기</button>
+        <button class="small" id="saveAnalysis">분석 저장</button>
+        <button class="small" id="closeAnalysis">분석 닫기</button>
+      </div>
+    </div>
+    <details id="kboFinder">
+      <summary>국내 경기 찾기 <span id="kboCount">KBO 리그 정규시즌</span></summary>
+      <div class="bar switches">
+        <select id="kboSeason" aria-label="시즌"></select>
+        <select id="kboTeam" aria-label="팀"></select>
+        <select id="kboGame" aria-label="경기"></select>
+        <button class="small solid" id="kboOpen" disabled>경기 열기</button>
+      </div>
+      <p class="hint" id="kboHint" role="status"></p>
+    </details>
+    <p class="problem" id="analysisError" role="alert" hidden></p>
+    <div class="bar" id="measuredInfo" hidden>
+      <select id="measuredClip" aria-label="중계 실측 장면">
+        <option value="0" data-news="1">MBC 보도 1 · 홈 송구</option>
+        <option value="1" data-news="2">MBC 보도 2 · 연속 투구와 1루 송구</option>
+        <option value="2" data-game="13125" hidden>VTV 5월 3일 · 자동 분석</option>
+        <option value="3" data-game="13125" data-reviewed hidden>VTV 5월 3일 · 영상 대조본</option>
+        <option value="4" data-news="3" hidden>MBC 보도 3 · 야간 경기와 빠른 편집</option>
+        <option value="5" data-news="4" hidden>MBC 보도 4 · 그늘진 타석과 낮은 투구</option>
+        <option value="6" data-news="5" hidden>MBC 보도 5 · 연속 삼진과 반복 화면</option>
+        <option value="7" data-news="6" hidden>MBC 보도 6 · 낮 경기와 야간 홈런</option>
+        <option value="8" data-game="13197" hidden>VTV 5월 24일 · 자동 분석</option>
+        <option value="9" data-game="13197" data-reviewed hidden>VTV 5월 24일 · 영상 대조본</option>
+        <option value="10" data-news="7" hidden>MBC 보도 7 · 최종전 번트와 확대 반복</option>
+        <option value="11" data-news="8" hidden>MBC 보도 8 · 준플레이오프와 낮은 릴리스</option>
+        <option value="12" data-news="9" hidden>MBC 보도 9 · 와일드카드와 폭투 후 송구</option>
+        <option value="13" data-news="10" hidden>MBC 보도 10 · 연속 탈삼진과 판정 자막</option>
+        <option value="14" data-news="11" hidden>MBC 보도 11 · 예고에 나온 마지막 타석</option>
+        <option value="15" data-news="12" hidden>MBC 보도 12 · 1루를 도는 주자와 외야 수비</option>
+        <option value="16" data-news="13" hidden>MBC 보도 13 · 홈 송구와 슬라이딩</option>
+        <option value="17" data-news="14" hidden>MBC 보도 14 · 주심의 타임 신호와 투구</option>
+      </select>
+      <button id="measuredReplay" class="small solid">투구 3D 재생</button>
+      <button id="measuredTime" class="small" hidden>타임 신호 3D 재생</button>
+      <button id="measuredRunning" class="small">주루 3D 재생</button>
+      <button id="measuredCollection" class="small">투구별 수집 재생</button>
+      <p class="hint" id="measuredAbout"></p>
+    </div>
+    <div class="bar" id="recordingLink" hidden>
+      <p class="hint" id="recordingInfo"></p>
+      <label class="check" id="recordingConsent" hidden>
+        <input type="checkbox" id="sameRecording">같은 녹화 파일임을 확인하고 원본 재생 연결
+      </label>
+    </div>
+    <div class="analysisHead">
+      <div><span id="analysisOrigin"></span><h2 id="analysisTitle"></h2><p id="analysisOutcome"></p></div>
+      <div id="analysisMetrics"></div>
+    </div>
+    <div id="analysisTabs" class="group switch" role="group" aria-label="분석 항목">
+      <button data-view="timeline" aria-pressed="true">경기 흐름</button>
+      <button data-view="atBats" aria-pressed="false">타석 분석</button>
+      <button data-view="capture" aria-pressed="false">수집 재생</button>
+      <button data-view="players" aria-pressed="false">선수 기록</button>
+      <button data-view="motion" aria-pressed="false">움직임</button>
+      <button data-view="match" aria-pressed="false">기록 대조</button>
+      <button data-view="report" aria-pressed="false">경기 리포트</button>
+    </div>
+    <div id="atBatsView" hidden>
+      <details id="turnReview" hidden>
+        <summary>타자 자막 대조 <span id="turnSummary"></span></summary>
+        <div class="bar switches">
+          <select id="turnFilter" aria-label="타자 자막 표시 조건"></select>
+          <span id="turnCount" class="hint"></span>
+        </div>
+        <p class="hint">같은 이닝·공격팀에서 이어진 타자 이름을 묶었습니다. ‘영상 추정’은 투수·타자와 공의 움직임, 투구 직후의 화면 전환, 주자와 점수 변화를 비교한 결과입니다. 항목을 누르면 근거를 읽은 시점으로 이동합니다. 추정 결과는 직접 기록해야 성적에 반영됩니다.</p>
+        <div id="turnList" class="tableWrap"><table aria-label="타자 자막과 투구 대조"><thead></thead><tbody></tbody></table></div>
+      </details>
+      <div class="bar switches">
+        <div class="group">
+          <select id="paFilter" aria-label="타석 상태"></select>
+          <select id="paPlayer" aria-label="타자 또는 투수"></select>
+        </div>
+        <div class="group">
+          <span id="paProgress" class="hint"></span>
+          <button class="small" id="paPrev">이전</button>
+          <button class="small" id="paNext">다음</button>
+          <button class="small" id="paReview">다음 검토</button>
+        </div>
+      </div>
+      <p id="paHint" class="hint"></p>
+      <div class="flightsheet flowColumns" id="paDetail" hidden>
+        <article class="gameCard">
+          <div class="bar"><strong id="paStamp"></strong><span class="paBadge" id="paState"></span></div>
+          <h3 id="paTitle"></h3>
+          <p id="paPitcher"></p>
+          <p id="paOutcome"></p>
+          <p id="paWarning" class="hint"></p>
+          <div id="paReference" hidden><p id="paLinkText"></p><button class="small" id="paFromLink">참고 내용으로 검토</button></div>
+          <div class="group">
+            <button class="small solid" id="paMark">타석 확인</button>
+            <button class="small" id="paRemove" hidden>기록 취소</button>
+            <button class="small" id="paHold" hidden>집계 보류</button>
+            <button class="small" id="paSeek">원본 영상</button>
+          </div>
+          <div class="group" id="paPitches" aria-label="투구 선택"></div>
+          <p id="paSituation"></p>
+          <div class="pitchZone" id="paZone" hidden></div>
+          <ol id="paEvidence"></ol>
+          <div class="group">
+            <button class="small" id="pa3D">3D 동작 재생</button>
+            <button class="small" id="paAction">동작 검토</button>
+            <button class="small" id="paCollected">수집 당시 보기</button>
+          </div>
+        </article>
+        <div class="tableWrap" id="paList"><table aria-label="영상에서 찾은 타석 구간"><thead></thead><tbody></tbody></table></div>
+      </div>
+      <section id="advanceReview" hidden></section>
+      <section id="fieldReview" hidden>
+        <h3>주루·수비 장면</h3>
+        <div class="bar">
+          <select id="fieldFilter" aria-label="주루·수비 장면 조건"></select>
+          <span class="hint" id="fieldCount"></span>
+        </div>
+        <p class="hint">장면 시각을 누르면 3D로 재생합니다. ‘투구부터’로 앞선 투구와 이어서 볼 수 있습니다. 같은 투구에서 타자·투수의 유니폼과 여러 번 일치한 구간에 공격·수비 추정을 표시합니다. 주자는 타자와 다를 수 있습니다. 방향은 구장 기준점이 보일 때만 추정하며 세이프·아웃은 직접 확인하세요.</p>
+        <div id="fieldList" class="tableWrap"><table aria-label="주루와 수비 이동 근거"><thead></thead><tbody></tbody></table></div>
+      </section>
+    </div>
+    <div id="captureView" hidden>
+      <div class="bar switches">
+        <div class="group">
+          <button class="small" id="collectFirst">처음</button>
+          <button class="small" id="collectPrev">이전</button>
+          <button class="small solid" id="collectPlay">수집 재생</button>
+          <button class="small" id="collectNext">다음</button>
+          <select id="collectSpeed" aria-label="한 단계 재생 간격">
+            <option value="1800">1.8초씩</option><option value="800">0.8초씩</option><option value="350">0.35초씩</option>
+          </select>
+        </div>
+        <span class="hint" id="collectProgress"></span>
+      </div>
+      <div class="group">
+        <select id="collectScope" aria-label="수집 단계 필터" title="장면 유형 또는 선수별 타석·등판을 선택하세요"></select>
+        <select id="collectInning" aria-label="이닝 이동"></select>
+        <button class="small" id="collectAll">전체 흐름에서 보기</button>
+        <div class="group">
+          <input id="collectAt" type="text" placeholder="시:분:초 또는 초" maxlength="20" aria-label="수집 시각" aria-describedby="collectSeekStatus">
+          <button class="small" type="button" id="collectGo" title="입력한 시각까지 확인한 마지막 단계로 이동">시각 이동</button>
+        </div>
+      </div>
+      <span class="hint" id="collectSeekStatus" role="status"></span>
+      <input type="range" min="0" value="0" id="collectCursor" aria-label="수집 시점">
+      <div id="collectDetail" class="flowColumns" hidden>
+        <article class="gameCard">
+          <strong id="collectTime"></strong>
+          <h3 id="collectScore"></h3>
+          <p id="collectSituation"></p>
+          <p id="collectIdentity"></p>
+          <p id="collectEvent"></p>
+          <div class="pitchZone" id="collectZone" hidden></div>
+          <label id="collectSourceLabel" hidden>근거 장면
+            <select id="collectSource" aria-label="이 단계에서 확인한 근거 장면"></select>
+          </label>
+          <p id="collectTotals"></p>
+          <div class="group">
+            <button class="small" id="collectSeek">원본 영상</button>
+            <button class="small" id="collect3D">3D 동작 재생</button>
+            <button class="small" id="collectJersey" hidden>투수 등번호 프레임</button>
+            <button class="small" id="collectBatterJersey" hidden>타자 등번호 프레임</button>
+            <button class="small" id="collectFieldJersey" hidden>이동 선수 등번호 프레임</button>
+          </div>
+        </article>
+        <div class="park" id="collectPark" hidden>
+          <div class="bar">
+            <b><span data-title>3D 야구장</span> <small data-layout></small></b>
+            <div class="parkViews" role="group" aria-label="수집 재생 야구장 시점">
+              <button type="button" data-viewpoint="flat" aria-pressed="false" title="위에서 본 선수와 공의 바닥 위치">2D</button>
+              <button type="button" data-viewpoint="all" aria-pressed="false" title="전체 야구장">3D</button>
+              <button type="button" data-viewpoint="follow" aria-pressed="true" title="투구와 베이스 주변 플레이를 확대합니다">근접</button>
+            </div>
+          </div>
+          <div class="fieldTools" role="group" aria-label="세부 시점">
+            <button type="button" data-viewpoint="infield" aria-pressed="false">내야</button>
+            <button type="button" data-viewpoint="pitch" aria-pressed="false" title="중계 방향으로 타석을 확대합니다. 마지막으로 본 공의 위치는 스트라이크 판정과 다를 수 있습니다.">투구</button>
+          </div>
+          <canvas id="collectParkField" width="880" height="600" tabindex="0" role="img"
+            aria-label="이 단계까지 확인한 선수와 공의 추정 위치" aria-describedby="collectParkTime"></canvas>
+          <div class="bar parkCaption" id="collectParkTime"></div>
+        </div>
+        <div class="tableWrap" id="collectList"><table aria-label="이 시점까지 확인한 근거"><thead></thead><tbody></tbody></table></div>
+      </div>
+      <div id="collectStats" hidden>
+        <div class="bar">
+          <h3>이 시점의 선수 성적</h3>
+          <div class="switch" id="collectMode" role="group" aria-label="타석 정정 표시">
+            <button type="button" class="small" id="collectThen" aria-pressed="true">당시 집계</button>
+            <button type="button" class="small" id="collectLatest" aria-pressed="false">정정 반영</button>
+          </div>
+        </div>
+        <p class="hint" id="collectVersion"></p>
+        <div class="tableWrap" id="collectPlayers"><table aria-label="이 시점의 선수 성적"><thead></thead><tbody></tbody></table></div>
+      </div>
+      <p class="hint" id="collectHint"></p>
+    </div>
+    <div id="timelineView">
+      <div class="bar switches">
+        <div class="group">
+          <select aria-label="흐름 필터" id="playFilter"></select>
+          <select aria-label="이닝으로 이동" id="jumpInning"></select>
+          <button id="markKey" class="small" hidden>5회말 실책</button>
+        </div>
+        <div class="group">
+          <span class="hint" id="playProgress"></span>
+          <button id="playFirst" class="small">처음</button>
+          <button id="playPrev" class="small">이전</button>
+          <button id="playToggle" class="small solid">흐름 재생</button>
+          <button id="playNext" class="small">다음</button>
+        </div>
+      </div>
+      <input type="range" aria-label="플레이 순서" min="0" max="0" id="playCursor" value="0">
+      <div class="flowColumns">
+        <article id="playCard">
+          <small id="playLabel"></small>
+          <h3 id="playTitle"></h3>
+          <p id="playScore"></p>
+          <p id="playDetail"></p>
+          <p class="hint" id="playNote"></p>
+          <div id="sequence" hidden>
+            <b id="sequenceTitle">이 투구에 이어진 동작</b>
+            <div id="sequenceList" class="group" aria-labelledby="sequenceTitle"></div>
+            <button class="small" id="replaySequence" hidden>한 투구 이어보기</button>
+          </div>
+          <div class="group">
+            <button class="small solid" id="startAnalysis" hidden>현재 영상 분석 시작</button>
+            <button class="small" id="seekPlay" hidden>영상으로 이동</button>
+            <button class="small" id="showTrack" hidden>이 구간의 경로 보기</button>
+            <button class="small solid" id="replayAction" hidden>0.5배속 다시보기</button>
+            <button class="small" id="simulateAction" hidden>좌표 시뮬레이션</button>
+            <button class="small" id="confirmAction" hidden>동작 확인</button>
+            <button class="small" id="excludeAction" hidden>오탐 제외</button>
+            <button class="small" id="resetAction" hidden>검토 취소</button>
+            <button class="small" id="recordAction" hidden>이 시각에 타석 기록</button>
+            <button class="small" id="editPlay" hidden>기록 수정</button>
+            <button class="small" id="undoPlay" hidden>기록 취소</button>
+          </div>
+        </article>
+        <div class="tableWrap" id="playList"><table aria-label="시간순 경기 내용"><thead></thead><tbody></tbody></table></div>
+      </div>
+      <section id="simulation" hidden aria-label="투구와 동작의 측정 시각 시뮬레이션">
+        <div class="bar">
+          <h3>화면 좌표와 3D 야구장</h3>
+          <button class="small" id="simulationClose">닫기</button>
+        </div>
+        <div class="simViews">
+          <div class="measuredView">
+            <div class="bar simLayer">
+              <b>원본 화면 좌표</b>
+              <select id="simBackground" aria-label="다시보기 원본 영상 표시" hidden>
+                <option value="grid">좌표만</option>
+                <option value="overlay">원본 + 좌표</option>
+                <option value="video">원본만</option>
+              </select>
+            </div>
+            <canvas id="simField" width="960" height="540" aria-label="관절과 공의 측정 경로"></canvas>
+          </div>
+          <div class="park" id="simPark">
+            <div class="bar">
+              <b><span data-title>3D 야구장</span> <small data-layout></small></b>
+              <div class="parkViews" role="group" aria-label="다시보기 야구장 시점">
+                <button type="button" data-viewpoint="flat" aria-pressed="false" title="위에서 본 선수와 공의 바닥 위치">2D</button>
+                <button type="button" data-viewpoint="all" aria-pressed="false" title="전체 야구장">3D</button>
+                <button type="button" data-viewpoint="follow" aria-pressed="true" title="투구와 베이스 주변 플레이를 확대합니다">근접</button>
+              </div>
+            </div>
+            <div class="fieldTools" role="group" aria-label="세부 시점">
+              <button type="button" data-viewpoint="infield" aria-pressed="false">내야</button>
+              <button type="button" data-viewpoint="pitch" aria-pressed="false" title="중계 방향으로 타석을 확대합니다. 마지막으로 본 공의 위치는 스트라이크 판정과 다를 수 있습니다.">투구</button>
+            </div>
+            <canvas id="simParkField" width="880" height="600" tabindex="0" role="img"
+              aria-label="저장된 선수와 공의 추정 위치" aria-describedby="simGuide"></canvas>
+          </div>
+        </div>
+        <input type="range" id="simTime" aria-label="영상 시각 조절" min="0" step="1" value="0">
+        <div class="bar simControls">
+          <div class="group">
+            <time id="simClock"></time>
+            <button class="small solid" id="simPlay">좌표 재생</button>
+            <select id="simSpeed" aria-label="좌표 재생 속도">
+              <option value="0.25">0.25배속</option>
+              <option value="0.5" selected>0.5배속</option>
+              <option value="1">1배속</option>
+            </select>
+          </div>
+          <div class="group" id="simSamples" role="group" aria-label="측정점 단위로 이동">
+            <select id="simKind" aria-label="탐색할 측정 대상">
+              <option value="ball">공</option>
+              <option value="bat">배트</option>
+              <option value="player">선수</option>
+              <option value="jersey">등번호</option>
+            </select>
+            <button class="small" id="simPrev">이전 측정점</button>
+            <button class="small" id="simNext">다음 측정점</button>
+          </div>
+        </div>
+        <p class="hint" id="simReading"></p>
+        <p class="problem" id="simWarning" role="alert" hidden></p>
+        <div class="group" id="simCues" role="group" aria-label="주요 동작의 측정 시각으로 이동" hidden></div>
+        <div class="flowColumns">
+          <p id="simGuide" class="hint">이전·다음 측정점은 공이나 선수를 실제로 검출한 시각으로 이동합니다. 원본을 연결하면 왼쪽에서 좌표를 겹쳐 볼 수 있습니다. 노랑은 공, 민트는 투수·야수, 하늘색은 타자·이동 선수, 보라는 포수, 흰색은 심판 후보입니다. 1루심 후보는 1루 뒤 고정 위치에서 관측된 팔 동작을 보여 줍니다. 주황은 주루·공격, 민트색 이동 선수는 수비 추정입니다. 유니폼 대조 버튼을 누르면 연속 관찰을 시작한 시각으로 이동합니다. 포구와 세이프 여부는 직접 확인하세요. 3D에서 ‘움직임 보정’을 켜면 짧은 가림을 연결합니다. 점선 원은 임시 추정입니다. 일시정지하면 보정 전 위치를 확인할 수 있습니다. 타구 후보는 카메라 이동을 보정한 화면상의 경로이며 비거리와 페어 여부는 알 수 없습니다. 드래그 또는 방향키로 구장을 돌릴 수 있습니다.</p>
+          <div id="simRows"></div>
+        </div>
+      </section>
+      <p class="hint" id="flowHint"></p>
+    </div>
+    <div id="playersView" hidden>
+      <div class="group switch switches" id="teamChoice"><button data-team="away"></button><button data-team="home"></button></div>
+      <p class="hint" id="playersHint"></p>
+      <div id="playerTables"></div>
+    </div>
+    <div id="motionView" hidden>
+      <div class="group switches"><select aria-label="추적 구간" id="trackList"></select><button id="startTrack" class="small">새 구간 추적</button></div>
+      <p class="hint" id="motionHint"></p>
+      <div class="flowColumns" id="motionPlot" hidden>
+        <div>
+          <svg id="trace" viewBox="0 0 600 300" role="img" aria-label="화면 위의 이동 경로"></svg>
+          <input type="range" id="trackFrame" aria-label="측정한 위치 순서" min="0" value="0">
+        </div>
+        <div>
+          <b id="coordinates"></b>
+          <button class="small" id="seekPoint" hidden>이 위치로 이동</button>
+          <div class="tableWrap" id="pointList"><table aria-label="추적 좌표"><thead></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+    </div>
+    <div id="matchView" hidden>
+      <section id="bookReview" hidden aria-label="참고 기록과 타석 결과 비교"></section>
+      <section id="fieldPositionReview" hidden>
+        <h3>주루·수비와 공 위치 대조</h3>
+        <p class="hint" id="fieldCheckSummary"></p>
+        <div class="bar">
+          <select id="fieldWindow" aria-label="주루·수비 대조 장면"></select>
+          <button id="replayFieldWindow" class="small solid">이 장면 3D 재생</button>
+        </div>
+        <p class="hint" id="fieldCheckHint"></p>
+        <div class="tableWrap" id="fieldCheckPoints"><table aria-label="주루·수비 장면의 기준점과 측정점"><thead></thead><tbody></tbody></table></div>
+        <details>
+          <summary>위치와 경로를 대조하는 방법</summary>
+          <p class="hint">960 × 540 화면에서 공은 같은 프레임의 중심 오차 5px까지, 선수는 앞뒤 두 프레임 안에서 화면에 보이는 키의 23% 또는 10px 중 큰 값까지 인정합니다. 분홍색은 기준 위치입니다. 시각이 다른 측정점은 프레임 차이를 표시합니다.</p>
+          <p class="hint">주자와 수비수 구분은 사람이 표시한 기준입니다. ‘한 경로’는 같은 추적 번호에 담긴 기준점 중 가장 많은 개수입니다. 화면에 표시한 일부 장면만 비교하며 선수의 신원과 주루 결과를 확정하지 않습니다.</p>
+        </details>
+      </section>
+      <section id="pitchReview">
+        <div class="bar">
+          <h3>투구 시각 대조</h3>
+          <button id="checkAction" class="small" hidden>차이만 보기</button>
+        </div>
+        <p id="pitchMetrics" class="hint"></p>
+        <details id="countAudit" hidden>
+          <summary id="countSummary">볼·스트라이크 증가 대조</summary>
+          <p id="countNote" class="hint"></p>
+          <div class="tableWrap" id="countList"><table aria-label="투구와 연결되지 않은 볼·스트라이크 증가"><thead></thead><tbody></tbody></table></div>
+        </details>
+        <details id="pitchSheet">
+          <summary>투구와 제외할 장면의 기준 시각 입력</summary>
+          <p class="hint">공이 손을 떠나는 시각을 한 줄에 하나씩 적으세요. 타자명은 선택 사항입니다. 앞뒤 0.5초 안에서 가장 가까운 한 건을 대조합니다. 타임 등으로 동작을 멈춘 장면은 투구 중단으로 표시하세요.</p>
+          <div class="group">
+            <select id="pitchKind" aria-label="기준 장면 구분">
+              <option value="투구">투구</option><option value="반복">반복</option><option value="광고">광고</option><option value="연습 투구">연습 투구</option><option value="투구 중단">투구 중단</option>
+            </select>
+            <button class="small" id="appendPitch">현재 시각 넣기</button>
+            <span class="hint" id="pitchMarkHint"></span>
+          </div>
+          <textarea id="pitchMarkers" aria-label="투구 기준 시각" spellcheck="false" rows="4" placeholder="00:04.100,투구,한이준&#10;00:10.000,반복&#10;01:00,광고"></textarea>
+          <p class="hint">공 위치도 대조하려면 위에 입력한 투구 시각, 프레임 시각, 공 중심의 가로·세로 좌표를 한 줄씩 적으세요. 영상 왼쪽 위가 0, 0이고 기준 크기는 960 × 540입니다.</p>
+          <textarea id="pitchCenters" aria-label="공 중심 기준 좌표" spellcheck="false" rows="2" placeholder="00:04.100,00:04.200,502,218"></textarea>
+          <p class="hint">일부만 확인했다면 구간을 비워 두세요. 모든 투구를 표시한 구간의 시작과 끝을 넣으면 표시하지 않은 검출도 대조합니다.</p>
+          <div class="group">
+            <label>시작<input id="pitchFrom" placeholder="00:00" size="12"></label>
+            <label>끝<input id="pitchTo" placeholder="00:16" size="12"></label>
+            <button class="small solid" id="applyPitchChecks">대조 적용</button>
+            <button class="small" id="clearPitchChecks">기준 해제</button>
+          </div>
+          <p class="hint" id="pitchCheckMessage" role="status"></p>
+        </details>
+        <p class="hint" id="pitchCheckSummary" hidden></p>
+        <div class="tableWrap" id="pitchCheckList" hidden><table aria-label="투구 검출과 시각 대조"><thead></thead><tbody></tbody></table></div>
+        <details id="ballCheck" hidden>
+          <summary id="ballSummary"></summary>
+          <p class="hint" id="ballCheckDetail"></p>
+          <div class="tableWrap" id="ballCheckList"><table aria-label="공 중심 위치 대조"><thead></thead><tbody></tbody></table></div>
+        </details>
+      </section>
+      <h3>득점과 타석 기록 대조</h3>
+      <div class="bar switches" id="matchControls">
+        <label class="check"><input type="checkbox" id="linkGame">현재 영상의 경기와 원정·홈 순서가 참고 기록과 같음을 확인</label>
+        <select aria-label="대조할 참고 경기" id="compareGame"><option value="ks5">KT–삼성 5차전</option></select>
+      </div>
+      <p class="hint" id="matchHint"></p>
+      <div class="tableWrap" id="matchList"><table aria-label="참고 경기와 득점 순서 대조"><thead></thead><tbody></tbody></table></div>
+      <div id="plateComparison" hidden>
+        <h3>영상 타석과 기록지 대조</h3>
+        <p class="hint" id="paMatchHint"></p>
+        <div class="tableWrap" id="paMatchList"><table aria-label="영상 타석별 대조"><thead></thead><tbody></tbody></table></div>
+      </div>
+    </div>
+    <div id="reportView" hidden>
+      <div class="bar switches">
+        <h2>경기 리포트</h2>
+        <div class="group">
+          <button class="small solid" id="saveReport">리포트 HTML 저장</button>
+          <button class="small" id="printReport">인쇄 · PDF 저장</button>
+        </div>
+      </div>
+      <div id="archiveReview" hidden>
+        <div class="group">
+          <label>원정팀 이름<input id="archiveAway" maxlength="18" placeholder="원정팀"></label>
+          <label>홈팀 이름<input id="archiveHome" maxlength="18" placeholder="홈팀"></label>
+          <label class="check"><input type="checkbox" id="archiveOfficial"><span id="archiveFinal"></span></label>
+        </div>
+        <p class="hint">불러온 기록에만 반영합니다. 원본에서 경기 종료와 점수를 확인한 뒤 체크하고 <b>분석 저장</b>으로 보관하세요.</p>
+      </div>
+      <div id="reportSheets"></div>
+    </div>
+    <div id="analysisFoot" class="hint"></div>
+  </section>
+  <div class="columns lower">
+    <section class="panel pad">
+      <div class="bar">
+        <h2>수집 내역 <span id="count">0</span></h2>
+        <div class="switch group">
+          <button id="events" aria-pressed="true">점수·이닝</button>
+          <button id="counts" aria-pressed="false">볼카운트</button>
+          <button id="gaps" aria-pressed="false">제외 구간</button>
+        </div>
+      </div>
+      <div class="tableWrap">
+        <table aria-label="수집 기록">
+          <thead id="head"></thead>
+          <tbody id="history"></tbody>
+        </table>
+      </div>
+      <p class="hint" id="tableHint">3회 연속으로 같은 값을 확인한 뒤에 반영합니다. 정지한 파일은 시각을 누르면 해당 장면으로 이동합니다.</p>
+    </section>
+    <section class="panel pad">
+      <div class="bar">
+        <h2>정답표 대조</h2>
+        <button id="compare" class="small">다시 대조</button>
+      </div>
+      <label class="hint" for="checks">한 줄에 시각, 원정, 홈 순서로 작성합니다. 뒤에 회 또는 회, 볼, 스트라이크, 아웃을 추가할 수 있습니다.</label>
+      <textarea id="checks" rows="3" spellcheck="false" placeholder="00:15:20,2,1,3&#10;01:23:45,3,2,6"></textarea>
+      <p id="checkSummary" role="status"></p>
+      <ul id="differences"></ul>
+    </section>
+  </div>
+  <details class="panel pad">
+    <summary>사용법과 판독 한계</summary>
+    <ol>
+      <li>분석이 허용된 영상 파일이나 화면 하나를 직접 선택하세요. 중계 음성 자막을 켠 경우에만 탭 오디오를 요청합니다.</li>
+      <li><b>타석 실습 → 검증 시작</b>으로 실제 타격 동작에 가상 경기 자막을 더한 16초 영상을 분석하세요. 선수와 팀 이름, 점수, 경기 결과는 연습용입니다. <b>타석 보기</b>에서 잠정 결과를 검토하고 <b>수집 재생</b>으로 확인 과정을 볼 수 있습니다.</li>
+      <li><b>출전 명단</b>을 적용한 뒤 점수판 설정에서 초·말 화살표, 타순, 이름, 주자와 결과·종료 자막 영역을 선택할 수 있습니다. 이름은 명단에서 글자 모양을 대조합니다. 결과 자막은 이번 투구 뒤 새로 뜨는 영역만 지정하세요.</li>
+      <li>공유한 화면에 여백이나 채팅이 보이면 <b>영상 영역 지정</b>으로 경기 영상 전체를 드래그하세요. 분석 중에는 먼저 일시정지하세요. 공이 작게 보이면 원본 플레이어를 크게 띄워 주세요.</li>
+      <li><b>최근 공 경로</b>를 누르면 측정한 위치와 시간을 확인할 수 있습니다. 투구인지 송구인지 확실하지 않은 경로는 <b>공 이동</b>으로 표시하고 투구 수에서 뺍니다.</li>
+      <li><b>주루·수비 추적</b>에서 주황은 공격·주루, 민트는 수비 추정입니다. 투구에 연결된 선수의 유니폼을 여러 번 대조합니다. 색이 비슷하거나 자세가 가려지면 이동만 하늘색으로 표시합니다. 번호는 화면 속 인물을 구분하는 임시 표시입니다. 진루와 아웃은 직접 확인하세요.</li>
+      <li><b>타격 예시</b>를 선택하고 <b>동작 분석 시작</b>을 누르세요. 4초 무렵의 공과 스윙을 확인할 수 있습니다. 파일은 1배속을 권장합니다. 처리 지연이 잦으면 0.5배속으로 낮추세요.</li>
+      <li>노랑은 공, 민트는 투수·야수, 하늘색은 타자·이동 선수, 보라는 포수, 흰색은 양팔을 든 주심 후보입니다. 옆의 번호는 화면에서 사람을 구분하기 위한 임시 번호입니다. 작거나 가려진 공과 겹쳐 서 있는 선수는 놓치거나 잘못 인식할 수 있습니다.</li>
+      <li>상반신이 크게 보이면 어깨와 팔을 추적합니다. 자세와 화면 구도에 따라 <b>타자 확대</b> 또는 <b>투수 확대</b>로 표시하며, 역할이 불분명하면 <b>선수 확대</b>로 표시합니다. 확대 장면에서 공만 보이면 공 이동 후보로 기록합니다.</li>
+      <li><b>최근 동작 → 전체 보기</b>에서 투구별 흐름과 근거를 살펴보세요. 분석이 끝난 파일은 <b>한 투구 이어보기</b>와 <b>0.5배속 다시보기</b>로 대조할 수 있습니다. <b>좌표 시뮬레이션</b>은 저장한 기록에서도 작동합니다.</li>
+      <li><b>동작 확인</b>은 해당 동작을 검토했다는 표시입니다. 잘못 잡힌 항목은 <b>오탐 제외</b>로 합계에서 뺍니다. <b>타석 분석</b>에서 명단, 투구와 결과 자막이 맞는 잠정 성적과 직접 기록을 나눠 볼 수 있습니다.</li>
+      <li><b>경기 분석 도구 → 중계 실측</b>에서 보도 영상의 투구, 스윙, 주루와 송구를 확인하세요. <b>기록 대조</b>의 검출 시각을 누르면 해당 동작이 열립니다.</li>
+      <li>점수판이 보일 때 <b>점수판 설정</b>을 눌러 고정된 팀명, 원정 점수, 홈 점수를 각각 드래그하세요. 원하면 회 숫자도 선택하세요. 점수는 두 자리가 들어갈 여백을 두고 팀명과 구분하세요.</li>
+      <li>초록색 볼 3개, 노란색 스트라이크 2개, 빨간색 아웃 2개가 각 줄에 가로로 켜지는 배치라면 B·S·O를 설정할 수 있습니다. 글자를 빼고 꺼진 표시등까지 한 줄씩 지정하세요. 이외의 배치는 비워 두세요.</li>
+      <li>미리 읽은 점수와 실제 점수가 같은지 확인하세요. 파일은 처음부터 선택한 속도로 재생됩니다. 빠르게 재생할 때 판독이 자주 끊기면 일시정지 후 속도를 낮추세요. 화면 입력은 시작을 누른 뒤부터 기록합니다.</li>
+      <li>팀명이 사라지거나 숫자가 흐리면 점수 판독만 보류합니다. 점수판이 없는 경기 장면에서도 동작을 분석합니다. 판독 유지 시간은 점수를 연속해서 확인한 시간입니다.</li>
+      <li>검은 화면, 정지 화면, 등록한 광고 표식이 보이는 동안 분석을 보류합니다. <b>방송 표식 이탈 시 보류</b>는 점수판을 읽으면서 상단 고정 표식을 익힙니다. 둘이 함께 사라지면 기록을 보류하고 하나라도 돌아오면 재개합니다. 방송 표식이 남는 광고에는 <b>광고 표식 설정</b> 또는 <b>수동 제외</b>를 사용하세요. 원본 재생은 계속됩니다.</li>
+      <li><b>타석 기록</b>을 누른 시각에 이닝과 초·말, 타자, 결과를 기록합니다. 타석 도중 폭투·도루·원인 미확인 진루를 기록해도 타석 수는 늘지 않습니다. 삼진과 희생타를 제외한 일반 아웃만 <b>범타</b>로 표시하세요. 타구로 1루에 나갔지만 단타와 실책을 구분하기 어려우면 <b>1루 출루 · 단타 또는 실책</b>을 선택하세요. 타율과 장타율은 판정 후 계산됩니다.</li>
+      <li>파일에서 원하는 구간을 더 자세히 보려면 <b>수동 정밀 추적</b>을 누르세요. 검증 중이면 일시정지하세요. 초당 표본과 시작점을 정하고 <b>추적 실행</b>을 선택하세요. 경로를 확인하고 <b>좌표 기록</b>을 누르면 영상이 원래 위치로 돌아갑니다. 점수판 예시에서는 <b>예시 공 선택</b>으로 시작할 수 있습니다.</li>
+      <li><b>경기 분석 도구</b>에서 시간순 재생, 선수 성적, 추적 좌표와 <b>경기 리포트</b>를 확인하세요. KT–삼성 5차전은 별도의 참고 자료입니다. 같은 경기를 검증할 때만 <b>기록 대조</b>를 연결하세요.</li>
+      <li>정답표는 당시까지 확인된 값으로 대조합니다. 대기와 공백은 미확인으로 남습니다. 파일이 끝나도 승패를 자동 단정하지 않습니다.</li>
+      <li>다른 영상을 열거나 창을 닫기 전에 <b>결과 저장</b>을 누르세요. <b>기록 열기</b>로 저장한 JSON을 다시 볼 수 있습니다. 원본 영상은 저장 파일에 포함되지 않습니다.</li>
+    </ol>
+  </details>
+  <details class="panel pad credits">
+    <summary>예시 영상과 동작 인식 모델 출처</summary>
+    <p>투구 예시 · <a href="https://commons.wikimedia.org/wiki/File:Hyun-jin_Ryu_Pitching_motion.webm" target="_blank" rel="noopener noreferrer">Hyun-jin Ryu Pitching motion</a> · Johnmaxmena2 · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>. 소리를 빼고 960×540 MP4로 변환했으며 예시 영상에 동일한 라이선스를 적용합니다.</p>
+    <p>타격 예시 · <a href="https://commons.wikimedia.org/wiki/File%3A%E3%80%90%E3%82%B8%E3%83%A3%E3%82%A4%E3%82%A2%E3%83%B3%E3%83%84%E3%80%91%E5%9D%82%E6%9C%AC%E5%8B%87%E4%BA%BA%E3%80%8C%E9%80%86%E6%96%B9%E5%90%91_%E5%BC%BE%E4%B8%B8%E3%83%A9%E3%82%A4%E3%83%8A%E3%83%BCHR%EF%BC%81%E3%80%8D%E3%83%A4%C3%97%E5%B7%A8_2018.5.16_%EF%BC%A0%E9%B9%BF%E5%85%90%E5%B3%B6%E7%9C%8C%E7%AB%8B%E9%B4%A8%E6%B1%A0%E9%87%8E%E7%90%83%E5%A0%B4.webm" target="_blank" rel="noopener noreferrer">坂本勇人「逆方向 弾丸ライナーHR！」</a> · <a href="https://www.youtube.com/watch?v=GU7Nxi2HnaM" target="_blank" rel="noopener noreferrer">巨人 坂本 ファンちゃんねる</a> · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a>. 첫 16초를 무음 960×540 MP4로 변환했습니다. 타석 실습에는 이 영상에 가상 경기 자막을 합성했습니다.</p>
+    <p>선수 관절 위치 추정 · <a href="https://huggingface.co/Xenova/movenet-multipose-lightning" target="_blank" rel="noopener noreferrer">MoveNet MultiPose Lightning</a> · Google, Xenova ONNX 변환 · Apache 2.0. 실행 환경 · ONNX Runtime Web · Microsoft, MIT.</p>
+  </details>
+  <footer>이 기기에서만 분석합니다. 저장한 결과에는 동작 후보, 화면 좌표, 판독 기록과 직접 입력한 선수 정보가 포함될 수 있습니다.</footer>
+  <section id="coachWorkspace" aria-label="야구 전술 계획판" hidden>
+    <div id="coachBar" class="bar">
+      <div class="coachTabs group" role="group" aria-label="전술 작업">
+        <button data-coach="now" aria-pressed="true">현재 전술</button>
+        <button data-coach="edit" aria-pressed="false">작전 설계</button>
+        <button data-coach="players" aria-pressed="false">선수별 특징</button>
+        <button data-coach="review" aria-pressed="false">장면 리뷰</button>
+      </div>
+      <div class="group coachViews" role="group" aria-label="전술 경기장 보기">
+        <button id="coachMapMode" aria-pressed="true">전술도</button>
+        <button id="coach3dMode" aria-pressed="false">3D 경기장</button>
+      </div>
+    </div>
+    <div id="coachHeadline" class="bar">
+      <div id="coachSides" class="group switch sv-sides" role="group" aria-label="분석 대상">
+        <button data-side="both" aria-pressed="true">전체</button>
+        <button data-side="away" aria-pressed="false">원정팀</button>
+        <button data-side="home" aria-pressed="false">홈팀</button>
+      </div>
+      <div><strong id="coachTitle"></strong><p id="coachSource"></p></div>
+      <div id="coachScore"><span id="coachPlanName"></span><b id="coachVerdict"></b></div>
+    </div>
+    <div class="coachGrid">
+      <section class="panel coachField" aria-label="작전과 관측 장면">
+        <div class="park" id="coachPark">
+          <div class="bar">
+            <h2><span data-title>2D 야구장</span> <small data-layout></small></h2>
+            <div class="parkViews" role="group" aria-label="작전 야구장 시점">
+              <button data-viewpoint="flat" aria-pressed="true">2D</button>
+              <button data-viewpoint="all" aria-pressed="false">3D</button>
+              <button data-viewpoint="follow" aria-pressed="false">근접</button>
+            </div>
+          </div>
+          <canvas id="coachMap" width="1320" height="900" tabindex="0" role="img"
+            aria-label="작전과 선수 위치" aria-describedby="coachGuide"></canvas>
+          <div class="fieldTools" role="group" aria-label="전술 화면 조절">
+            <button data-viewpoint="infield" aria-pressed="false">내야</button>
+            <button data-viewpoint="pitch" aria-pressed="false">투구</button>
+            <button id="coachLines" aria-pressed="true">이동 경로</button>
+            <button id="coachArrows" aria-pressed="true">작전 경로</button>
+          </div>
+          <p id="coachGuide"></p>
+        </div>
+        <div id="coachControls" class="sv-deck">
+          <div class="sv-scrub">
+            <div class="sv-progress" id="coachPlayed"></div>
+            <input id="coachSeek" type="range" min="0" max="0" value="0" step="1" aria-label="전술 복기 시각">
+          </div>
+          <div class="sv-transport">
+            <div class="sv-play-controls" role="group" aria-label="복기 재생 조작">
+              <button id="coachBack" class="sv-prev" aria-label="이전 장면" title="이전 장면">이전 장면</button>
+              <button id="coachPlay" class="sv-play" aria-label="재생">재생</button>
+              <button id="coachForward" class="sv-next" aria-label="다음 장면" title="다음 장면">다음 장면</button>
+              <time id="coachTime" class="sv-clock"></time>
+            </div>
+            <div class="sv-actions">
+              <select id="coachSpeed" class="sv-rate" aria-label="재생 속도">
+                <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+                <option selected value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="4">4×</option>
+              </select>
+            </div>
+          </div>
+          <div class="bar sv-toolbox">
+            <span id="coachStatus" class="hint"></span>
+            <button id="coachVideo" class="small">원본에서 보기</button>
+            <button id="coachLive" class="small" hidden>실시간으로</button>
+          </div>
+        </div>
+      </section>
+      <aside class="panel" id="coachDeck" aria-label="팀과 선수 분석">
+        <div id="coachNow"></div>
+        <div id="coachEdit" hidden>
+          <h2>작전 설계</h2>
+          <form id="planForm">
+            <label>작전<select id="planKind"></select></label>
+            <label>적용 시점<select id="planFrom"><option value="here">여기부터</option><option value="start">처음부터</option></select></label>
+            <label>목표 비율 (%)<input type="number" id="planTarget" value="80" min="1" max="100" required></label>
+            <label>허용 시간 (초)<input type="number" id="planLimit" value="0.50" min="0.05" max="10" step="0.01" required></label>
+            <p class="hint" id="planMethod"></p>
+            <div id="defenseTools">
+              <div class="group">
+                <button type="button" id="placeTeam" aria-haspopup="dialog">선수 배치 설계</button>
+                <button type="button" id="clearDefense" class="small" hidden>배치 해제</button>
+              </div>
+              <span id="fieldState" class="hint"></span>
+            </div>
+            <label>코치 메모<input id="planNote" maxlength="160" placeholder="다시 볼 동작과 의도를 기록하세요"></label>
+            <button class="solid" id="applyPlan" type="submit">이 작전 적용</button>
+          </form>
+          <p id="planNotice" role="status"></p>
+          <div id="coachPlans"></div>
+        </div>
+        <div id="coachPlayers" hidden></div>
+        <div id="coachReview" hidden></div>
+      </aside>
+    </div>
+  </section>
+</main>
+<template id="parkAnglePanel">
+  <div class="viewAngles" hidden>
+    <label>회전<input type="range" min="-45" max="45" step="1" value="0" data-setting="bearing"></label>
+    <label>높이<input type="range" min="25" max="73" step="1" value="46" data-setting="altitude"></label>
+    <label>배율<input type="range" min="75" max="180" step="5" value="100" data-setting="fieldScale"></label>
+    <button type="button" data-setting="resetAngle">초기화</button>
+  </div>
+</template>
+<dialog id="planDialog" aria-labelledby="planTitle">
+  <div class="bar reportTop">
+    <div><h2 id="planTitle">선수 배치 설계</h2><p class="hint" id="designAt"></p></div>
+    <button type="button" id="planCancel">취소</button>
+  </div>
+  <div class="defenseLayout">
+    <div class="park">
+      <canvas id="planMap" width="1144" height="780" role="img" tabindex="0" aria-label="내야수와 외야수 배치" aria-describedby="fieldHelp"></canvas>
+      <p id="fieldHelp">선수를 끌거나 위치를 누르세요. 방향키로 0.5m, Shift와 함께 2m씩 옮깁니다.</p>
+    </div>
+    <div class="defenseFields">
+      <label>시작 배치
+        <select id="defensePreset">
+          <option value="normal">기본 수비</option><option value="in">내야 전진</option>
+          <option value="deep">외야 깊게</option><option value="left">좌측 이동</option><option value="right">우측 이동</option>
+          <option value="custom" disabled>직접 배치</option>
+        </select>
+      </label>
+      <label>이동할 포지션<select id="fieldRole"></select></label>
+      <strong id="fieldPoint"></strong>
+      <p class="hint">홈에서 본 좌우 거리와 중견수 방향 깊이입니다. 보라색 배치는 코치가 가정한 위치로, 관측 기록과 이행 평가에 영향을 주지 않습니다.</p>
+      <button class="solid" id="planSave">작전에 배치 넣기</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="matchReport" class="sv-report" aria-labelledby="reportTitle">
+  <div class="bar reportTop sv-report-head">
+    <div><h2 id="reportTitle">경기 리포트</h2><p id="reportRange" aria-live="polite"></p></div>
+    <div class="group sv-report-actions" role="group" aria-label="경기 리포트 범위">
+      <button id="reportNow" aria-pressed="true">현재 시각까지</button>
+      <button id="reportAll" aria-pressed="false">전체 기록</button>
+      <button id="reportClose">닫기</button>
+    </div>
+  </div>
+  <div class="reportContent" id="reportContent"></div>
+  <div class="group reportSave" aria-label="선택한 범위 내보내기">
+    <button id="reportEvents">시간표 CSV</button>
+    <button id="reportPlayers">선수 CSV</button>
+    <button id="reportPlans">계획 CSV</button>
+    <button id="reportHtml" class="solid">리포트 HTML</button>
+  </div>
+</dialog>
+<dialog id="tacticCompare" aria-labelledby="compareTitle">
+  <div class="bar"><h2 id="compareTitle">단계 비교</h2><button type="button" id="closeTacticCompare">닫기</button></div>
+  <p id="compareWhy" class="phaseNote"></p>
+  <p class="hint" id="phaseHelp">같은 각도에서 배치를 비교하세요. 정지 화면을 누르면 해당 시각으로 이동합니다. 빈 구장은 위치가 확인되지 않은 장면입니다.</p>
+  <div id="patternReview" hidden></div>
+  <div id="phaseGallery"></div>
+</dialog>
+</body>
+</html>

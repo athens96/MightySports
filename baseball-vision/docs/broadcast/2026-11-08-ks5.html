@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KT 1–12 삼성 | 2026 한국시리즈 5차전 경기 분석</title>
+<style>
+:root{color-scheme:light;--ink:#142439;--muted:#50617a;--line:#d6e0eb;--blue:#1451af;--deep:#092144;--teal:#006f64;--bg:#f1f5f9;--white:#fff;--num:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere;letter-spacing:-.01em}
+main{width:min(1080px,94vw);margin:0 auto 4rem}
+a{color:var(--blue);text-underline-offset:.22em}
+header{background:var(--deep);color:white;padding:clamp(20px,4vw,44px);border-radius:0 0 20px 20px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(1.65rem,4.4vw,3.1rem);line-height:1.25;margin:.55rem 0 .7rem;letter-spacing:-.05em}h2{font-size:1.38rem;line-height:1.38;letter-spacing:-.035em}h3{font-size:1.08rem;line-height:1.48}
+header p{color:#b9d0ec}header a{color:#bde8ff}header .top{font-weight:700;font-size:.82rem;letter-spacing:.04em;color:#8ce3dc}
+section,.notice{margin:18px 0;background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2.8vw,28px);min-width:0}
+.notice{background:#fff8e8;border-color:#ead5a2;font-size:.94rem;color:#634515;padding:14px 18px}
+nav,.row,.controls,.line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+nav{justify-content:center;gap:8px 20px}nav a{font-size:.9rem;font-weight:650}
+.row{justify-content:space-between}.controls{margin:14px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:16px}
+.grid article{border-top:3px solid #8aa7c8;padding-top:12px}
+.grid article:nth-child(2){border-color:var(--teal)}
+p+p,h3+p,h2+p{margin-top:.45rem}
+small,.quiet,footer{color:var(--muted);font-size:.88rem}.quiet{margin-top:8px}
+.num,table{font-variant-numeric:tabular-nums}
+button,select{font:inherit;font-size:.91rem;font-weight:600;line-height:1.35;padding:.55rem .85rem;border:1px solid #c7d4e1;color:var(--ink);background:white;border-radius:9px;max-width:100%;cursor:pointer}
+button:hover:not(:disabled),select:hover{background:#e8f2ff;color:var(--blue)}
+button[aria-pressed=true],button.primary{background:var(--blue);color:white;border-color:var(--blue)}
+button:disabled{opacity:.48;cursor:default}
+:focus-visible{outline:3px solid #d37616;outline-offset:3px}
+.scroll{overflow-x:auto;max-width:100%;margin:12px 0 0}
+table{width:100%;border-spacing:0;white-space:nowrap;text-align:right;font-size:.93rem;line-height:1.48}
+th,td{padding:8px;border-bottom:1px solid #e1e9f0}
+th{font-weight:600;color:var(--muted);font-size:.83rem;background:#f3f6fa}
+th:first-child,td:first-child,.left{text-align:left}
+tbody tr:last-child td{border-bottom:0}
+tfoot td{font-weight:700;background:#f3f6fa}
+tbody tr:hover td{background:#eff6ff}
+header table{margin-top:5px;color:#e5effc;text-align:center}
+header th,header td{background:transparent;color:inherit;border-bottom:1px solid #304560;padding:6px 8px}
+header th{color:#9ab6d8}header td:first-child{font-weight:700}
+header tbody tr:hover td{background:#18355a}
+header td:nth-child(11){font-weight:800;color:#99ebe4;font-size:1.3rem}
+header .big{font-weight:700;background:#176565;color:#fff}
+.badge{display:inline-block;border-radius:5px;padding:2px 7px;line-height:1.55;background:#e9eef4;color:#4b5e77;font-size:.78rem;font-weight:700}
+.seen{color:var(--teal);background:#d9f4ed}
+.em{color:var(--blue);font-weight:700}
+.insight{font-weight:600;color:var(--teal)}
+.jump{padding:5px 9px;font-size:.84rem}
+input[type=range]{width:100%;margin:12px 0;accent-color:var(--blue);cursor:pointer}
+#event{padding:18px;background:#f4f8fc;border:1px solid #d9e6f2;border-radius:12px;min-width:0}
+#event h3{font-size:1.24rem;margin:10px 0}
+#event .score{font-size:1.14rem;font-weight:700;color:#114093}
+#event .detail{font-size:.94rem;margin-top:8px;color:#28517a}
+#event .observed{border-left:3px solid var(--teal);padding-left:12px;margin-top:14px}
+#event .observed p{font-size:.92rem}
+#event .state{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.state div{padding:9px 12px;border:1px solid #dbe4ec;background:white;border-radius:8px;line-height:1.5;font-size:.91rem}
+.state small{display:block;color:#596d85}
+#plays{max-height:320px;overflow:auto}
+#plays thead th{position:sticky;top:0;z-index:1}
+#plays tr.active td{background:#e1edff}
+#plays button{padding:3px 8px;font-size:.82rem}
+.graph{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(200px,1fr);gap:18px;align-items:center}
+svg{display:block;width:100%;background:var(--deep);border-radius:10px;margin:8px 0}
+#reading{font:600 .95rem/1.65 var(--num);color:var(--ink);margin:6px 0}
+#caption{font-size:.93rem}
+summary{font-weight:700;cursor:pointer}
+details{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+ul{padding-inline-start:1.25em;margin:10px 0 0}li+li{margin-top:8px}
+footer{padding:0 5px}
+@media(max-width:760px){.grid,.graph{grid-template-columns:1fr}.grid{gap:14px}body{font-size:15px}th,td,header td,header th{padding:6px 7px}header{padding:18px 14px}.graph{gap:6px}#event{padding:13px}#event .state{grid-template-columns:1fr}.row{align-items:flex-start}button,select{padding:.55rem .64rem}#jump{width:100%}}
+@media print{body{background:white;color:black;font-size:11pt}main{width:100%}header{color:black;background:white;padding:10px}header p,header .top,header td:nth-child(11),header th,header .big{color:black}section{break-inside:avoid}nav,button,select,input,#plays,.noprint{display:none!important}.grid{grid-template-columns:repeat(3,1fr)}table{font-size:9pt}.scroll{overflow:visible}th,td{padding:3px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="top">2026 한국시리즈 &nbsp; / &nbsp; 5차전 &nbsp; · &nbsp; 11월 8일 &nbsp; · &nbsp; 대구 삼성라이온즈파크</div>
+<h1>KT 1–12 삼성</h1>
+<p>삼성, 3회말 역전 후 5회말 8득점으로 우승 확정 &nbsp;·&nbsp; 시리즈 4승 1패</p>
+<div class="scroll">
+<table aria-label="최종 이닝별 점수와 안타·실책·사사구">
+<thead><tr><th>팀</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>득점</th><th>안타</th><th>실책</th><th>4사구</th></tr></thead>
+<tbody>
+<tr><td>KT</td><td>0</td><td>0</td><td>1</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>1</td><td>4</td><td>2</td><td>2</td></tr>
+<tr><td>삼성</td><td>0</td><td>0</td><td>3</td><td>0</td><td class="big">8</td><td>0</td><td>0</td><td>1</td><td>X</td><td>12</td><td>14</td><td>0</td><td>3</td></tr>
+</tbody></table></div>
+<p style="font-size:.88rem;margin-top:10px">승 원태인 &nbsp;·&nbsp; 패 대니엘 &nbsp;·&nbsp; 세이브 페덱 &nbsp;·&nbsp; 결승타 디아즈 &nbsp;·&nbsp; 시리즈 MVP 구자욱</p>
+</header>
+<div class="notice"><strong>분석 범위</strong> &nbsp; <a href="https://imnews.imbc.com/replay/2026/nwtoday/article/6864134_37013.html" target="_blank" rel="noopener noreferrer">MBC 뉴스투데이</a>에서 8타석의 일부를 직접 확인하고 <a href="https://mykbostats.com/games/14060" target="_blank" rel="noopener noreferrer">공개 타석 기록</a>으로 총 76타석을 재구성했다. <a href="https://www.tving.com/sports/contents/SB0000165014" target="_blank" rel="noopener noreferrer">티빙 전체 다시보기</a>는 로그인 화면까지만 열려 영상 시각과 광고 구간은 미확인이다. 아래 영상 시각은 MBC 보도 기준이다.</div>
+<nav aria-label="분석 목차"><a href="#analysis">승부처</a><a href="#timeline">타석별 재생</a><a href="#motion">공과 주자의 움직임</a><a href="#records">출전 선수</a><a href="#sources">근거와 한계</a></nav>
+<section id="analysis">
+<h2>승부를 가른 득점권 타격</h2>
+<p>타석을 마칠 때 2루 또는 3루에 주자가 있었던 경우, 삼성은 <strong>13타수 7안타</strong>, KT는 <strong>6타수 무안타</strong>였다. 삼성은 홈런 없이 12점을 냈다.</p>
+<div class="grid">
+<article><h3>3회 · 2사 뒤 4연속 안타</h3><p>KT는 한승택과 권동진의 연속 안타 뒤 최원준의 번트와 장진혁의 희생플라이로 선취점을 냈다. 삼성은 2사 1루에서 구자욱의 2루타로 따라붙었다. 디아즈가 역전타를 치고 최형우와 김영웅이 안타를 보태 3–1을 만들었다.</p></article>
+<article><h3>5회 · 한 이닝에 8득점</h3><p>원태인이 1사 1·2루에서 장진혁과 김현수를 막았다. 이어진 삼성 공격에선 KT 유격수의 실책 두 개와 삼성의 안타 여섯 개가 겹쳤다. 강민호 타석과 김지찬 타석에서 각각 두 명이 홈에 들어왔지만 타점은 각각 1개와 2개다.</p></article>
+<article><h3>6~9회 · 페덱이 12명 연속 처리</h3><p>구원 등판한 페덱은 50구로 4이닝을 던져 삼진 다섯 개를 잡고 출루를 허용하지 않았다. 8회말 쐐기타를 친 삼성 6번 김영웅은 5타수 4안타 3타점, 3번 구자욱은 5타수 3안타 2득점을 기록했다.</p></article>
+</div>
+<p class="quiet">득점권 통계는 <a href="https://mykbostats.com/games/14060" target="_blank" rel="noopener noreferrer">타석별 주자 기록</a>에서 희생타와 볼넷을 제외해 계산했다. 폭투가 있으면 후속 타격 직전의 주자 상태를 썼다. <a href="https://www.koreabaseball.com/MediaNews/News/BreakingNews/View.aspx?bdSe=62619" target="_blank" rel="noopener noreferrer">KBO 게재 경기 기사</a> · <a href="https://kbo-dashboard.co.kr/games/2026-11-08-kt-wiz-vs-samsung-lions/" target="_blank" rel="noopener noreferrer">박스스코어</a> · <a href="https://www.koreabaseball.com/MediaNews/News/BreakingNews/View.aspx?bdSe=62620" target="_blank" rel="noopener noreferrer">시리즈 MVP</a></p>
+</section>
+<section id="timeline">
+<div class="row"><h2>타석별 재생</h2><button id="save" type="button">분석 자료 저장 ↓ JSON</button></div>
+<p class="quiet">공격 순서대로 76타석을 따라간다. 5회말 박승규의 타석 도중 폭투가 나와 점수가 바뀐 순간을 별도로 표시했다. 점수는 항상 KT–삼성 순서다.</p>
+<div class="controls" id="filters" aria-label="표시할 플레이">
+<button data-mode="all" aria-pressed="true">전체 77건</button>
+<button data-mode="score" aria-pressed="false">득점 11건</button>
+<button data-mode="video" aria-pressed="false">MBC 장면 8건</button>
+<button id="keyPlay">5회말 실책으로 이동</button>
+<select id="jump" aria-label="공격 이닝으로 이동"><option value="">이닝으로 이동</option></select>
+</div>
+<div class="row">
+<div class="line"><button id="first">처음</button><button id="prev">← 이전</button><button id="start" class="primary">순서대로 재생</button><button id="next">다음 →</button></div>
+<span class="quiet num" id="progress"></span></div>
+<input id="step" type="range" min="0" max="76" value="0" step="1" aria-label="플레이 순서">
+<div id="event" aria-live="polite"></div>
+<div class="scroll" id="plays" tabindex="0" aria-label="플레이별 기록 표">
+<table><thead><tr><th>순서</th><th>이닝</th><th class="left">타순 · 타자</th><th class="left">결과</th><th>득점</th><th>타점</th><th>점수</th><th>MBC 시작</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="quiet"><a href="https://mykbostats.com/games/14060" target="_blank" rel="noopener noreferrer">MyKBO Stats</a>의 타석 결과와 주자 이동을 바탕으로 아웃 수와 루 상황을 복원했다. 재생 간격은 일정하며 실제 경기 시간은 반영하지 않는다. 대주자는 투입 후 이름으로 표시했다.</p>
+</section>
+<section id="motion">
+<h2>화면에서 확인한 공과 주자</h2>
+<p class="quiet"><a href="https://imnews.imbc.com/replay/2026/nwtoday/article/6864134_37013.html" target="_blank" rel="noopener noreferrer">MBC 뉴스투데이</a>의 두 장면에서 공이 분리돼 보이는 구간만 측정했다. 아래 그림의 점은 원본 화면에서 관측한 위치다.</p>
+<div class="controls" id="tracks"><button data-track="fielding" aria-pressed="true">5회말 2루 송구 · 12장</button><button data-track="pitch" aria-pressed="false">9회초 마지막 투구 · 8장</button></div>
+<div class="graph">
+<div><svg viewBox="0 0 600 240" id="plot" role="img" aria-label="화면 좌표로 표시한 공과 주자의 위치"></svg>
+<input id="frame" type="range" min="0" max="11" value="11" aria-label="관측 프레임"></div>
+<div><h3 id="shotTitle"></h3><div id="reading" aria-live="polite"></div><p id="caption"></p><button id="toPlay" class="jump" style="margin-top:12px">해당 타석 보기 ↑</button></div>
+</div>
+<p class="quiet">960 × 540 화면에서 왼쪽 위가 원점이다. 오른쪽으로 갈수록 x, 아래로 갈수록 y가 커진다. 점의 크기는 가독성을 위해 키웠다. 카메라 이동, 확대와 가림이 있어 실제 거리·구속·회전은 계산하지 않았다.</p>
+<details><summary>프레임별 관측값과 측정 방식</summary>
+<p class="quiet">초당 약 29.97장인 영상에서 시간을 원본 프레임 번호 × 1001 ÷ 30으로 계산해 밀리초로 반올림했다. 영역을 지정한 후 공은 주변보다 밝은 픽셀, 헬멧은 파란 픽셀의 중심을 구하고 각 화면을 대조했다. 투구는 포수와 겹치기 직전까지만 표시한다. 이 구간의 길이는 전체 비행시간과 다르다.</p>
+<div class="scroll"><table><thead><tr><th>프레임</th><th>보도 시각</th><th>공 x</th><th>공 y</th><th>헬멧 x</th><th>헬멧 y</th></tr></thead><tbody id="coords"></tbody></table></div></details>
+</section>
+<section id="records">
+<h2>선수별 최종 기록</h2>
+<p class="quiet">등번호와 타순을 나눠 표시했다. 대주자와 수비 교체로 출전한 선수도 포함한다. 경기 전체 투구 수는 KT 163개, 삼성 138개로 합계 301개다.</p>
+<div id="teams" class="controls"><button data-team="삼성" aria-pressed="true">삼성 라이온즈</button><button data-team="KT" aria-pressed="false">KT 위즈</button></div>
+<h3 id="bTitle">타자</h3>
+<div class="scroll"><table><thead><tr><th>타순</th><th>등번호</th><th class="left">이름</th><th class="left">출전</th><th>타석</th><th>타수</th><th>안타</th><th>득점</th><th>타점</th><th>4사구</th><th>삼진</th></tr></thead><tbody id="batting"></tbody><tfoot id="bTotal"></tfoot></table></div>
+<h3 id="pTitle" style="margin-top:22px">투수</h3>
+<div class="scroll"><table><thead><tr><th>이름</th><th>등번호</th><th>결과</th><th>이닝</th><th>투구</th><th>타자</th><th>피안타</th><th>실점</th><th>자책</th><th>4사구</th><th>삼진</th></tr></thead><tbody id="pitching"></tbody><tfoot id="pTotal"></tfoot></table></div>
+<p class="quiet">출처는 <a href="https://kbo-dashboard.co.kr/games/2026-11-08-kt-wiz-vs-samsung-lions/" target="_blank" rel="noopener noreferrer">경기 박스스코어</a>와 <a href="https://mykbostats.com/games/14060" target="_blank" rel="noopener noreferrer">MyKBO Stats</a>다. 4사구는 볼넷과 몸에 맞는 공의 합이다. 투구 수와 자책점은 기록표 수치를 썼다.</p>
+</section>
+<section id="sources">
+<h2>판정과 근거</h2>
+<ul>
+<li><strong>3회말 디아즈</strong> &nbsp; 타구가 우측 담장 쪽으로 날아갔다. 홈런 여부를 확인한 후 원심인 안타가 유지됐다. <a href="https://mykbostats.com/games/14060" target="_blank" rel="noopener noreferrer">판독 기록</a> · <a href="https://www.yna.co.kr/view/AKR20261108039651007" target="_blank" rel="noopener noreferrer">연합뉴스 경기 기사</a></li>
+<li><strong>5회초 김현수</strong> &nbsp; <a href="https://www.koreabaseball.com/MediaNews/News/BreakingNews/View.aspx?bdSe=62619" target="_blank" rel="noopener noreferrer">KBO에 실린 기사</a>에는 삼진으로 나온다. <a href="https://www.mksports.co.kr/news/sports/12201721" target="_blank" rel="noopener noreferrer">MK스포츠 등판 기사</a>와 <a href="https://mykbostats.com/games/14060" target="_blank" rel="noopener noreferrer">타석 기록</a>이 2루수 땅볼로 일치하고 <a href="https://kbo-dashboard.co.kr/games/2026-11-08-kt-wiz-vs-samsung-lions/" target="_blank" rel="noopener noreferrer">박스스코어</a>상 김현수의 삼진 1개는 1회초에 나왔다. 여기서는 5회초를 땅볼로 집계했다. 이 타석의 영상은 확인하지 못했다.</li>
+<li><strong>5회말 두 실책과 폭투</strong> &nbsp; 고영표의 8실점 중 자책점은 2점이다. 삼성의 12득점 중 타점은 10개다. 강민호 타석의 실책 때 들어온 이재현과 손동현의 폭투 때 홈을 밟은 김지찬의 득점에는 타점이 붙지 않았다. <a href="https://mykbostats.com/games/14060" target="_blank" rel="noopener noreferrer">주자별 결과</a> · <a href="https://kbo-dashboard.co.kr/games/2026-11-08-kt-wiz-vs-samsung-lions/" target="_blank" rel="noopener noreferrer">투수와 타자 기록</a></li>
+<li><strong>9회초 종료</strong> &nbsp; <a href="https://imnews.imbc.com/replay/2026/nwtoday/article/6864134_37013.html" target="_blank" rel="noopener noreferrer">MBC 뉴스투데이</a>에서 마지막 투구를 확인했다. <a href="https://imnews.imbc.com/original/mbig/6864060_31131.html" target="_blank" rel="noopener noreferrer">엠빅뉴스</a> 약 00:04에 같은 투구가 다시 나오며 이후에는 우승 세리머니와 시상식이 이어진다. 중복 집계에서 제외했다.</li>
+</ul>
+<p class="quiet">티빙 프레임과 오디오는 분석하지 못했다. 득점 시각, 광고, 재생 화면 속 점수판 인식률, 전 투구의 볼카운트와 궤적은 미확인이다. JSON의 tvingMs는 모두 null이다. 이 자료는 경기 순서 검증에 쓸 수 있으며 영상 시각 대조에는 원본이 필요하다.</p>
+</section>
+<noscript><p>타석별 재생과 표를 보려면 브라우저에서 이 문서를 열고 자바스크립트를 허용해야 한다.</p></noscript>
+<footer>Baseball Vision &nbsp;·&nbsp; 2026.11.08 한국시리즈 5차전 &nbsp;·&nbsp; 자료와 계산은 이 파일 안에서 처리한다. 출처 링크는 원문 페이지로 연결된다.</footer>
+</main>
+<script type="application/json" id="data">{
+"game":{"date":"2026-11-08","localTime":"14:00","stadium":"대구 삼성라이온즈파크","series":"한국시리즈 5차전","away":"KT","home":"삼성","scoreOrder":["KT","삼성"],"score":[1,12],"innings":[[0,0,1,0,0,0,0,0,0],[0,0,3,0,8,0,0,1,null]],"winner":"삼성"},
+"coverage":{"basis":"공개 타석 기록 및 박스스코어 재구성","tvingViewed":false,"tvingTiming":null,"tvingAds":null,"playOrder":"seq","paCount":76,"adjudication":"선수·타석 결과·득점은 공개 기록 기준. mbc는 별도 뉴스 영상에서 해당 타석의 일부를 확인한 자료. MBC 영상 구간의 단위는 초. 시점은 근삿값.","baseOrder":["1루","2루","3루"],"substitutions":"대주자는 투입 후 상태를 before에 반영. 3아웃 직후에는 주자 정보 초기화.","exception":"5회초 김현수의 마지막 타구는 MyKBO Stats와 MK스포츠, 삼진 합계에 따라 2루수 땅볼로 처리.","duplicate":{"source":"mbig","approxSeconds":[3.5,6],"matches":"mbc","matchedWindowSeconds":[71.9,74.4],"pa":76}},
+"sources":{"tving":"https://www.tving.com/sports/contents/SB0000165014","mbc":"https://imnews.imbc.com/replay/2026/nwtoday/article/6864134_37013.html","mbig":"https://imnews.imbc.com/original/mbig/6864060_31131.html","kbo":"https://www.koreabaseball.com/MediaNews/News/BreakingNews/View.aspx?bdSe=62619","mvp":"https://www.koreabaseball.com/MediaNews/News/BreakingNews/View.aspx?bdSe=62620","play":"https://mykbostats.com/games/14060","box":"https://kbo-dashboard.co.kr/games/2026-11-08-kt-wiz-vs-samsung-lions/","mk":"https://www.mksports.co.kr/news/sports/12201721","yna":"https://www.yna.co.kr/view/AKR20261108039651007","kboHighlights":"https://www.koreabaseball.com/MediaNews/Highlight/View.aspx?boardSe=25485&gameId=20261108KTSS0&leagueId=1&seriesId=7"},
+"events":[
+{"pa":1,"inning":1,"half":"초","team":"KT","batter":"최원준","slot":1,"pitcher":"원태인","tvingMs":null,"seq":1,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":0,"bases":[null,null,null]},"after":{"score":[0,0],"outs":1,"bases":[null,null,null]},"note":"원태인이 선두 타자를 삼진으로 잡았다."},
+{"pa":2,"inning":1,"half":"초","team":"KT","batter":"장진혁","slot":2,"pitcher":"원태인","tvingMs":null,"seq":2,"code":"GO","outcome":"1루수 땅볼","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":1,"bases":[null,null,null]},"after":{"score":[0,0],"outs":2,"bases":[null,null,null]}},
+{"pa":3,"inning":1,"half":"초","team":"KT","batter":"김현수","slot":3,"pitcher":"원태인","tvingMs":null,"seq":3,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":2,"bases":[null,null,null]},"after":{"score":[0,0],"outs":3,"bases":[null,null,null]},"note":"원태인이 삼진 두 개를 포함해 첫 세 타자를 모두 잡았다."},
+{"pa":4,"inning":1,"half":"말","team":"삼성","batter":"김지찬","slot":1,"pitcher":"대니엘","tvingMs":null,"seq":4,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":0,"bases":[null,null,null]},"after":{"score":[0,0],"outs":1,"bases":[null,null,null]}},
+{"pa":5,"inning":1,"half":"말","team":"삼성","batter":"박승규","slot":2,"pitcher":"대니엘","tvingMs":null,"seq":5,"code":"BB","outcome":"볼넷","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":1,"bases":[null,null,null]},"after":{"score":[0,0],"outs":1,"bases":["박승규",null,null]}},
+{"pa":6,"inning":1,"half":"말","team":"삼성","batter":"구자욱","slot":3,"pitcher":"대니엘","tvingMs":null,"seq":6,"code":"PO","outcome":"유격수 뜬공","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":1,"bases":["박승규",null,null]},"after":{"score":[0,0],"outs":2,"bases":["박승규",null,null]}},
+{"pa":7,"inning":1,"half":"말","team":"삼성","batter":"디아즈","slot":4,"pitcher":"대니엘","tvingMs":null,"seq":7,"code":"FO","outcome":"3루수 파울플라이","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":2,"bases":["박승규",null,null]},"after":{"score":[0,0],"outs":3,"bases":[null,null,null]}},
+{"pa":8,"inning":2,"half":"초","team":"KT","batter":"힐리어드","slot":4,"pitcher":"원태인","tvingMs":null,"seq":8,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":0,"bases":[null,null,null]},"after":{"score":[0,0],"outs":1,"bases":[null,null,null]}},
+{"pa":9,"inning":2,"half":"초","team":"KT","batter":"김민혁","slot":5,"pitcher":"원태인","tvingMs":null,"seq":9,"code":"BB","outcome":"볼넷","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":1,"bases":[null,null,null]},"after":{"score":[0,0],"outs":1,"bases":["김민혁",null,null]}},
+{"pa":10,"inning":2,"half":"초","team":"KT","batter":"류현인","slot":6,"pitcher":"원태인","tvingMs":null,"seq":10,"code":"GO","outcome":"1루수 땅볼","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":1,"bases":["김민혁",null,null]},"after":{"score":[0,0],"outs":2,"bases":[null,"김민혁",null]},"note":"김민혁이 2루로 이동했다."},
+{"pa":11,"inning":2,"half":"초","team":"KT","batter":"허경민","slot":7,"pitcher":"원태인","tvingMs":null,"seq":11,"code":"FO","outcome":"우익수 뜬공","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":2,"bases":[null,"김민혁",null]},"after":{"score":[0,0],"outs":3,"bases":[null,null,null]}},
+{"pa":12,"inning":2,"half":"말","team":"삼성","batter":"최형우","slot":5,"pitcher":"대니엘","tvingMs":null,"seq":12,"code":"GO","outcome":"1루수 땅볼","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":0,"bases":[null,null,null]},"after":{"score":[0,0],"outs":1,"bases":[null,null,null]}},
+{"pa":13,"inning":2,"half":"말","team":"삼성","batter":"김영웅","slot":6,"pitcher":"대니엘","tvingMs":null,"seq":13,"code":"1B","outcome":"우익선상 안타","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":1,"bases":[null,null,null]},"after":{"score":[0,0],"outs":1,"bases":["김영웅",null,null]},"note":"삼성의 첫 안타다."},
+{"pa":14,"inning":2,"half":"말","team":"삼성","batter":"이재현","slot":7,"pitcher":"대니엘","tvingMs":null,"seq":14,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":1,"bases":["김영웅",null,null]},"after":{"score":[0,0],"outs":2,"bases":["김영웅",null,null]}},
+{"pa":15,"inning":2,"half":"말","team":"삼성","batter":"류지혁","slot":8,"pitcher":"대니엘","tvingMs":null,"seq":15,"code":"FO","outcome":"3루수 파울플라이","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":2,"bases":["김영웅",null,null]},"after":{"score":[0,0],"outs":3,"bases":[null,null,null]}},
+{"pa":16,"inning":3,"half":"초","team":"KT","batter":"한승택","slot":8,"pitcher":"원태인","tvingMs":null,"seq":16,"code":"1B","outcome":"유격수 맞고 안타","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":0,"bases":[null,null,null]},"after":{"score":[0,0],"outs":0,"bases":["한승택",null,null]},"note":"KT의 첫 안타다."},
+{"pa":17,"inning":3,"half":"초","team":"KT","batter":"권동진","slot":9,"pitcher":"원태인","tvingMs":null,"seq":17,"code":"1B","outcome":"좌전 안타","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":0,"bases":["한승택",null,null]},"after":{"score":[0,0],"outs":0,"bases":["권동진","한승택",null]},"note":"하위 타순이 연속 안타로 무사 1·2루를 만들었다."},
+{"pa":18,"inning":3,"half":"초","team":"KT","batter":"최원준","slot":1,"pitcher":"원태인","tvingMs":null,"seq":18,"code":"SH","outcome":"3루수 앞 희생번트","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[0,0],"outs":0,"bases":["권동진","한승택",null]},"after":{"score":[0,0],"outs":1,"bases":[null,"권동진","한승택"]},"note":"두 주자를 한 베이스씩 보내 희생플라이로 득점할 기회를 만들었다."},
+{"pa":19,"inning":3,"half":"초","team":"KT","batter":"장진혁","slot":2,"pitcher":"원태인","tvingMs":null,"seq":19,"code":"SF","outcome":"중견수 희생플라이","completedPA":true,"scorers":["한승택"],"rbi":1,"before":{"score":[0,0],"outs":1,"bases":[null,"권동진","한승택"]},"after":{"score":[1,0],"outs":2,"bases":[null,"권동진",null]},"responsiblePitcher":"원태인","note":"한승택이 홈을 밟아 KT가 앞섰다."},
+{"pa":20,"inning":3,"half":"초","team":"KT","batter":"김현수","slot":3,"pitcher":"원태인","tvingMs":null,"seq":20,"code":"GO","outcome":"투수 땅볼","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,0],"outs":2,"bases":[null,"권동진",null]},"after":{"score":[1,0],"outs":3,"bases":[null,null,null]}},
+{"pa":21,"inning":3,"half":"말","team":"삼성","batter":"강민호","slot":9,"pitcher":"대니엘","tvingMs":null,"seq":21,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,0],"outs":0,"bases":[null,null,null]},"after":{"score":[1,0],"outs":1,"bases":[null,null,null]}},
+{"pa":22,"inning":3,"half":"말","team":"삼성","batter":"김지찬","slot":1,"pitcher":"대니엘","tvingMs":null,"seq":22,"code":"BB","outcome":"볼넷","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,0],"outs":1,"bases":[null,null,null]},"after":{"score":[1,0],"outs":1,"bases":["김지찬",null,null]}},
+{"pa":23,"inning":3,"half":"말","team":"삼성","batter":"박승규","slot":2,"pitcher":"대니엘","tvingMs":null,"seq":23,"code":"FO","outcome":"중견수 뜬공","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,0],"outs":1,"bases":["김지찬",null,null]},"after":{"score":[1,0],"outs":2,"bases":["김지찬",null,null]},"note":"2사 1루에서 삼성의 중심 타선으로 넘어갔다."},
+{"pa":24,"inning":3,"half":"말","team":"삼성","batter":"구자욱","slot":3,"pitcher":"대니엘","tvingMs":null,"seq":24,"code":"2B","outcome":"우익선상 2루타","completedPA":true,"scorers":["김지찬"],"rbi":1,"before":{"score":[1,0],"outs":2,"bases":["김지찬",null,null]},"after":{"score":[1,1],"outs":2,"bases":[null,"구자욱",null]},"responsiblePitcher":"대니엘","note":"1루에 있던 김지찬이 홈까지 들어왔다. 삼성의 4연속 안타가 시작됐다.","mbc":{"start":20,"end":31.8,"observed":"타격 뒤 우측 선상으로 카메라가 이동한다. 이어 등번호 5의 타격을 다른 각도에서 다시 보여주고, 흰 유니폼의 주자가 3루를 돌며 홈으로 향한다.","matched":"같은 스윙을 한 타석으로 묶었다. 2루타와 득점자는 타석 기록을 대조했다."}},
+{"pa":25,"inning":3,"half":"말","team":"삼성","batter":"디아즈","slot":4,"pitcher":"대니엘","tvingMs":null,"seq":25,"code":"1B","outcome":"우전 안타","completedPA":true,"scorers":["구자욱"],"rbi":1,"before":{"score":[1,1],"outs":2,"bases":[null,"구자욱",null]},"after":{"score":[1,2],"outs":2,"bases":["디아즈",null,null]},"responsiblePitcher":"대니엘","note":"결승타. 현지 시각 15:01~15:02 홈런 여부 판독 후 안타가 유지됐다.","mbc":{"start":31.9,"end":39.4,"observed":"왼손 타자가 치고 나서 우측 폴과 99m 표시가 보인다. 외야수가 펜스 쪽으로 물러나고, 등번호 5가 더그아웃에서 동료와 손을 맞댄다.","matched":"펜스를 넘었는지 화면만으로 단정하기 어렵다. 판독 후 단타가 유지됐고 구자욱이 득점했다."}},
+{"pa":26,"inning":3,"half":"말","team":"삼성","batter":"최형우","slot":5,"pitcher":"대니엘","tvingMs":null,"seq":26,"code":"1B","outcome":"우전 안타","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,2],"outs":2,"bases":["디아즈",null,null]},"after":{"score":[1,2],"outs":2,"bases":["최형우","디아즈",null]}},
+{"pa":27,"inning":3,"half":"말","team":"삼성","batter":"김영웅","slot":6,"pitcher":"대니엘","tvingMs":null,"seq":27,"code":"1B","outcome":"중전 안타","completedPA":true,"scorers":["디아즈"],"rbi":1,"before":{"score":[1,2],"outs":2,"bases":["최형우","디아즈",null]},"after":{"score":[1,3],"outs":2,"bases":["김영웅","최형우",null]},"responsiblePitcher":"대니엘","note":"2사 후 4연속 안타로 삼성은 3점을 뽑았다."},
+{"pa":28,"inning":3,"half":"말","team":"삼성","batter":"이재현","slot":7,"pitcher":"대니엘","tvingMs":null,"seq":28,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":2,"bases":["김영웅","최형우",null]},"after":{"score":[1,3],"outs":3,"bases":[null,null,null]}},
+{"pa":29,"inning":4,"half":"초","team":"KT","batter":"힐리어드","slot":4,"pitcher":"원태인","tvingMs":null,"seq":29,"code":"1B","outcome":"우전 안타","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":0,"bases":[null,null,null]},"after":{"score":[1,3],"outs":0,"bases":["힐리어드",null,null]}},
+{"pa":30,"inning":4,"half":"초","team":"KT","batter":"김민혁","slot":5,"pitcher":"원태인","tvingMs":null,"seq":30,"code":"GO","outcome":"3루수 땅볼","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":0,"bases":["힐리어드",null,null]},"after":{"score":[1,3],"outs":1,"bases":[null,"힐리어드",null]},"note":"힐리어드가 2루로 진루했다."},
+{"pa":31,"inning":4,"half":"초","team":"KT","batter":"류현인","slot":6,"pitcher":"원태인","tvingMs":null,"seq":31,"code":"FO","outcome":"중견수 뜬공","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":1,"bases":[null,"힐리어드",null]},"after":{"score":[1,3],"outs":2,"bases":[null,"힐리어드",null]}},
+{"pa":32,"inning":4,"half":"초","team":"KT","batter":"허경민","slot":7,"pitcher":"원태인","tvingMs":null,"seq":32,"code":"GO","outcome":"3루수 땅볼","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":2,"bases":[null,"힐리어드",null]},"after":{"score":[1,3],"outs":3,"bases":[null,null,null]}},
+{"pa":33,"inning":4,"half":"말","team":"삼성","batter":"류지혁","slot":8,"pitcher":"고영표","tvingMs":null,"seq":33,"code":"GO","outcome":"3루수 땅볼","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":0,"bases":[null,null,null]},"after":{"score":[1,3],"outs":1,"bases":[null,null,null]},"note":"KT가 선발 대니엘을 고영표로 교체했다."},
+{"pa":34,"inning":4,"half":"말","team":"삼성","batter":"강민호","slot":9,"pitcher":"고영표","tvingMs":null,"seq":34,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":1,"bases":[null,null,null]},"after":{"score":[1,3],"outs":2,"bases":[null,null,null]}},
+{"pa":35,"inning":4,"half":"말","team":"삼성","batter":"김지찬","slot":1,"pitcher":"고영표","tvingMs":null,"seq":35,"code":"PO","outcome":"유격수 뜬공","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":2,"bases":[null,null,null]},"after":{"score":[1,3],"outs":3,"bases":[null,null,null]}},
+{"pa":36,"inning":5,"half":"초","team":"KT","batter":"한승택","slot":8,"pitcher":"원태인","tvingMs":null,"seq":36,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":0,"bases":[null,null,null]},"after":{"score":[1,3],"outs":1,"bases":[null,null,null]}},
+{"pa":37,"inning":5,"half":"초","team":"KT","batter":"권동진","slot":9,"pitcher":"원태인","tvingMs":null,"seq":37,"code":"1B","outcome":"중전 안타","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":1,"bases":[null,null,null]},"after":{"score":[1,3],"outs":1,"bases":["권동진",null,null]}},
+{"pa":38,"inning":5,"half":"초","team":"KT","batter":"최원준","slot":1,"pitcher":"원태인","tvingMs":null,"seq":38,"code":"BB","outcome":"볼넷","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":1,"bases":["권동진",null,null]},"after":{"score":[1,3],"outs":1,"bases":["최원준","권동진",null]},"note":"KT가 1사 1·2루 기회를 잡았다. 이 볼넷을 마지막으로 KT 타자 14명이 연달아 아웃됐다."},
+{"pa":39,"inning":5,"half":"초","team":"KT","batter":"장진혁","slot":2,"pitcher":"원태인","tvingMs":null,"seq":39,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":1,"bases":["최원준","권동진",null]},"after":{"score":[1,3],"outs":2,"bases":["최원준","권동진",null]},"note":"장진혁의 삼진으로 두 번째 아웃이 됐다."},
+{"pa":40,"inning":5,"half":"초","team":"KT","batter":"김현수","slot":3,"pitcher":"원태인","tvingMs":null,"seq":40,"code":"GO","outcome":"2루수 땅볼","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":2,"bases":["최원준","권동진",null]},"after":{"score":[1,3],"outs":3,"bases":[null,null,null]},"note":"일부 기사에는 삼진으로 적혔다. 타석별 기록과 등판 기사, 김현수의 삼진 합계 1개를 대조해 2루수 땅볼로 분류했다."},
+{"pa":41,"inning":5,"half":"말","team":"삼성","batter":"박승규","slot":2,"pitcher":"고영표","tvingMs":null,"seq":41,"code":"E","outcome":"유격수 포구 실책","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":0,"bases":[null,null,null]},"after":{"score":[1,3],"outs":0,"bases":["박승규",null,null]},"note":"권동진의 첫 실책. 타자는 출루했고 KT의 아웃 수는 그대로였다.","error":"권동진"},
+{"pa":42,"inning":5,"half":"말","team":"삼성","batter":"구자욱","slot":3,"pitcher":"고영표","tvingMs":null,"seq":42,"code":"1B","outcome":"우전 안타","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":0,"bases":["박승규",null,null]},"after":{"score":[1,3],"outs":0,"bases":["구자욱","박승규",null]}},
+{"pa":43,"inning":5,"half":"말","team":"삼성","batter":"디아즈","slot":4,"pitcher":"고영표","tvingMs":null,"seq":43,"code":"PO","outcome":"3루수 인필드플라이","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,3],"outs":0,"bases":["구자욱","박승규",null]},"after":{"score":[1,3],"outs":1,"bases":["구자욱","박승규",null]},"note":"주자 두 명은 제자리에 남았다."},
+{"pa":44,"inning":5,"half":"말","team":"삼성","batter":"최형우","slot":5,"pitcher":"고영표","tvingMs":null,"seq":44,"code":"1B","outcome":"우전 안타","completedPA":true,"scorers":["박승규"],"rbi":1,"before":{"score":[1,3],"outs":1,"bases":["구자욱","박승규",null]},"after":{"score":[1,4],"outs":1,"bases":["최형우","구자욱",null]},"responsiblePitcher":"고영표","note":"박승규가 2루에서 홈까지 들어왔다.","mbc":{"start":43.9,"end":49.1,"observed":"왼손 타자가 한쪽 무릎을 낮추며 받아친다. 내야수가 낮게 몸을 뻗고, 타구는 외야 잔디까지 간다. 타자 등에는 34가 보인다.","matched":"1타점과 박승규의 득점은 기록으로 확인했다."}},
+{"pa":45,"inning":5,"half":"말","team":"삼성","batter":"김영웅","slot":6,"pitcher":"고영표","tvingMs":null,"seq":45,"code":"1B","outcome":"내야 안타","completedPA":true,"scorers":["구자욱"],"rbi":1,"before":{"score":[1,4],"outs":1,"bases":["최형우","구자욱",null]},"after":{"score":[1,5],"outs":1,"bases":["김영웅","최형우",null]},"responsiblePitcher":"고영표","note":"구자욱이 득점하고 최형우는 2루로 진루했다.","mbc":{"start":49.2,"end":50.6,"observed":"등번호 30의 왼손 타자가 공을 친다. 바로 다음 타석으로 화면이 넘어가 수비 과정은 보이지 않는다.","matched":"이 짧은 컷은 순서와 등번호를 참고했다. 내야 안타 판정과 구자욱 득점은 기록을 따랐다."}},
+{"pa":46,"inning":5,"half":"말","team":"삼성","batter":"이재현","slot":7,"pitcher":"고영표","tvingMs":null,"seq":46,"code":"2B","outcome":"좌익선상 2루타","completedPA":true,"scorers":["김성윤"],"rbi":1,"before":{"score":[1,5],"outs":1,"bases":["김영웅","김성윤",null]},"after":{"score":[1,6],"outs":1,"bases":[null,"이재현","김영웅"]},"responsiblePitcher":"고영표","note":"최형우 대신 투입된 대주자 김성윤이 득점했다.","mbc":{"start":50.7,"end":53.9,"observed":"오른손 타자의 스윙 뒤 카메라가 왼쪽 폴 부근으로 따라간다. 좌익수가 파울 라인 쪽으로 이동한다.","matched":"2루 도달과 대주자 김성윤의 득점은 기록을 대조했다."}},
+{"pa":47,"inning":5,"half":"말","team":"삼성","batter":"류지혁","slot":8,"pitcher":"고영표","tvingMs":null,"seq":47,"code":"IBB","outcome":"자동 고의4구","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,6],"outs":1,"bases":[null,"이재현","김영웅"]},"after":{"score":[1,6],"outs":1,"bases":["류지혁","이재현","김영웅"]},"note":"1루를 채워 병살을 노릴 수 있게 됐다."},
+{"pa":48,"inning":5,"half":"말","team":"삼성","batter":"강민호","slot":9,"pitcher":"고영표","tvingMs":null,"seq":48,"code":"FC","outcome":"2루수 땅볼 · 야수선택","completedPA":true,"scorers":["김영웅","이재현"],"rbi":1,"before":{"score":[1,6],"outs":1,"bases":["류지혁","이재현","김영웅"]},"after":{"score":[1,8],"outs":1,"bases":["강민호",null,"류지혁"]},"responsiblePitcher":"고영표","note":"김영웅의 득점에 타점이 붙었다. 이재현은 송구를 받지 못한 권동진의 실책으로 홈까지 갔다. 류지혁은 3루, 강민호는 1루에 남았다.","error":"권동진","mbc":{"start":54,"end":62.6,"observed":"내야수가 땅볼을 잡아 2루 쪽으로 던진다. 00:58.6 무렵 공은 화면에서 수비수 왼쪽으로 빠지고 주자는 계속 뛴다. 홈 쪽으로 화면이 바뀌며 30번과 동료가 보인다.","matched":"두 명의 득점과 타자 1타점, 유격수 실책 한 개는 기록으로 확인했다. 2루에서 아웃은 늘지 않았다."}},
+{"pa":49,"inning":5,"half":"말","team":"삼성","batter":"김지찬","slot":1,"pitcher":"고영표","tvingMs":null,"seq":49,"code":"3B","outcome":"우중간 3루타","completedPA":true,"scorers":["류지혁","강민호"],"rbi":2,"before":{"score":[1,8],"outs":1,"bases":["강민호",null,"류지혁"]},"after":{"score":[1,10],"outs":1,"bases":[null,null,"김지찬"]},"responsiblePitcher":"고영표","note":"류지혁과 강민호가 득점했다. 이 플레이에서는 두 득점 모두 타점으로 인정됐다.","mbc":{"start":62.7,"end":71.7,"observed":"타구가 외야수 사이로 향한다. 한 명이 펜스 쪽으로 쫓아가고, 홈 쪽으로 전환되면 주자가 미끄러져 들어온다. 이어 47번이 더그아웃으로 돌아온다.","matched":"타자의 3루 도착까지 연속으로 잡히지 않는다. 3루타와 두 득점자는 기록으로 대조했다."}},
+{"pa":50,"inning":5,"half":"말","team":"삼성","batter":"박승규","slot":2,"pitcher":"손동현","tvingMs":null,"seq":50,"code":"WP","outcome":"폭투","completedPA":false,"scorers":["김지찬"],"rbi":0,"before":{"score":[1,10],"outs":1,"bases":[null,null,"김지찬"]},"after":{"score":[1,11],"outs":1,"bases":[null,null,null]},"responsiblePitcher":"고영표","note":"손동현이 마운드에 오르자 3루 주자 김지찬이 폭투로 득점했다. 실점은 김지찬을 내보낸 고영표에게 돌아갔다. 박승규 타석은 계속된다."},
+{"pa":50,"inning":5,"half":"말","team":"삼성","batter":"박승규","slot":2,"pitcher":"손동현","tvingMs":null,"seq":51,"code":"1B","outcome":"좌전 안타","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":1,"bases":[null,null,null]},"after":{"score":[1,11],"outs":1,"bases":["박승규",null,null]},"note":"폭투로 득점이 먼저 나왔다. 이어진 박승규의 안타에는 타점이 없다."},
+{"pa":51,"inning":5,"half":"말","team":"삼성","batter":"구자욱","slot":3,"pitcher":"손동현","tvingMs":null,"seq":52,"code":"LO","outcome":"우익수 직선타","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":1,"bases":["박승규",null,null]},"after":{"score":[1,11],"outs":2,"bases":["박승규",null,null]}},
+{"pa":52,"inning":5,"half":"말","team":"삼성","batter":"디아즈","slot":4,"pitcher":"손동현","tvingMs":null,"seq":53,"code":"GO","outcome":"1루수 땅볼","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":2,"bases":["박승규",null,null]},"after":{"score":[1,11],"outs":3,"bases":[null,null,null]},"note":"삼성의 5회말 공격이 12타석, 11타수, 6안타, 고의4구 1개와 8득점으로 끝났다."},
+{"pa":53,"inning":6,"half":"초","team":"KT","batter":"힐리어드","slot":4,"pitcher":"페덱","tvingMs":null,"seq":54,"code":"PO","outcome":"유격수 뜬공","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":0,"bases":[null,null,null]},"after":{"score":[1,11],"outs":1,"bases":[null,null,null]},"note":"페덱이 등판했다. 김성윤이 우익수로 들어가고 박승규가 좌익수로 이동했다."},
+{"pa":54,"inning":6,"half":"초","team":"KT","batter":"김민혁","slot":5,"pitcher":"페덱","tvingMs":null,"seq":55,"code":"GO","outcome":"2루수 땅볼","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":1,"bases":[null,null,null]},"after":{"score":[1,11],"outs":2,"bases":[null,null,null]}},
+{"pa":55,"inning":6,"half":"초","team":"KT","batter":"류현인","slot":6,"pitcher":"페덱","tvingMs":null,"seq":56,"code":"GO","outcome":"1루수 땅볼","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":2,"bases":[null,null,null]},"after":{"score":[1,11],"outs":3,"bases":[null,null,null]}},
+{"pa":56,"inning":6,"half":"말","team":"삼성","batter":"김성윤","slot":5,"pitcher":"손동현","tvingMs":null,"seq":57,"code":"GO","outcome":"2루수 땅볼","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":0,"bases":[null,null,null]},"after":{"score":[1,11],"outs":1,"bases":[null,null,null]},"note":"현지 시각 16:12~16:13 체크스윙 판독에서 노 스윙으로 바뀌었다. 타석은 계속됐고 2루수 땅볼로 끝났다."},
+{"pa":57,"inning":6,"half":"말","team":"삼성","batter":"김영웅","slot":6,"pitcher":"손동현","tvingMs":null,"seq":58,"code":"FO","outcome":"중견수 뜬공","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":1,"bases":[null,null,null]},"after":{"score":[1,11],"outs":2,"bases":[null,null,null]}},
+{"pa":58,"inning":6,"half":"말","team":"삼성","batter":"이재현","slot":7,"pitcher":"손동현","tvingMs":null,"seq":59,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":2,"bases":[null,null,null]},"after":{"score":[1,11],"outs":3,"bases":[null,null,null]}},
+{"pa":59,"inning":7,"half":"초","team":"KT","batter":"이정훈","slot":7,"pitcher":"페덱","tvingMs":null,"seq":60,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":0,"bases":[null,null,null]},"after":{"score":[1,11],"outs":1,"bases":[null,null,null]},"note":"허경민 대신 이정훈이 대타로 나왔다."},
+{"pa":60,"inning":7,"half":"초","team":"KT","batter":"한승택","slot":8,"pitcher":"페덱","tvingMs":null,"seq":61,"code":"FO","outcome":"우익수 뜬공","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":1,"bases":[null,null,null]},"after":{"score":[1,11],"outs":2,"bases":[null,null,null]}},
+{"pa":61,"inning":7,"half":"초","team":"KT","batter":"권동진","slot":9,"pitcher":"페덱","tvingMs":null,"seq":62,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":2,"bases":[null,null,null]},"after":{"score":[1,11],"outs":3,"bases":[null,null,null]}},
+{"pa":62,"inning":7,"half":"말","team":"삼성","batter":"류지혁","slot":8,"pitcher":"김정운","tvingMs":null,"seq":63,"code":"FO","outcome":"우익수 뜬공","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":0,"bases":[null,null,null]},"after":{"score":[1,11],"outs":1,"bases":[null,null,null]},"note":"KT는 김정운을 올리고 이정훈 대신 장준원을 3루수로 투입했다."},
+{"pa":63,"inning":7,"half":"말","team":"삼성","batter":"강민호","slot":9,"pitcher":"김정운","tvingMs":null,"seq":64,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":1,"bases":[null,null,null]},"after":{"score":[1,11],"outs":2,"bases":[null,null,null]}},
+{"pa":64,"inning":7,"half":"말","team":"삼성","batter":"김지찬","slot":1,"pitcher":"김정운","tvingMs":null,"seq":65,"code":"GO","outcome":"1루수 땅볼","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":2,"bases":[null,null,null]},"after":{"score":[1,11],"outs":3,"bases":[null,null,null]}},
+{"pa":65,"inning":8,"half":"초","team":"KT","batter":"최원준","slot":1,"pitcher":"페덱","tvingMs":null,"seq":66,"code":"LO","outcome":"1루수 직선타","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":0,"bases":[null,null,null]},"after":{"score":[1,11],"outs":1,"bases":[null,null,null]}},
+{"pa":66,"inning":8,"half":"초","team":"KT","batter":"장진혁","slot":2,"pitcher":"페덱","tvingMs":null,"seq":67,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":1,"bases":[null,null,null]},"after":{"score":[1,11],"outs":2,"bases":[null,null,null]}},
+{"pa":67,"inning":8,"half":"초","team":"KT","batter":"김현수","slot":3,"pitcher":"페덱","tvingMs":null,"seq":68,"code":"GO","outcome":"1루수 땅볼","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":2,"bases":[null,null,null]},"after":{"score":[1,11],"outs":3,"bases":[null,null,null]}},
+{"pa":68,"inning":8,"half":"말","team":"삼성","batter":"박승규","slot":2,"pitcher":"우규민","tvingMs":null,"seq":69,"code":"1B","outcome":"투수 옆 내야 안타","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":0,"bases":[null,null,null]},"after":{"score":[1,11],"outs":0,"bases":["박승규",null,null]},"note":"우규민이 등판했다. 오윤석이 김현수 대신 1루 수비에 들어갔다."},
+{"pa":69,"inning":8,"half":"말","team":"삼성","batter":"구자욱","slot":3,"pitcher":"우규민","tvingMs":null,"seq":70,"code":"1B","outcome":"중전 안타","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":0,"bases":["박승규",null,null]},"after":{"score":[1,11],"outs":0,"bases":["구자욱","박승규",null]}},
+{"pa":70,"inning":8,"half":"말","team":"삼성","batter":"디아즈","slot":4,"pitcher":"우규민","tvingMs":null,"seq":71,"code":"PO","outcome":"유격수 인필드플라이","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":0,"bases":["김현준","박승규",null]},"after":{"score":[1,11],"outs":1,"bases":["김현준","박승규",null]},"note":"1루 주자 구자욱을 김현준으로 교체했다."},
+{"pa":71,"inning":8,"half":"말","team":"삼성","batter":"김성윤","slot":5,"pitcher":"우규민","tvingMs":null,"seq":72,"code":"FC","outcome":"1루수 땅볼 · 야수선택","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,11],"outs":1,"bases":["김현준","박승규",null]},"after":{"score":[1,11],"outs":2,"bases":["김성윤",null,"박승규"]},"note":"김현준이 2루에서 포스 아웃됐다. 박승규는 3루로 갔다."},
+{"pa":72,"inning":8,"half":"말","team":"삼성","batter":"김영웅","slot":6,"pitcher":"주권","tvingMs":null,"seq":73,"code":"1B","outcome":"유격수 맞고 안타","completedPA":true,"scorers":["박승규"],"rbi":1,"before":{"score":[1,11],"outs":2,"bases":["김성윤",null,"박승규"]},"after":{"score":[1,12],"outs":2,"bases":["김영웅",null,"김성윤"]},"responsiblePitcher":"우규민","note":"주권이 등판했다. 3루 주자 박승규는 우규민의 책임 주자였다."},
+{"pa":73,"inning":8,"half":"말","team":"삼성","batter":"이재현","slot":7,"pitcher":"주권","tvingMs":null,"seq":74,"code":"FC","outcome":"3루수 땅볼 · 야수선택","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,12],"outs":2,"bases":["김영웅",null,"김성윤"]},"after":{"score":[1,12],"outs":3,"bases":[null,null,null]},"note":"김상수가 권동진 대신 유격수로 들어갔다. 김영웅이 2루에서 포스 아웃됐다."},
+{"pa":74,"inning":9,"half":"초","team":"KT","batter":"힐리어드","slot":4,"pitcher":"페덱","tvingMs":null,"seq":75,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,12],"outs":0,"bases":[null,null,null]},"after":{"score":[1,12],"outs":1,"bases":[null,null,null]},"note":"대주자 김현준이 지명타자 자리를 이어받았다."},
+{"pa":75,"inning":9,"half":"초","team":"KT","batter":"김민혁","slot":5,"pitcher":"페덱","tvingMs":null,"seq":76,"code":"GO","outcome":"1루수 땅볼","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,12],"outs":1,"bases":[null,null,null]},"after":{"score":[1,12],"outs":2,"bases":[null,null,null]}},
+{"pa":76,"inning":9,"half":"초","team":"KT","batter":"장성우","slot":6,"pitcher":"페덱","tvingMs":null,"seq":77,"code":"K","outcome":"삼진","completedPA":true,"scorers":[],"rbi":0,"before":{"score":[1,12],"outs":2,"bases":[null,null,null]},"after":{"score":[1,12],"outs":3,"bases":[null,null,null]},"note":"류현인 대신 나온 대타 장성우가 마지막 아웃이 됐다. 페덱은 4이닝 동안 12타자를 모두 막았다.","mbc":{"start":71.9,"end":77.6,"observed":"등번호 59의 투수가 던진 공을 타자가 배트를 내지 않고 지켜본다. 포수가 두 팔을 올리고 투수도 팔을 벌린다. 두 선수가 포옹한다.","matched":"장성우의 삼진과 경기 종료를 타석 기록에서도 확인했다."}}
+],
+"batters":[
+{"team":"KT","slot":1,"name":"최원준","no":"3","role":"지명타자","starter":true,"ab":2,"runs":0,"hits":0,"rbi":0,"bbh":1,"so":1,"hr":0},
+{"team":"KT","slot":2,"name":"장진혁","no":"51","role":"우익수","starter":true,"ab":3,"runs":0,"hits":0,"rbi":1,"bbh":0,"so":2,"hr":0},
+{"team":"KT","slot":3,"name":"김현수","no":"10","role":"1루수","starter":true,"ab":4,"runs":0,"hits":0,"rbi":0,"bbh":0,"so":1,"hr":0},
+{"team":"KT","slot":3,"name":"오윤석","no":"4","role":"대수비 · 1루수","starter":false,"ab":0,"runs":0,"hits":0,"rbi":0,"bbh":0,"so":0,"hr":0},
+{"team":"KT","slot":4,"name":"힐리어드","no":"34","role":"중견수","starter":true,"ab":4,"runs":0,"hits":1,"rbi":0,"bbh":0,"so":2,"hr":0},
+{"team":"KT","slot":5,"name":"김민혁","no":"53","role":"좌익수","starter":true,"ab":3,"runs":0,"hits":0,"rbi":0,"bbh":1,"so":0,"hr":0},
+{"team":"KT","slot":6,"name":"류현인","no":"9","role":"2루수","starter":true,"ab":3,"runs":0,"hits":0,"rbi":0,"bbh":0,"so":0,"hr":0},
+{"team":"KT","slot":6,"name":"장성우","no":"22","role":"대타","starter":false,"ab":1,"runs":0,"hits":0,"rbi":0,"bbh":0,"so":1,"hr":0},
+{"team":"KT","slot":7,"name":"허경민","no":"13","role":"3루수","starter":true,"ab":2,"runs":0,"hits":0,"rbi":0,"bbh":0,"so":0,"hr":0},
+{"team":"KT","slot":7,"name":"이정훈","no":"33","role":"대타","starter":false,"ab":1,"runs":0,"hits":0,"rbi":0,"bbh":0,"so":1,"hr":0},
+{"team":"KT","slot":7,"name":"장준원","no":"56","role":"대수비 · 3루수","starter":false,"ab":0,"runs":0,"hits":0,"rbi":0,"bbh":0,"so":0,"hr":0},
+{"team":"KT","slot":8,"name":"한승택","no":"45","role":"포수","starter":true,"ab":3,"runs":1,"hits":1,"rbi":0,"bbh":0,"so":1,"hr":0},
+{"team":"KT","slot":9,"name":"권동진","no":"52","role":"유격수","starter":true,"ab":3,"runs":0,"hits":2,"rbi":0,"bbh":0,"so":1,"hr":0},
+{"team":"KT","slot":9,"name":"김상수","no":"7","role":"대수비 · 유격수","starter":false,"ab":0,"runs":0,"hits":0,"rbi":0,"bbh":0,"so":0,"hr":0},
+{"team":"삼성","slot":1,"name":"김지찬","no":"58","role":"중견수","starter":true,"ab":4,"runs":2,"hits":1,"rbi":2,"bbh":1,"so":1,"hr":0},
+{"team":"삼성","slot":2,"name":"박승규","no":"66","role":"우익수","starter":true,"ab":4,"runs":2,"hits":2,"rbi":0,"bbh":1,"so":0,"hr":0},
+{"team":"삼성","slot":3,"name":"구자욱","no":"5","role":"지명타자","starter":true,"ab":5,"runs":2,"hits":3,"rbi":1,"bbh":0,"so":0,"hr":0},
+{"team":"삼성","slot":3,"name":"김현준","no":"44","role":"대주자 → 지명타자","starter":false,"ab":0,"runs":0,"hits":0,"rbi":0,"bbh":0,"so":0,"hr":0},
+{"team":"삼성","slot":4,"name":"디아즈","no":"0","role":"1루수","starter":true,"ab":5,"runs":1,"hits":1,"rbi":1,"bbh":0,"so":0,"hr":0},
+{"team":"삼성","slot":5,"name":"최형우","no":"34","role":"좌익수","starter":true,"ab":3,"runs":0,"hits":2,"rbi":1,"bbh":0,"so":0,"hr":0},
+{"team":"삼성","slot":5,"name":"김성윤","no":"39","role":"대주자 → 우익수","starter":false,"ab":2,"runs":1,"hits":0,"rbi":0,"bbh":0,"so":0,"hr":0},
+{"team":"삼성","slot":6,"name":"김영웅","no":"30","role":"3루수","starter":true,"ab":5,"runs":1,"hits":4,"rbi":3,"bbh":0,"so":0,"hr":0},
+{"team":"삼성","slot":7,"name":"이재현","no":"7","role":"유격수","starter":true,"ab":5,"runs":1,"hits":1,"rbi":1,"bbh":0,"so":3,"hr":0},
+{"team":"삼성","slot":8,"name":"류지혁","no":"16","role":"2루수","starter":true,"ab":3,"runs":1,"hits":0,"rbi":0,"bbh":1,"so":0,"hr":0},
+{"team":"삼성","slot":9,"name":"강민호","no":"47","role":"포수","starter":true,"ab":4,"runs":1,"hits":0,"rbi":1,"bbh":0,"so":3,"hr":0}
+],
+"pitchers":[
+{"team":"KT","name":"대니엘","no":"36","result":"패","ip":"3","outs":9,"pitches":66,"bf":16,"hits":5,"runs":3,"er":3,"bbh":2,"so":4,"hr":0},
+{"team":"KT","name":"고영표","no":"1","result":"구원","ip":"1⅓","outs":4,"pitches":36,"bf":12,"hits":5,"runs":8,"er":2,"bbh":1,"so":1,"hr":0},
+{"team":"KT","name":"손동현","no":"41","result":"구원","ip":"1⅔","outs":5,"pitches":26,"bf":6,"hits":1,"runs":0,"er":0,"bbh":0,"so":1,"hr":0},
+{"team":"KT","name":"김정운","no":"61","result":"구원","ip":"1","outs":3,"pitches":16,"bf":3,"hits":0,"runs":0,"er":0,"bbh":0,"so":1,"hr":0},
+{"team":"KT","name":"우규민","no":"12","result":"구원","ip":"⅔","outs":2,"pitches":11,"bf":4,"hits":2,"runs":1,"er":1,"bbh":0,"so":0,"hr":0},
+{"team":"KT","name":"주권","no":"38","result":"구원","ip":"⅓","outs":1,"pitches":8,"bf":2,"hits":1,"runs":0,"er":0,"bbh":0,"so":0,"hr":0},
+{"team":"삼성","name":"원태인","no":"18","result":"승","ip":"5","outs":15,"pitches":88,"bf":21,"hits":4,"runs":1,"er":1,"bbh":2,"so":5,"hr":0},
+{"team":"삼성","name":"페덱","no":"59","result":"세","ip":"4","outs":12,"pitches":50,"bf":12,"hits":0,"runs":0,"er":0,"bbh":0,"so":5,"hr":0}
+],
+"samples":{"source":"mbc","width":960,"height":540,"fps":"30000/1001","origin":"왼쪽 위, 오른쪽 +x, 아래쪽 +y","method":"약 30fps 화면에서 관심 구역을 잡고 밝은 픽셀의 중심과 주자의 파란 헬멧 영역 중심을 계산한 뒤 프레임을 대조. 픽셀 단위 근삿값.","columns":["frame","mbcMs","ballX","ballY","helmetX?","helmetY?"],"fielding":{"pa":48,"points":[[1755,58559,285.2,235.6,674.2,275.8],[1756,58592,274.8,237.4,687.9,275],[1757,58625,262.5,239.9,699,271.3],[1758,58659,247.9,244.6,711.5,268.3],[1759,58692,229.6,250.6,717.7,265.8],[1760,58725,208.2,257.8,722.4,262.4],[1761,58759,182.9,267.8,724.6,260.3],[1762,58792,153.7,280.3,724.2,259.5],[1763,58825,119.9,295,719,256.5],[1764,58859,85.9,310.4,713.2,251.7],[1765,58892,53.9,326.6,707.6,247.2],[1766,58926,23.7,343.6,702.7,244.1]]},"pitch":{"pa":76,"points":[[2190,73073,405.6,231.4],[2191,73106,411,235.1],[2192,73140,417.2,238.9],[2193,73173,423.2,243.4],[2194,73206,429.6,247.4],[2195,73240,436.2,251.7],[2196,73273,442.9,257],[2197,73307,450.3,262.2]]}}
+}</script>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const data = JSON.parse($('data').textContent)
+const {events,batters,pitchers,samples} = data
+const score = state => state.score.join('–')
+const clock = (s,digits=0) => {
+  const ms = Math.round(s * 1000)
+  return String(Math.floor(ms/60000)).padStart(2,'0') + ':' + ((ms%60000)/1000).toFixed(digits).padStart(digits?digits+3:2,'0')
+}
+const inning = e => e.inning+'회'+e.half
+const pick = (attr,value) => document.querySelectorAll('[data-'+attr+']').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[attr]===value)))
+const byName = new Map([...batters,...pitchers].map(p=>[p.name,p]))
+const uniform = name => name+' #'+byName.get(name).no
+const showState = (label,s) => {
+  const runners = s.bases.map((name,i)=>name?(i+1)+'루 '+name:'').filter(Boolean)
+  const outs = ['무사','1사','2사','3아웃'][s.outs]
+  return '<div><small>'+label+'</small>'+outs+' · '+(s.outs===3?'공격 종료':runners.join(' · ')||'주자 없음')+'</div>'
+}
+let list=events, pos=0, timer=null
+function pause(){
+  clearInterval(timer)
+  timer=null
+  $('start').textContent='순서대로 재생'
+}
+function table(){
+  $('rows').innerHTML=list.map((e,i)=>'<tr><td><button data-index="'+i+'" aria-label="'+e.seq+'번 '+e.batter+' '+e.outcome+' 보기">'+e.seq+'</button></td><td>'+inning(e)+'</td><td class="left">'+e.slot+'번 '+e.batter+'</td><td class="left">'+e.outcome+'</td><td>'+(e.scorers.length||'·')+'</td><td>'+(e.rbi||'·')+'</td><td class="num">'+score(e.after)+'</td><td>'+(e.mbc?'<span class="badge seen">'+clock(e.mbc.start,1)+'</span>':'—')+'</td></tr>').join('')
+}
+function draw(scroll=true){
+  const e=list[pos], m=e.mbc
+  $('step').max=list.length-1
+  $('step').value=pos
+  $('progress').textContent=(pos+1)+' / '+list.length+'건'
+  $('first').disabled=pos===0
+  $('prev').disabled=pos===0
+  $('next').disabled=pos===list.length-1
+  const runners=e.scorers.length?'<p class="insight">홈인 '+e.scorers.join(' · ')+' &nbsp; / &nbsp; '+e.scorers.length+'득점 · '+e.rbi+'타점</p>':''
+  const shot=m?'<div class="observed"><strong>영상에서 보인 것</strong> &nbsp; <a target="_blank" rel="noopener noreferrer" href="'+data.sources.mbc+'">MBC '+clock(m.start,1)+'~'+clock(m.end,1)+'</a><p>'+m.observed+'</p><p><strong>기록 대조</strong> &nbsp;'+m.matched+'</p></div>':''
+  const label=e.completedPA?'타석 종료':'타석 진행 중'
+  const play=e.completedPA?uniform(e.batter)+' · '+e.outcome:'박승규 타석 중 손동현의 폭투'
+  $('event').innerHTML='<div class="row"><strong>'+inning(e)+' · '+e.team+' 공격 &nbsp; <span class="badge '+(m?'seen':'')+'">'+(m?'MBC 일부 + 기록':'기록')+'</span></strong><span class="score num">KT–삼성 &nbsp; '+score(e.before)+' → '+score(e.after)+'</span></div>'+
+    '<h3>'+e.slot+'번 '+play+'</h3><p class="quiet">투수 '+uniform(e.pitcher)+' &nbsp;·&nbsp; 경기 '+e.pa+'번째 타석 · '+label+'</p>'+
+    '<div class="state">'+showState('직전',e.before)+showState('직후',e.after)+'</div>'+runners+
+    (e.note?'<p class="detail">'+e.note+'</p>':'')+shot
+  $('step').setAttribute('aria-valuetext',inning(e)+' '+play)
+  const rows=$('rows').children
+  for(const row of rows)row.classList.remove('active')
+  const row=rows[pos]
+  row.classList.add('active')
+  if(scroll){
+    const pane=$('plays')
+    const dy=row.getBoundingClientRect().top-pane.getBoundingClientRect().top
+    if(dy<39||dy+row.offsetHeight>pane.clientHeight)pane.scrollTop+=dy-pane.clientHeight/2
+  }
+}
+function go(n,scroll=true){
+  pause()
+  pos=Math.min(list.length-1,Math.max(0,n))
+  draw(scroll)
+}
+function filter(mode,selected=null){
+  pause()
+  pick('mode',mode)
+  list=events.filter(e=>mode==='all'||(mode==='video'?!!e.mbc:e.scorers.length>0))
+  pos=Math.max(0,list.indexOf(selected))
+  table()
+  draw()
+}
+function jumpTo(e){
+  filter('all',e)
+  $('timeline').scrollIntoView({block:'start'})
+}
+for(const el of document.querySelectorAll('[data-mode]'))el.onclick=()=>filter(el.dataset.mode)
+for(const key of new Set(events.map(inning)))$('jump').add(new Option(key,key))
+$('jump').onchange=()=>{
+  const e=events.find(o=>inning(o)===$('jump').value)
+  if(e)filter('all',e)
+  $('jump').value=''
+}
+$('step').oninput=e=>go(Number(e.target.value))
+$('first').onclick=()=>go(0)
+$('keyPlay').onclick=()=>filter('all',events.find(e=>e.pa===48))
+$('prev').onclick=()=>go(pos-1)
+$('next').onclick=()=>go(pos+1)
+$('rows').onclick=e=>{
+  const b=e.target.closest('[data-index]')
+  if(b)go(Number(b.dataset.index),false)
+}
+$('start').onclick=()=>{
+  if(timer!==null)return pause()
+  if(pos===list.length-1)go(0)
+  $('start').textContent='일시정지'
+  timer=setInterval(()=>{
+    pos++
+    draw()
+    if(pos===list.length-1)pause()
+  },3500)
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+$('save').onclick=()=>{
+  const a=document.createElement('a')
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+  a.href=url
+  a.download='2026-11-08-ks5.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+table()
+draw()
+let track='fielding'
+function motion(){
+  const isPitch=track==='pitch', points=samples[track].points
+  const i=Number($('frame').value)
+  const [x0,y0,w]=isPitch?[383,228,90]:[-30,134,840]
+  const x=v=>(v-x0)*600/w
+  const y=v=>(v-y0)*600/w
+  const layer=(k,color)=>points.slice(0,i+1).map((p,j)=>
+    '<circle cx="'+x(p[k])+'" cy="'+y(p[k+1])+'" r="'+(i===j?6:3.5)+'" fill="'+color+'" fill-opacity="'+(0.38+0.62*(j+1)/(i+1))+'"/>'
+  ).join('')
+  const grid=Array.from({length:9},(_,j)=>'<path d="M'+(j+1)*60+' 0v240M0 '+(j+1)*60+'h600" stroke="#234363" stroke-width=".6"/>').join('')
+  const [frame,ms,bx,by,hx,hy]=points[i]
+  $('plot').innerHTML=grid+layer(2,'#ffdf81')+(isPitch?'':layer(4,'#64ebdd'))+
+    '<text x="14" y="24" fill="#ffdf81" font-size="16">● 공</text>'+
+    (isPitch?'':'<text x="464" y="24" fill="#64ebdd" font-size="16">● 주자 헬멧</text>')
+  $('reading').innerHTML=clock(ms/1000,3)+' &nbsp; '+(i+1)+' / '+points.length+'장<br>공 ('+bx+', '+by+') px'+(isPitch?'':'<br>헬멧 ('+hx+', '+hy+') px')
+  $('frame').setAttribute('aria-valuetext',clock(ms/1000,3)+' '+(i+1)+'번째 프레임')
+}
+function selectTrack(key){
+  track=key
+  pick('track',track)
+  const pts=samples[key].points
+  $('frame').max=pts.length-1
+  $('frame').value=pts.length-1
+  const isPitch=track==='pitch'
+  $('shotTitle').textContent=isPitch?'포수 쪽으로 향하는 마지막 공':'2루 송구가 빠진 순간'
+  $('caption').textContent=isPitch?'화면을 확대해 공이 보인 여덟 지점을 표시했다. 공이 포수 장비에 겹치는 구간부터는 위치를 비워 뒀다.':'송구가 화면 왼쪽 아래로 빠진다. 카메라도 움직여 주자의 헬멧이 화면 오른쪽으로 밀렸다가 돌아온다. 주자의 주루 방향을 판단할 때는 베이스 위치를 함께 봐야 한다.'
+  $('coords').innerHTML=pts.map(([f,t,x,y,hx,hy])=>'<tr>'+[f,clock(t/1000,3),x,y,hx??'—',hy??'—'].map(a=>'<td>'+a+'</td>').join('')+'</tr>').join('')
+  motion()
+}
+for(const el of document.querySelectorAll('[data-track]'))el.onclick=()=>selectTrack(el.dataset.track)
+$('frame').oninput=motion
+$('toPlay').onclick=()=>jumpTo(events.find(e=>e.pa===samples[track].pa))
+selectTrack('fielding')
+
+function totals(items,keys,n){
+  const values=keys.map(k=>items.reduce((s,p)=>s+p[k],0))
+  return '<tr><td colspan="'+n+'">합계</td>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>'
+}
+function stats(team){
+  pick('team',team)
+  const b=batters.filter(o=>o.team===team).map(p=>({...p,pa:events.filter(e=>e.completedPA&&e.batter===p.name).length}))
+  const p=pitchers.filter(o=>o.team===team)
+  const bKeys=['pa','ab','hits','runs','rbi','bbh','so']
+  const pKeys=['outs','pitches','bf','hits','runs','er','bbh','so']
+  const cells=(o,ks)=>ks.map(k=>'<td>'+o[k]+'</td>').join('')
+  $('bTitle').textContent=team+' 타자 · '+b.length+'명'
+  $('pTitle').textContent=team+' 투수 · '+p.length+'명'
+  $('batting').innerHTML=b.map(o=>'<tr><td>'+(o.starter?o.slot:'↳ '+o.slot)+'</td><td>#'+o.no+'</td><td class="left"><b>'+o.name+'</b></td><td class="left">'+o.role+'</td>'+cells(o,bKeys)+'</tr>').join('')
+  $('pitching').innerHTML=p.map(o=>'<tr><td><b>'+o.name+'</b></td><td>#'+o.no+'</td><td>'+o.result+'</td><td>'+o.ip+'</td>'+cells(o,pKeys.slice(1))+'</tr>').join('')
+  $('bTotal').innerHTML=totals(b,bKeys,4)
+  $('pTotal').innerHTML=totals(p,pKeys,3)
+  $('pTotal').querySelectorAll('td')[1].textContent=p.reduce((s,o)=>s+o.outs,0)/3
+}
+for(const el of document.querySelectorAll('[data-team]'))el.onclick=()=>stats(el.dataset.team)
+stats('삼성')
+</script>
+</body>
+</html>

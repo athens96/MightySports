@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#122333" />
+    <title>Mighty Sports</title>
+    <link rel="icon" href="/studio/mark.svg" />
+    <link rel="stylesheet" href="/studio/style.css" />
+    <link rel="stylesheet" href="/studio/watch.css" />
+    <script type="module" src="/studio/app.mjs"></script>
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6" /></symbol>
+      <symbol id="tray" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 13h5l1 2h4l1-2h5M8 8h8" /></symbol>
+      <symbol id="folder" viewBox="0 0 24 24"><path d="M3 19V5h6l2 2h10v12zM3 10h18" /></symbol>
+      <symbol id="screen" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M9 11l3-3 3 3m-3-3v6"/></symbol>
+      <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5" /></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6" /></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="m7 5 11 7-11 7z" fill="currentColor" /></symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></symbol>
+    </svg>
+    <header>
+      <a class="brand" href="#home" aria-label="Mighty Sports 홈"
+        ><img src="/studio/mark.svg" alt="" /><b>Mighty <span>Sports</span></b></a
+      >
+      <nav aria-label="종목">
+        <a href="#home" id="tab-home" aria-current="page">홈</a>
+        <a href="#baseball" id="tab-baseball">야구<i hidden></i></a>
+        <a href="#soccer" id="tab-soccer">축구<i hidden></i></a>
+        <a href="#basketball" id="tab-basketball" data-court hidden>농구<i hidden></i></a>
+        <a href="#tennis" id="tab-tennis" data-court hidden>테니스<i hidden></i></a>
+      </nav>
+      <div class="actions">
+        <button data-stop="baseball" hidden>야구 공유 종료</button>
+        <button data-stop="soccer" hidden>축구 공유 종료</button>
+        <button data-stop="basketball" hidden>농구 공유 종료</button>
+        <button data-stop="tennis" hidden>테니스 공유 종료</button>
+        <button id="models" title="로컬 AI 모델 상태"><i></i><span>모델 확인 중</span></button>
+        <button id="keep" title="현재 경기 기록을 보관함에 저장" hidden>
+          <svg><use href="#tray" /></svg><span>기록 보관</span>
+        </button>
+        <button id="open" title="분석 JSON 열기">
+          <svg><use href="#folder" /></svg><span>기록 열기</span>
+        </button>
+      </div>
+    </header>
+    <div id="notice" role="status" hidden></div>
+    <main id="home">
+      <div class="intro">
+        <div>
+          <p class="eyebrow">경기 분석과 복기</p>
+          <h1>Mighty Sports</h1>
+          <p>선수와 공의 움직임을 분석하고, 기록이 만들어진 순간을 다시 살펴보세요.</p>
+        </div>
+        <button id="new">
+          <svg><use href="#plus" /></svg>새 영상 분석
+        </button>
+      </div>
+      <section class="watch-launch" aria-label="해설과 함께 관전하기">
+        <div class="watch-intro">
+          <strong><svg aria-hidden="true"><use href="#pulse" /></svg>옆자리 해설</strong>
+          <p>지금 쓴 작전과 다음에 볼 움직임을 짚어 드려요.</p>
+          <button id="watchLive" aria-haspopup="dialog">내 중계로 관전<svg aria-hidden="true"><use href="#arrow" /></svg></button>
+        </div>
+        <div class="watch-clips" role="group" aria-label="전체창 관전 예시">
+          <a href="#soccer/demo?t=19.8&amp;watch=1" id="watchDemo">
+            <span>축구</span>원투패스<svg aria-hidden="true"><use href="#arrow" /></svg>
+          </a>
+          <a href="#baseball/practice?t=6.35&amp;watch=1">
+            <span>야구</span>타자 출발<svg aria-hidden="true"><use href="#arrow" /></svg>
+          </a>
+          <a href="#basketball/video?t=11.25&amp;watch=1" data-court hidden>
+            <span>농구</span>5 대 5 영상<svg aria-hidden="true"><use href="#arrow" /></svg>
+          </a>
+          <a href="#tennis/video?watch=1" data-court hidden>
+            <span>테니스</span>복식 영상<svg aria-hidden="true"><use href="#arrow" /></svg>
+          </a>
+        </div>
+      </section>
+      <div id="work" hidden></div>
+      <section class="sports" aria-label="분석할 종목 선택">
+        <article class="base" data-drop="baseball">
+          <div class="art">
+            <img src="/studio/diamond.svg" alt="" />
+            <div class="sport">
+              <span>BASEBALL</span>
+              <h2>야구</h2>
+              <p>투구 궤적 · 타격 · 주루<br />이닝별 점수와 선수 기록</p>
+            </div>
+          </div>
+          <div class="choices">
+            <button data-file="baseball"><svg aria-hidden="true"><use href="#folder" /></svg>야구 영상 열기</button>
+            <button data-view="baseball:screen"><svg aria-hidden="true"><use href="#screen" /></svg>화면 공유</button>
+          </div>
+          <button class="play-example real-video" data-view="baseball:pitching">
+            <svg aria-hidden="true"><use href="#play" /></svg>실경기 영상 <span>투구 동작 · 15초</span>
+          </button>
+          <details class="sport-more">
+            <summary>예시·설정 <span>타석 실습 · 가상 전술</span></summary>
+            <button data-view="baseball:practice">타석 실습</button>
+            <button class="play-example" data-view="baseball:pitching">
+              <span>가상 전술 예시</span> 내야 땅볼과 1루 송구
+              <svg aria-hidden="true"><use href="#arrow" /></svg>
+            </button>
+          </details>
+          <button class="play-example plan-example" data-view="baseball:practice" data-board="edit" data-at="6.2">
+            <span>전술 계획판</span> 1루 출발
+            <svg aria-hidden="true"><use href="#arrow" /></svg>
+          </button>
+        </article>
+        <article class="foot" data-drop="soccer">
+          <div class="art">
+            <img src="/studio/pitch.svg" alt="" />
+            <div class="sport">
+              <span>FOOTBALL</span>
+              <h2>축구</h2>
+              <p>패스 흐름 · 슈팅 · 선수 움직임<br />실시간 전술 비교와 장면 리뷰</p>
+            </div>
+          </div>
+          <div class="choices">
+            <button data-file="soccer"><svg aria-hidden="true"><use href="#folder" /></svg>축구 영상 열기</button>
+            <button data-view="soccer:screen"><svg aria-hidden="true"><use href="#screen" /></svg>화면 공유</button>
+          </div>
+          <button class="play-example real-video" data-view="soccer:demo" data-at="19.5">
+            <svg aria-hidden="true"><use href="#play" /></svg>실경기 영상 <span>측면 원투패스 · 70초</span>
+          </button>
+          <details class="sport-more">
+            <summary>예시·설정 <span>프리킥 · 전개 분석</span></summary>
+            <button data-view="soccer:kick">프리킥 분석</button>
+            <button data-speech-example data-view="soccer:voice" hidden>영상과 음성 분석 · 한국어 합성 해설</button>
+            <button class="play-example" data-view="soccer:demo" data-at="19.8" data-lens="A" data-court hidden>
+              <span>전개 분석</span> 패스 선택지
+              <svg aria-hidden="true"><use href="#arrow" /></svg>
+            </button>
+            <button class="play-example" data-view="soccer:transition" data-at="26.3" data-lens="H" data-court hidden>
+              <span>모의 훈련</span> 수비 전환
+              <svg aria-hidden="true"><use href="#arrow" /></svg>
+            </button>
+            <button class="play-example" data-view="soccer:wings" data-at="22" data-lens="H" data-court hidden>
+              <span>모의 훈련</span> 측면 침투
+              <svg aria-hidden="true"><use href="#arrow" /></svg>
+            </button>
+          </details>
+          <button class="play-example plan-example" data-view="soccer:demo" data-coach="A" data-at="19.8">
+            <span>전술 계획판</span> 전술 비교
+            <svg aria-hidden="true"><use href="#arrow" /></svg>
+          </button>
+        </article>
+        <article class="hoops" data-drop="basketball" data-court hidden>
+          <div class="art">
+            <img data-local="/studio/hoops.svg" alt="" />
+            <div class="sport">
+              <span>BASKETBALL</span>
+              <h2>농구</h2>
+              <p>스크린 · 수비 교대 · 킥아웃<br />공격 폭과 패스 경로 분석</p>
+            </div>
+          </div>
+          <div class="choices">
+            <button data-file="basketball"><svg aria-hidden="true"><use href="#folder" /></svg>농구 영상 열기</button>
+            <button data-view="basketball:screen"><svg aria-hidden="true"><use href="#screen" /></svg>화면 공유</button>
+          </div>
+          <button class="play-example real-video" data-view="basketball:video">
+            <svg aria-hidden="true"><use href="#play" /></svg>실경기 영상 <span>5 대 5 · 30초</span>
+          </button>
+          <details class="sport-more">
+            <summary>예시·설정 <span>코트 설정 · 픽앤롤</span></summary>
+            <button data-view="basketball:new">코트 설정</button>
+            <button class="play-example" data-view="basketball:demo" data-at="4.15">
+              <span>가상 훈련</span> 픽앤롤
+              <svg aria-hidden="true"><use href="#arrow" /></svg>
+            </button>
+            <button class="play-example" data-view="basketball:demo" data-at="5.1">
+              <span>비교</span> 킥아웃 선택지
+              <svg aria-hidden="true"><use href="#arrow" /></svg>
+            </button>
+          </details>
+          <button class="play-example plan-example" data-view="basketball:video" data-board="edit" data-at="15.6" data-team="B">
+            <span>전술 계획판</span> 선수 배치
+            <svg aria-hidden="true"><use href="#arrow" /></svg>
+          </button>
+        </article>
+        <article class="racket" data-drop="tennis" data-court hidden>
+          <div class="art">
+            <img data-local="/studio/racket.svg" alt="" />
+            <div class="sport">
+              <span>TENNIS</span>
+              <h2>테니스</h2>
+              <p>서브와 리턴 · 랠리 방향<br />단식 복귀 위치와 복식 네트 전술</p>
+            </div>
+          </div>
+          <div class="choices">
+            <button data-file="tennis"><svg aria-hidden="true"><use href="#folder" /></svg>테니스 영상 열기</button>
+            <button data-view="tennis:screen"><svg aria-hidden="true"><use href="#screen" /></svg>화면 공유</button>
+          </div>
+          <button class="play-example real-video" data-view="tennis:video">
+            <svg aria-hidden="true"><use href="#play" /></svg>실경기 영상 <span>데이비스컵 복식 · 17초</span>
+          </button>
+          <details class="sport-more">
+            <summary>예시·설정 <span>코트 설정 · 단식과 복식</span></summary>
+            <button data-view="tennis:new">코트 설정</button>
+            <button class="play-example" data-view="tennis:demo" data-at="6.4">
+              <span>가상 단식</span> 랠리 복귀
+              <svg aria-hidden="true"><use href="#arrow" /></svg>
+            </button>
+            <button class="play-example" data-view="tennis:demo" data-match="doubles" data-at="6.4">
+              <span>가상 복식</span> 포치
+              <svg aria-hidden="true"><use href="#arrow" /></svg>
+            </button>
+          </details>
+          <button class="play-example plan-example" data-view="tennis:video" data-board="edit" data-at="11.3" data-team="A">
+            <span>전술 계획판</span> 복식 배치
+            <svg aria-hidden="true"><use href="#arrow" /></svg>
+          </button>
+        </article>
+      </section>
+      <section class="library">
+        <div class="section-heading">
+          <div class="archive-heading">
+            <h2>경기 보관함</h2>
+            <button type="button" id="hideResults" aria-pressed="false" aria-controls="records">결과 가리기</button>
+          </div>
+          <div class="filters" role="group" aria-label="종목 필터">
+            <button data-filter="all" aria-pressed="true">전체</button>
+            <button data-filter="baseball" aria-pressed="false">야구</button>
+            <button data-filter="soccer" aria-pressed="false">축구</button>
+            <button data-filter="basketball" aria-pressed="false" data-court hidden>농구</button>
+            <button data-filter="tennis" aria-pressed="false" data-court hidden>테니스</button>
+          </div>
+        </div>
+        <div id="records" class="rows" aria-live="polite"></div>
+        <p class="privacy">
+          선택한 영상은 이 기기에서 처리합니다. 보관함에는 영상 없이 경기 기록과 좌표를 저장합니다.
+        </p>
+      </section>
+    </main>
+    <section id="desks" hidden aria-label="현재 경기 분석"></section>
+    <dialog id="box" aria-labelledby="title">
+      <div class="dialog-heading">
+        <h2 id="title"></h2>
+        <button id="close" aria-label="닫기">×</button>
+      </div>
+      <div id="body"></div>
+      <div role="alert" id="problem" hidden></div>
+    </dialog>
+    <input type="file" id="movie" accept="video/*,.mkv,.m4v,.ts,.avi,.mpg" hidden />
+    <input type="file" id="json" accept="application/json,.json" hidden />
+    <noscript>Mighty Sports를 사용하려면 자바스크립트가 필요합니다.</noscript>
+  </body>
+</html>

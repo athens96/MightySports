@@ -1,0 +1,24 @@
+game,playFrame,fromFrame,toFrame,gestureFrame,gesture,set,notes
+13125,29371,29368,29421,29416,raised,additional,cut with arm at shoulder
+13125,38945,38942,39026,39006,raised,additional,net and slow gesture
+13125,57921,57918,58016,57997,raised,additional,waits for runner to pass
+13125,63136,63133,63224,63212,raised,additional,similar distance between two bodies
+13125,69061,69058,69082,0,none,additional,cut to runner
+13125,80794,80791,80853,0,partial,additional,lift starts at cut
+13125,96978,96975,97036,97024,raised,additional,in profile on edge
+13125,180157,180154,180257,180235,raised,additional,slow lift
+13125,188550,188547,188630,188615,raised,additional,no long first-lane track in earlier pass
+13125,192585,192582,192612,0,none,additional,official off screen
+13125,202331,202328,202421,202403,raised,additional,distant
+13125,203815,203812,203923,203906,raised,additional,slow lift
+13125,209671,209668,209746,209729,raised,additional,distant through net
+13125,211173,211170,211273,211253,raised,additional,profile and coach nearby
+13197,79600,79597,79675,79654,raised,additional,walking over first
+13197,130704,130701,130753,130724,raised,additional,close shot
+13197,134279,134276,134357,134339,raised,additional,passes behind player
+13197,156229,156226,156294,156291,raised,additional,arm then pan off left edge
+13197,210155,210152,210229,210212,raised,additional,runner in foreground
+13197,236305,236302,236376,236359,raised,additional,brief one arm then hands lower
+13197,253857,253854,253901,253870,raised,additional,gesture early then replay
+13197,318738,318735,318749,0,none,additional,cut before signal
+13197,341458,341455,341511,0,none,additional,upper body out of view
