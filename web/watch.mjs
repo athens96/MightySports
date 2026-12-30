@@ -3,11 +3,11 @@ import { followFlank, flankPicture, followOutlet, followChannel, followGroup, fo
 import { repeatedPlays } from './watch-repeat.mjs'
 import { nextChoice, choiceRow, choiceSummary } from './watch-choice.mjs'
 import { briefMarkup, miniMarkup, liveBrief, miniControls, readingFrame, secondLine } from './watch-mini.mjs'
-import { broadcastWait, lacking, plainCaption, rowNames, settledState, steadyRead, tacticRead, undecided, unsaid, waitingLine } from './watch-lines.mjs'
+import { broadcastWait, lacking, plainCaption, pointedPlayer, rowNames, settledState, steadyRead, tacticRead, undecided, unsaid, waitingLine } from './watch-lines.mjs'
 import { layoutPanel, watchLayout } from './watch-layout.mjs'
 import { watchNotes } from './watch-notes.mjs'
 import { voicePanel } from './watch-voice.mjs'
-import { watchRadar, labelOverlap, motionBoard, questionBoard, sameField, deskComparison, deskPlayers, comparisonArea, comparisonStart, routeOverlay } from './watch-map.mjs'
+import { watchRadar, followPointed, labelOverlap, motionBoard, questionBoard, sameField, deskComparison, deskPlayers, comparisonArea, comparisonStart, routeOverlay } from './watch-map.mjs'
 
 const svg = (path) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`
 const stand = svg('M2 13h5l3-9 4 16 3-10 2 3h3')
@@ -985,7 +985,9 @@ export function createWatch({
   const pins = new Map()
   const marks = $('Marks')
   const focusPlayers = playerFocus($('Feet'))
-  const radar = watchRadar(win, $('Canvas'), () => mini.camera === 'follow')
+  let pointed = null
+  const pointing = () => (pointed?.shown ? pointed : null)
+  const radar = watchRadar(win, $('Canvas'), () => mini.camera === 'follow', pointing)
   const mini = miniControls($, text, sport, () => {
     radar(null, false)
     updateMap()
@@ -2035,7 +2037,7 @@ export function createWatch({
     entries=null
     $('History').setAttribute('aria-expanded','false')
     advance=commentaryClock()
-    pulse = detail = liveDetail = spacing = context = held = null
+    pulse = detail = liveDetail = spacing = context = held = pointed = null
     toggleDetails(true,false)
     lastTime = -Infinity
     current = null
@@ -2399,8 +2401,25 @@ export function createWatch({
     $('Return').hidden = bare || !follow || !opts.canReturn
     const idle=fadeTools && opts.playing && !whyOpen && !logOpen && !kits.visible && !settingsOpen() && !placement.open && win.performance.now()-lastIntent>=4200
     hud.classList.toggle('sv-quiet-tools', Boolean(idle))
+    point(cue)
     updateMap()
     dock()
+  }
+  // Read who the words on screen are about from the picture they belong to. The
+  // row about where to look next comes first in both kinds of card.
+  function point(cue) {
+    const words=(...ids)=>ids.filter(id=>!$(id).hidden).map(id=>$(id).textContent)
+    let from,lines
+    if(active && !bare && !$('Speech').hidden && !view.cue.delayed && !view.archive) {
+      from=view.cue
+      lines=words('NextLine','Comment','Angle','NowLine')
+    } else if(active && !$('Brief').hidden && held?.read) {
+      from=held.read.timed && context ? context.frame : held.cue
+      lines=[held.read.next,held.read.now]
+    }
+    const story=from && from!==view?.cue && held.read.timed && context?.story
+    const named=from && pointedPlayer(lines,story ? {...from,playStory:story} : from,sport)
+    pointed=followPointed(named,from,cue,pointed)
   }
   function updateMap() {
     const cue = current || {}
@@ -2454,6 +2473,7 @@ export function createWatch({
         cue,
         playing,
         focus,
+        pointed: pointing(),
         smooth:
           playing &&
           source.options.smooth !== false &&

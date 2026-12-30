@@ -7,9 +7,38 @@ function measuredGap(board) {
   return {axis:m.axis,lo:Math.min(a,b),hi:Math.max(a,b),text:(m.axis?'좌우 ':'앞뒤 ')+metres(Math.abs(a-b))}
 }
 
+// The player the commentary is about has this ring in every sport and camera.
+// `place` turns a point on the pitch into one on the canvas, `unit` is a pixel
+// of the 456-wide mini pitch, and the ring lies flat on the ground.
+export const pointColor = '#ff5ca8'
+export function pointRing(ctx, place, [x, y], { unit = 1, size = 0, least = 15 } = {}) {
+  const [u, v] = place(x, y)
+  const scale = Math.max(...[place(x + 1, y), place(x, y + 1)].map(([a, b]) => Math.hypot(a - u, b - v)))
+  const r = Math.max(size, (least * unit) / scale)
+  if (!Number.isFinite(r)) return
+  ctx.save()
+  ctx.globalAlpha = 1
+  ctx.setLineDash([])
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+  for (let i = 0; i < 40; i++) {
+    const a = (i * Math.PI) / 20
+    const p = place(x + r * Math.cos(a), y + r * Math.sin(a))
+    if (i) ctx.lineTo(...p)
+    else ctx.moveTo(...p)
+  }
+  ctx.closePath()
+  for (const [color, width] of [['#071521', 7.5], [pointColor, 4]]) {
+    ctx.strokeStyle = color
+    ctx.lineWidth = width * unit
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
 // Replay can also contain hollow off-camera estimates. Dashed cyan
 // paths are suggestions, never observations or predicted outcomes.
-export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,area=null,track=null,highlight=false}={}) {
+export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,area=null,track=null,highlight=false,pointed=null}={}) {
   if (!board) return []
   const [w, h] = board.size
   const ctx = canvas.getContext('2d')
@@ -270,6 +299,8 @@ export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,ar
     ctx.lineWidth=3/k
     circle(...actor.xy,13/k)
   }
+  const named=pointed?.id!=null && dots.find(p=>p.id===pointed.id && !p.estimated && !p.outside)
+  if(named && valid(named.xy))pointRing(ctx,(x,y)=>[x,y],named.xy,{unit:1/k,least:sport==='tennis'?18:16})
   if(chosen && valid(chosen.xy)) {
     ctx.strokeStyle='#ffbc53'
     ctx.lineWidth=3.5 / k
@@ -445,19 +476,27 @@ function screenCrop(board) {
   return { scale, left: offset(0, w), top: offset(1, h) }
 }
 
-export function watchRadar(win,canvas,follow=()=>false) {
-  const draw = (cue, highlight=false) => drawWatchMap(canvas, cue, {
-    highlight, area: follow() ? screenCrop(cue.board) : null
-  })
+export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null) {
+  let shown=null
+  const draw = (cue, highlight=false) => {
+    shown={cue,highlight,id:pointed()?.id}
+    drawWatchMap(canvas, cue, {
+      highlight, area: follow() ? screenCrop(cue.board) : null, pointed: highlight ? null : pointed()
+    })
+  }
   let prior=null, previousAt, scheduled=null, fixed=false
   let rows=[], running=false
+  // The sentence can change while the picture stays the same.
+  const repoint=()=>{
+    if(scheduled==null && shown && shown.id!==pointed()?.id)draw(shown.cue,shown.highlight)
+  }
   return function present(cue,playing,highlight=false) {
-    if(prior===cue && fixed===highlight && (playing || highlight))return
+    if(prior===cue && fixed===highlight && (playing || highlight))return repoint()
     const first=fixed?null:prior
     // The HUD may receive several updates carrying the very same analysis
     // frame. A repeated timestamp must not stop an in-flight transition.
     if(playing && running && !highlight && sameCamera(first,cue) &&
-       Number.isFinite(cue.board.time) && cue.board.time===first.board.time && cue.t>=first.t)return
+       Number.isFinite(cue.board.time) && cue.board.time===first.board.time && cue.t>=first.t)return repoint()
     if(scheduled!=null)win.cancelAnimationFrame(scheduled)
     scheduled=null
     fixed=highlight
@@ -465,6 +504,7 @@ export function watchRadar(win,canvas,follow=()=>false) {
     running=playing && !highlight && !!cue?.board
     if (!cue?.board) {
       rows=[]
+      shown=null
       previousAt=undefined
       return
     }
@@ -841,6 +881,30 @@ export function samePlayer(frame,actor,sport) {
   const extended=sport==='tennis'
   const mx=extended?5.6:0,my=extended?2.85:0
   if(x>=-mx && y>=-my && x<=w+mx && y<=h+my)return p
+}
+
+// Follow the person a sentence named from the picture it was read from. They
+// have to stay the same visible person, with no gap a new number could fill.
+// Once that is broken only a new reading can bring the ring back.
+export function followPointed(named,origin,cue,previous) {
+  if(!named || !cue || cue.t<origin.t-.0001)return null
+  if(named.role)
+    return origin.scene===cue.scene && origin.period===cue.period && origin.plate===cue.plate ? {...named,shown:true} : null
+  const same=previous?.id===named.id && previous.origin===origin
+  if(same && previous.lost)return previous
+  const from=origin.board?.players?.find(p=>p.id===named.id)
+  const last=same ? previous : {...named,origin,actor:from,xy:from?.xy,t:origin.t,board:origin.board}
+  const lost={id:named.id,origin,lost:true,shown:false}
+  if(!from?.side || from.side==='?' || !(cue===origin || sameCamera(origin,cue)))return lost
+  const who=samePlayer(cue,from,cue.sport)
+  const elapsed=cue.t-last.t
+  if(!who || who.estimated || who.outside)return elapsed>.36 ? lost : {...last,shown:false}
+  if(elapsed>.36 || gap(last.xy,who.xy)>(cue.board.screen ? .24+elapsed*5 : .75+elapsed*13) ||
+     cue.sport==='soccer' && last.board!==cue.board && labelOverlap(cue.board,who,last.board))return lost
+  // "공을 가진 선수" stays the same person while a pass is in the air. It is no
+  // longer true as soon as somebody else has the ball.
+  const owner=cue.board.owner
+  return {...last,xy:who.xy,t:cue.t,board:cue.board,shown:!named.holding || owner==null || owner===named.id}
 }
 
 function playerPath(c,rows,actor) {

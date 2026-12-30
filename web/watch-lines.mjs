@@ -146,7 +146,7 @@ function pressure(cue) {
 }
 
 // The side of the court with the ball, and whoever that leaves alone.
-export function defenceShift(cue) {
+function shiftedCourt(cue) {
   const court = positions(cue)
   const { holder, players, size } = court || {}
   if (!holder) return
@@ -158,10 +158,14 @@ export function defenceShift(cue) {
   const defenders = players.filter((p) => p.side && p.side !== holder.side && p.side !== '?')
   if (defenders.length < 4) return
   const shifted = defenders.filter(near).length / defenders.length >= 0.75
-  const open = players.find(
+  const open = players.filter(
     (p) => p.side === holder.side && p !== holder && !near(p) && defenders.every((d) => gap(d.xy, p.xy) >= 3)
   )
-  return { shifted, open: open?.id }
+  return { shifted, open }
+}
+export function defenceShift(cue) {
+  const read = shiftedCourt(cue)
+  return read && { shifted: read.shifted, open: read.open[0]?.id }
 }
 
 function weakSide(cue) {
@@ -248,6 +252,83 @@ export function tacticRead(cue, sport) {
   }
 }
 
+// Who a sentence is about. Only wording that belongs to one person is listed,
+// with the place where the reader keeps that person. An answer of undefined
+// means the words name somebody who cannot be told apart in this scene.
+const pin = (title) => (cue) => {
+  const ids = new Set((cue.board?.pins || []).filter((p) => p.title === title && p.id != null).map((p) => p.id))
+  return ids.size === 1 ? [...ids][0] : undefined
+}
+const holder = (cue) => cue.board?.owner
+const alone = (cue) => {
+  const open = shiftedCourt(cue)?.open
+  return open?.length === 1 ? open[0].id : undefined
+}
+const atNet = (cue) => {
+  const court = positions(cue)
+  const pair = court?.players.filter((p) => p.side === cue.side) || []
+  const [front, back] = pair
+    .map((p) => ({ id: p.id, off: Math.abs(p.xy[0] - court.size[0] / 2) }))
+    .sort((a, b) => a.off - b.off)
+  return pair.length === 2 && back.off - front.off >= 3 ? front.id : undefined
+}
+const people = {
+  soccer: [
+    [/공을 (가진|잡은) (선수|상대)/, holder],
+    [/반대편.{0,14}동료/, pin('반대편 동료')],
+    [/쪽은 어때요|에게 내줄까요|쪽으로 줄 수 있을까요/, pin('패스 후보')],
+    [/쪽을 거쳐/, pin('거칠 동료')],
+    [/옆 동료와의 사이|동료가 보여도 길목/, pin('받을 동료')],
+    // The one who gave the ball away and ran is also the one who got it back.
+    [/공을 준 선수|처음 패스한 선수|주고 (다시 |나서 바로 )?뛰었죠|주고 뛰니까/, (cue) => (/^원투패스/.test(cue.phase || '') ? pin('받은 선수')(cue) : undefined)],
+    [/(공을|패스를) 보낸 선수/, pin('보낸 선수')],
+    [/^받은 선수/, pin('받은 선수')],
+    [/뛰어간 동료|안쪽으로 뛰는 선수|안으로 뛴 선수|바깥(으로|을) 돌아/, pin('침투')],
+    [/동료가 (올라왔|앞서 나왔)/, pin('앞선 선수')],
+    [/^(한 선수가|상대 한 명이)/, (cue) => cue.playStory?.runner]
+  ],
+  basketball: [
+    [/혼자 남은 동료/, alone],
+    [/막아 준 선수|스크린을 건 선수|동료가 몸[을으]/, pin('스크리너')],
+    [/공을 (가진|잡은) (선수|상대)/, holder],
+    [/패스한 선수/, pin('보낸 선수')],
+    [/여유 있는 동료를 잘 찾았/, pin('받은 선수')],
+    [/(쪽|동료)[은는] 어때요/, pin('패스 후보')],
+    [/^한 선수가 림 쪽으로/, holder]
+  ],
+  tennis: [
+    [/(^|먼저 )친 선수|치고 난 선수|서브(한| 넣은) 선수/, (cue) => cue.board?.contact?.from],
+    [/(받은|받는|리턴한) 선수|끌려 나간 상대/, (cue) => cue.board?.contact?.to],
+    [/앞에 선 선수|^전위가/, atNet],
+    [/^바깥에서 .{0,8}돌아왔/, pin('복귀')],
+    [/^한쪽으로 크게 움직/, pin('바깥쪽')]
+  ],
+  // The mini park keeps no numbers between shots, but it knows every role.
+  baseball: [
+    [/다음 타자/, () => undefined],
+    [/(?<!다음 )타자/, () => 'batter'],
+    [/투수/, () => 'pitcher'],
+    [/(?<!타자 )주자(?!가 없)/, () => 'runner']
+  ]
+}
+const someone = /선수|동료|야수|타자|주자|상대 한 명/
+
+// The first sentence that mentions a person decides. A later one must not
+// lend its player to it, or the viewer would follow the wrong shirt.
+export function pointedPlayer(lines, cue, sport) {
+  for (const line of lines)
+    for (const sentence of (line || '').split(/(?<=[.?!])\s+/).reverse()) {
+      const named = (people[sport] || []).filter(([words]) => words.test(sentence))
+      if (!named.length && !someone.test(sentence)) continue
+      const ids = new Set(named.map(([, find]) => find(cue)))
+      const [id] = ids
+      if (ids.size !== 1 || id == null) return null
+      if (sport === 'baseball') return { role: id }
+      return { id, holding: named.some(([, find]) => find === holder) }
+    }
+  return null
+}
+
 // What is left to say once some sentences are already on the card.
 export const unsaid = (line, shown) =>
   (line || '').split(/(?<=[.?!])\s+/).filter((sentence) => sentence && !shown.includes(sentence)).join(' ')
@@ -268,7 +349,8 @@ export function steadyRead(cue, sport, previous, playing) {
     cue.scene === previous.scene &&
     cue.period === previous.period &&
     cue.revision === previous.revision
-  const fresh = { read, scene: cue.scene, period: cue.period, revision: cue.revision, since: cue.t, seen: cue.t }
+  // `cue` is the picture the words were read from.
+  const fresh = { read, cue, scene: cue.scene, period: cue.period, revision: cue.revision, since: cue.t, seen: cue.t }
   if (!read) return same && !broadcastWait(cue.wait) ? { ...fresh, last: previous.read?.title ?? previous.last } : null
   if (same && !previous.read) {
     const news = (cue.priority ?? 1) >= 2 && read.title !== previous.last
@@ -278,6 +360,7 @@ export function steadyRead(cue, sport, previous, playing) {
   if (!same || read.timed || previous.read.timed) return fresh
   const urgent = (cue.priority ?? 1) >= 2 && read.title !== previous.read.title
   const unchanged = ['side', 'title', 'now', 'next'].every((key) => read[key] === previous.read[key])
-  if (unchanged || (!urgent && cue.t - previous.since < shortest)) return { ...previous, seen: cue.t }
+  if (unchanged) return { ...previous, cue, seen: cue.t }
+  if (!urgent && cue.t - previous.since < shortest) return { ...previous, seen: cue.t }
   return fresh
 }

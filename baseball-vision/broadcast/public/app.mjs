@@ -573,10 +573,10 @@ const watch = createWatch({
     },
   image: (c, p) => ({ node: video, point: p ? p.spot : c.point }),
   motion: (c) => watchRead?.motion(c, { smooth: motionEnabled() }),
-  miniature(canvas, mode, { t, smooth, cue }) {
+  miniature(canvas, mode, { t, smooth, cue, pointed }) {
     const blocked = manual || (paused && stream) || cue.wait === '반복 화면 의심'
     const frame = blocked ? null : watchRead?.frame(t, smooth, running ? (watchFrame ?? null) : undefined)
-    return watchPark(canvas, mode, frame)
+    return watchPark(canvas, mode, frame, pointed)
   },
   beforeEnter: () => Boolean(source && !busy && !editing && !video.hidden),
   seek(t) {

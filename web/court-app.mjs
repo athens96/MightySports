@@ -7,7 +7,7 @@ import { courtShapes, clock, currentFrame, isCourt, readCourt, validateEdit } fr
 import { CourtHistory, inspectCourt, eventCsv, rosterCsv, planCsv, exchangeCSV } from './court-analysis.mjs'
 import { designEditor, closeDesign } from './court-design.mjs'
 import { putDesign, reviewDesigns, setTeamPlan } from './court-plan.mjs'
-import { chart, courtPlayback, liveCourtMap, renderCourt, renderOriginal, mapClick, nearestDot } from './court-render.mjs'
+import { chart, courtPlayback, liveCourtMap, renderCourt, renderOriginal, ringPlayer, mapClick, nearestDot } from './court-render.mjs'
 import { renderEvents, renderPanel } from './court-panel.mjs'
 import { findScene, openScene, recordingFor } from './court-scenes.mjs'
 import { courtDemo } from './court-demos.mjs'
@@ -147,7 +147,7 @@ export function mountCourt(doc, options = {}) {
         health: s.job.health
       },
     motion: (c) => courtMotion(s.history, c),
-    miniature(canvas, mode, { t, playing, smooth, cue }) {
+    miniature(canvas, mode, { t, playing, smooth, cue, pointed }) {
       const imageFollow = mode === 'follow' && cue?.board?.screen && visual?.frame.status === 'unmapped'
       if (!s.history || !visual || (visual.frame.status !== 'play' && !imageFollow) || visual.decision) {
         miniCamera = null
@@ -167,6 +167,7 @@ export function mountCourt(doc, options = {}) {
       })
       miniCamera = mini?.chart
       if (!mini) return null
+      ringPlayer(canvas, mini, pointed)
       if (mini.chart.screen) return '화면 기준 근접'
       return mini.frame.ball?.estimated ? '공 위치 추정' : '현재 선수 배치'
     },
