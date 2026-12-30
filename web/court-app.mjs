@@ -970,8 +970,10 @@ export function mountCourt(doc, options = {}) {
               '개. JSON으로 저장하면 원본 영상 없이도 복기할 수 있습니다.'
           )
           // A recording is ready once it has been read to the end. Start from
-          // the beginning, unless the viewer has gone back to the home page.
-          if (file && !fault && !job.signal.aborted && $('watchAtStart').checked && onShow()) {
+          // the beginning, unless the viewer has gone back to the home page or
+          // is already watching, reading a report or marking the court.
+          const busy = watch.active || s.pick || doc.querySelector('dialog[open]')
+          if (file && !fault && !job.signal.aborted && $('watchAtStart').checked && onShow() && !busy) {
             goto(s.start)
             watch.enter(false)
             play()

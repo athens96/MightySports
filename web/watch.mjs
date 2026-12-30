@@ -2415,7 +2415,7 @@ export function createWatch({
       lines=words('NextLine','Comment','Angle','NowLine')
     } else if(active && !$('Brief').hidden && held?.read) {
       from=held.read.timed && context ? context.frame : held.cue
-      lines=[held.read.next,held.read.now]
+      lines=words('BriefAngle','BriefLine')
     }
     const story=from && from!==view?.cue && held.read.timed && context?.story
     const named=from && pointedPlayer(lines,story ? {...from,playStory:story} : from,sport)

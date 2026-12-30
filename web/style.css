@@ -1188,7 +1188,7 @@ dialog:has(.paired) {
   }
   .evidence-actions,
   .signal-error,
-  .evidence span,
+  .evidence > span,
   .source-note {
     grid-column: 1/-1;
   }
