@@ -1,4 +1,4 @@
-import { perspective, actorAt } from './court-camera.mjs'
+import { perspective, actorAt, inTennisView } from './court-camera.mjs'
 import { arenaFloor, arenaPlay } from './court-arena.mjs'
 import { panPositions, steadyPlayers } from './court-stabilize.mjs'
 import { basketAt, nearHandler, sameHandler } from './court-basket-flight.mjs'
@@ -894,13 +894,39 @@ function dot(ctx, c, p, selected, focus, label, r, signal = false) {
   if (selected && label?.length > 4) badge(ctx, { x, y: y - 1.99 * r }, label.slice(0, 14), r * 0.86)
 }
 
+// An outlined chevron shows direction only. Never clamp the measured
+// position itself, since projection and picking share the same geometry.
+function ballDirection(ctx, c, ball) {
+  const { x, y, angle, radius: r } = c.ballEdge
+  const tint = c.sport === 'tennis' ? '#ecff64' : '#ffab44'
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.rotate(angle)
+  circle(ctx, { x: 0, y: 0 }, r, '#09202fe8')
+  if (ball.estimated || c.ballUncertain) ctx.setLineDash([r * 0.48, r * 0.34])
+  circle(ctx, { x: 0, y: 0 }, r, null, tint, r * 0.14)
+  ctx.setLineDash([])
+  line(
+    ctx,
+    [
+      { x: -r * 0.08, y: -r * 0.45 },
+      { x: r * 0.42, y: 0 },
+      { x: -r * 0.08, y: r * 0.45 }
+    ],
+    tint,
+    r * 0.24
+  )
+  circle(ctx, { x: -r * 0.46, y: 0 }, r * 0.13, tint)
+  ctx.restore()
+}
+
 function ballDot(ctx, c, ball, r, projection) {
   if (c.screen ? !onScreen(ball) : !located(ball)) return
   const p = projection ?? c.place(ball)
   if (p.x < 1 || p.x > c.width || p.y < 1 || p.y > c.height) return
   const tennis = c.sport === 'tennis'
   const radius = r * (tennis ? 0.41 : 0.52)
-  if (ball.estimated) {
+  if (ball.estimated || c.ballUncertain) {
     ctx.save()
     ctx.globalAlpha = .84 * (ball.opacity ?? 1)
     const tint=tennis?'#e7ff69':'#ff9528'
@@ -1246,11 +1272,18 @@ export function renderCourt(canvas, history, t, options = {}) {
         continue
       }
       if (q.estimated) continue
-      const trace = (
-        q.id === 'ball' && view.track
-          ? view.track
-          : trail(history.frames, index, q.id, q.id === 'ball' ? 0.85 : focus ? 3.5 : 1.05)
-      ).map(spatial && q.id === 'ball' && f.ball?.aerial ? (p) => c.project(p, Math.max(0, p.z ?? 0)) : c.place)
+      const isBall = q.id === 'ball'
+      let samples = isBall && view.track
+        ? view.track
+        : trail(history.frames, index, q.id, isBall ? 0.85 : focus ? 3.5 : 1.05)
+      // Do not join the next observed shot to a distant floor-ray projection.
+      if (c.playback && isBall && sport === 'tennis' && !f.ball?.aerial) {
+        const gap = samples.findLastIndex((p) => !inTennisView(p))
+        if (gap >= 0) samples = samples.slice(gap + 1)
+      }
+      const trace = samples.map(
+        spatial && isBall && f.ball?.aerial ? (p) => c.project(p, Math.max(0, p.z ?? 0)) : c.place
+      )
       const color = q.id === 'ball' ? (sport === 'tennis' ? '#eaff94' : '#aa4b13') : colors[q.side]
       ctx.globalAlpha = q.id === 'ball' || focus ? 0.89 : 0.63
       line(ctx, trace, color, (q.id === focus ? 0.265 : 0.14) * r,
@@ -1280,7 +1313,8 @@ export function renderCourt(canvas, history, t, options = {}) {
       ctx.restore()
     }
     const point = arenaPlay(ctx, c, view, paths, history, focus, options.smooth === false)
-    if (point) {
+    if (c.ballEdge) ballDirection(ctx, c, f.ball)
+    else if (point) {
       const size = c.playback
         ? Math.max(5.6, c.width * 0.022, point.k * 0.51)
         : Math.max(c.width * 0.015, point.k * 0.457)

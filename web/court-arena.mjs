@@ -129,7 +129,8 @@ function surface(ctx, b) {
           : ['#ca8e51', '#f3c78a', '#f4d09a', '#e5ad6d'])
     )
   )
-  const lw = Math.max(1.07, scale * 0.06)
+  // A 3x backing canvas is displayed at about 228 CSS pixels.
+  const lw = Math.max(1.07, scale * 0.06, b.playback ? b.width * 0.0037 : 0)
   const stripe = (pts, l = lw) => shape(ctx, pts, null, light, l)
   const edge = (points, fill) => shape(ctx, points, fill, light, lw, true)
   if (tennis) {
@@ -286,8 +287,8 @@ function net(c, b) {
     shape(c, [pt(y, 0), pt(y, end(y))], null, '#07162096', Math.max(0.7, k * 0.012))
   for (let z = 0.12; z < 0.94; z += 0.14)
     shape(c, [pt(low, z), pt(high, z)], null, '#0716209c', Math.max(0.7, k * 0.011))
-  shape(c, top, null, '#102e40', b.playback ? Math.max(1.8, k * 0.15) : k * 0.102)
-  shape(c, top, null, light, b.playback ? Math.max(1, k * 0.08) : k * 0.065)
+  shape(c, top, null, '#102e40', b.playback ? Math.max(1.8, k * 0.15, b.width * 0.005) : k * 0.102)
+  shape(c, top, null, light, b.playback ? Math.max(1, k * 0.08, b.width * 0.003) : k * 0.065)
   shape(c, [pt(b.h / 2, 0), pt(b.h / 2, 0.914)], null, '#f8f8f0c9', k * 0.053)
   for (const y of [low, high]) {
     const pole = [pt(y, 0), pt(y, 1.13)]
@@ -717,7 +718,10 @@ export function arenaPlay(c, b, view, paths, history, focus, still) {
   for (const q of queue) q.draw()
   const ball = f.status === 'play' && located(f.ball) ? f.ball : null
   let projection
-  if (ball) {
+  if (b.ballEdge) {
+    const edge = b.ballEdge
+    occupied.push({ ...edge, w: edge.radius * 2, h: edge.radius * 2 })
+  } else if (ball) {
     const height = ball.aerial && Number.isFinite(ball.z) ? Math.max(0, ball.z) : 0
     projection = b.project(ball, height)
     const k = projection.k
