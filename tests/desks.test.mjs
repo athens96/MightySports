@@ -1105,7 +1105,7 @@ test('보관한 축구 기록을 관전하면 수집 원본과 구분해 저장�
  assert.equal(JSON.parse(await documents[0].pitchlog.snapshot().text()).edits.plans.length,1)
 })
 
-test('내 중계로 관전은 권한을 요청하지 않고 종목별 화면 선택과 전체창 시작 옵션으로 안내한다', async t=>{
+test('중계 창 연결과 기록원용 중계 분석 설정은 권한 요청 없이 전체창 관전 시작 여부를 구분한다', async t=>{
   const { root, documents, act, get, click, screens }=await studio(t,'#home',true)
   await act(()=>root.document.body.classList.contains('courts'))
   for (const [i,sport] of ['soccer','baseball','basketball','tennis'].entries()) {
@@ -1120,6 +1120,9 @@ test('내 중계로 관전은 권한을 요청하지 않고 종목별 화면 선
     if(sport==='soccer')d.querySelector('#close').click()
     root.location.hash='#home'
     await act(()=>!get('home').hidden)
+    const tools = '[data-drop="' + sport + '"] .card-more'
+    click(tools)
+    assert.equal(root.document.querySelector(tools).getAttribute('aria-expanded'), 'true')
     click('[data-view="'+sport+':screen"]')
     await act(()=>d.querySelector('#watchAtStart')?.checked===false && get('home').hidden)
     assert.equal(screens(),0)

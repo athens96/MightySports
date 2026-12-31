@@ -663,6 +663,7 @@ for (const n of document.querySelectorAll('[data-view]')) {
   n.onclick = () =>
     run(() => {
       const [sport, view] = n.dataset.view.split(':')
+      if (view === 'screen') return go({ sport, view, watchWhenReady: false })
       const t = n.dataset.at ? Number(n.dataset.at) : undefined
       return go({
         sport,

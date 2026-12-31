@@ -74,26 +74,27 @@ async function home(t, devices) {
   return { win, $, button, reason }
 }
 
-test('화면 공유 기능이 아예 없는 브라우저는 네 종목의 중계 버튼에서 이유를 알린다', async (t) => {
+test('중계 창 연결을 지원하지 않는 브라우저는 네 종목의 중계 버튼에서 이유를 알린다', async (t) => {
   const { $, button, reason } = await home(t)
   for (const sport of sports) {
-    assert.match(reason(sport + ':live'), /화면 공유가 안 돼요/, sport)
+    assert.match(reason(sport + ':live'), /중계 창을 연결할 수 없어요/, sport)
     assert.equal(reason(sport + ':file'), '', sport + ' 녹화는 볼 수 있습니다.')
     button(sport + ':live').click()
     await waitFor(() => $('box').open, '안내')
-    assert.match($('body').textContent, /화면 공유가 안 돼요/)
+    assert.match($('title').textContent, /중계 창 연결$/)
+    assert.match($('body').textContent, /중계 창을 연결할 수 없어요/)
     assert.match($('body').textContent, /녹화 파일은 이 브라우저에서도/)
-    assert.equal($('desks').children.length, 0, '거절될 공유 화면을 열지 않습니다.')
+    assert.equal($('desks').children.length, 0, '연결할 수 없는 중계 설정을 열지 않습니다.')
     $('box').close()
   }
 })
 
-test('화면 공유가 되는 브라우저에서는 이유를 보이지 않는다', async (t) => {
+test('중계 창 연결이 가능한 브라우저에서는 이유를 보이지 않는다', async (t) => {
   const { reason } = await home(t, { getDisplayMedia() {} })
   for (const sport of sports) for (const way of ['live', 'file']) assert.equal(reason(sport + ':' + way), '')
 })
 
-test('공유 단계가 거절할 브라우저는 준비 확인에서도 모두 막는다', () => {
+test('중계 창 연결이 불가능한 브라우저는 준비 확인에서도 모두 막는다', () => {
   const block = (browser) => watchBlock('soccer', 'live', { asked: true, engines, browser })
   const share = { mediaDevices: { getDisplayMedia() {} } }
   assert.equal(block({ isSecureContext: true, navigator: share }), null)
@@ -104,5 +105,5 @@ test('공유 단계가 거절할 브라우저는 준비 확인에서도 모두 �
     { isSecureContext: false, navigator: {} },
     { isSecureContext: false, navigator: share }
   ])
-    assert.match(block(browser)?.reason || '', /화면 공유/, JSON.stringify(browser))
+    assert.match(block(browser)?.reason || '', /중계 창을 연결할 수 없어요/, JSON.stringify(browser))
 })

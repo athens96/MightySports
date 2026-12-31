@@ -11,7 +11,7 @@ const desks = [
   ['basketball', web, '#theatre'],
   ['tennis', web, '#theatre']
 ]
-test('홈 · 모든 종목이 같은 순서의 영상, 화면 공유, 실경기, 예시와 계획판을 제공한다', t => {
+test('홈 · 네 종목의 중계 창 연결과 기록원용 중계 분석 설정을 구분하고 실경기, 예시와 계획판을 제공한다', t => {
   const { window } = new JSDOM(read(web, 'index.html'))
   t.after(() => window.close())
   const doc = window.document
@@ -25,7 +25,10 @@ test('홈 · 모든 종목이 같은 순서의 영상, 화면 공유, 실경기,
     assert.equal(file.dataset.file, sport)
     assert.equal(file.textContent.trim(), label + ' 영상 열기')
     assert.equal(share.dataset.view, sport + ':screen')
-    assert.equal(share.textContent.trim(), '화면 공유')
+    assert.equal(share.textContent.trim(), '중계 분석 설정')
+    const live = card.querySelector('[data-watch="' + sport + ':live"]')
+    assert.equal(live.textContent.trim(), '중계 창 연결')
+    assert.ok(card.querySelector('.card-more').getAttribute('aria-controls').split(' ').includes(share.parentElement.id))
     assert.ok(match.dataset.view.startsWith(sport + ':'))
     assert.match(match.textContent.trim(), /^실경기 영상/)
     assert.match(examples.querySelector('summary').textContent.trim(), /^예시·설정/)
