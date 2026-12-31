@@ -1715,6 +1715,7 @@ export function createWatch({
   doc.addEventListener('keydown', onKey)
   function dispose() {
     disposed=true
+    mini.resetPark()
     stopReplay()
     tactics.clear()
     audio.dispose()
@@ -2414,6 +2415,7 @@ export function createWatch({
     if(Number.isFinite(source?.options.startTime) && source.options.seekable!==false)seek?.(source.options.startTime)
   })
   function clear(newSource = false) {
+    mini.resetPark()
     stopReplay()
     tactics.clear(newSource)
     clearConversation()
@@ -2950,6 +2952,7 @@ export function createWatch({
     const runTime = (replay.duration ?? 4) - .6
     const previous = replayTick
     if (previous?.replay !== replay) {
+      mini.resetPark()
       stopReplay()
       lastMap = null
       sceneView.reset()
@@ -3061,6 +3064,16 @@ export function createWatch({
       !source?.options.live && source?.options.seekable !== false)
     if (replay) return showReplay(replay,cue.t,mode,playing,reduced || !!replay.reduced)
     stopReplay()
+    let parkSample
+    // Only a tracked play can start the brief wait. Commentary may change
+    // while the position feed is empty, but an explicit break always wins.
+    const ordinaryPlay = sport === 'baseball' && mode !== 'flat' && playing && !reduced &&
+      !source.options.live && source.options.seekable !== false && source.options.smooth !== false &&
+      !prior && !logOpen && !whyOpen && cue.scene != null && !cue.wait && !cue.obscured &&
+      !cue.preview && !cue.approximate && cue.verdict !== 'reject' &&
+      (cue.known == null || cue.known <= cue.t) &&
+      !cue.gapped && !cue.delayed && !cue.leadIn && !cue.reviewBreak && !cue.reviewPeriod &&
+      !cue.currentPitch && !cue.priorPlay && !['pitch', 'swing'].includes(cue.playEvidence?.kind)
     let sceneCaption =
       visible &&
       !suspended &&
@@ -3072,6 +3085,7 @@ export function createWatch({
       sceneView.show(mode, {
         t: source.t,
         cue,
+        onParkSample: ordinaryPlay ? sample => { parkSample = sample } : undefined,
         drawTactics:drawTactics?.park || drawTactics,
         playing,
         focus,
@@ -3089,7 +3103,8 @@ export function createWatch({
     const shownBoard = emptyFrame ? null : hold ? lastMap.board : cue.board
     const cropped = !sceneCaption && mode === 'follow' && !!shownBoard?.screen
     const fallback = !sceneCaption && !cropped && mode !== 'flat'
-    mini.display(visible, !!(sceneCaption || shownBoard), cue.wait, sceneCaption ? mode : '', cropped, placement.status)
+    mini.display(visible, !!(sceneCaption || shownBoard), cue.wait, sceneCaption ? mode : '', cropped, placement.status,
+      (emptyFrame || cue.tracked?.length) && parkSample)
     if (prior && !$('MiniWait').hidden) {
       const training = (sport === 'basketball' || sport === 'tennis') && cue.wait === '훈련 휴식' && cue.reviewBreak?.startsWith('rest/')
       text('MiniState', (training ? cue.wait + ' · ' : '') + '앞선 작전 · ' + instant(prior.at) + ' · ' + prior.title)
@@ -3166,7 +3181,10 @@ export function createWatch({
     const cue = suspended && !input.reviewing ?
       {t,sport,wait:input.paused?'분석 일시정지':'분석 재개 중'} : read(t, focus)
     if(current && current.revision!==cue.revision)clear()
-    if (current?.matchToken !== cue.matchToken) tactics.clear()
+    if (current?.matchToken !== cue.matchToken) {
+      mini.resetPark()
+      tactics.clear()
+    }
     if(current?.reviewPeriod && !cue.reviewPeriod){
       if(deskOpen)toggleDetails(true,false)
       if(whyOpen)toggleDetails(false,false)
@@ -3264,6 +3282,7 @@ export function createWatch({
     get reviewingMini() { return !!current?.reviewBreak || tactics.reviewing },
     resetMiniReview() {
       if (sport === 'soccer') return
+      mini.resetPark()
       if (replayTick) mini.display(false,false)
       stopReplay()
       tactics.clear()

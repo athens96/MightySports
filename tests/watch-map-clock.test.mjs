@@ -797,3 +797,145 @@ test('저속 축구에서 표시용 확대도 원래 두 구도 사이로 움직
   pending(400)
   assert.ok(start > mid && mid > offset, JSON.stringify({ start, mid, offset }))
 })
+
+async function baseballGap(t, example = 'practice') {
+  const { watchParkAt } = await moduleAt(bb, 'park-renderer.mjs')
+  const { diamondWatch } = await moduleAt(bb, 'diamond-watch.mjs')
+  const { watchExamples } = await moduleAt(bb, 'watch-examples.mjs')
+  const read = diamondWatch(watchExamples[example])
+  let reader = read, sequence = 1, drawn
+  const ui = mount(t, 'baseball', (canvas, mode, view) => {
+    // Capture the renderer's first layer independently of the waiting view.
+    const ctx = canvas.getContext('2d')
+    const draw = ctx.drawImage
+    ctx.drawImage = (image, ...args) => {
+      drawn ??= image
+      draw(image, ...args)
+    }
+    drawn = null
+    try {
+      return watchParkAt(canvas, mode, reader, view, sequence) || false
+    } finally {
+      ctx.drawImage = draw
+    }
+  })
+  const get = name => ui.doc.getElementById('watch' + name)
+  const pixels = node => {
+    const small = createCanvas(150, 97)
+    small.getContext('2d').drawImage(node.getContext('2d').canvas, 0, 0, 150, 97)
+    return small.toBuffer('image/png')
+  }
+  return {
+    ...ui, get, pixels, read,
+    floor: () => drawn,
+    background: () => get('MiniWait').querySelector('canvas'),
+    changeSource(next) { reader = next },
+    seek() { sequence++ },
+    show(time, options = {}, patch = {}) {
+      ui.update(time, { liveMap: null, force: true, ...options }, { ...read(time), ...patch })
+    }
+  }
+}
+
+for (const mode of ['follow', 'tilt', 'real']) {
+  test('MS-64 · ' + mode + ' 첫발 공백에는 직전 바닥만 보이고 관측 즉시 복귀한다', async t => {
+    const ui = await baseballGap(t)
+    ui.show(6.35)
+    ui.mode(mode)
+    const scene = ui.get('Scene')
+    for (const [before, start, end, next] of [
+      [6.4, 6.416, 6.466, 6.483],
+      [7.066, 7.083, 7.366, 7.383],
+      [8.466, 8.483, 8.616, 8.633]
+    ]) {
+      ui.show(before)
+      const floor = ui.floor()
+      const clean = ui.pixels(floor)
+      assert.notDeepEqual(clean, ui.pixels(scene))
+      for (const time of [start, end]) {
+        ui.show(time)
+        assert.ok(ui.get('Map').hidden && !ui.get('MiniWait').hidden)
+        assert.equal(ui.get('MapCaption').textContent, '')
+        assert.equal(ui.get('MiniState').textContent, '다음 장면 기다리는 중')
+        assert.equal(ui.background(), floor)
+        assert.equal(floor.getAttribute('aria-hidden'), 'true')
+        assert.deepEqual(ui.pixels(floor), clean)
+        assert.ok(!scene.getContext('2d').getImageData(0, 0, scene.width, scene.height).data.some(Boolean))
+      }
+      ui.show(next)
+      assert.equal(ui.background(), null)
+      assert.ok(!ui.get('Map').hidden && ui.get('MiniWait').hidden)
+      assert.notDeepEqual(ui.pixels(scene), clean)
+    }
+  })
+}
+
+test('MS-64 · 같은 빈 표본을 다시 그려도 매체 시각과 실제 시간 모두 대기를 제한한다', async t => {
+  const ui = await baseballGap(t)
+  const win = ui.doc.defaultView
+  const timers = new Map()
+  let serial = 0
+  win.setTimeout = (fn, ms) => (timers.set(++serial, {fn, ms}), serial)
+  win.clearTimeout = id => timers.delete(id)
+  ui.show(7.05)
+  ui.show(7.1)
+  assert.ok(ui.background())
+  const timer = serial
+  ui.tick(220)
+  ui.watch.refreshMini()
+  assert.equal(serial, timer)
+  assert.ok(timers.get(timer).ms <= 330)
+  timers.get(timer).fn()
+  assert.equal(ui.background(), null)
+  ui.watch.refreshMini()
+  assert.equal(ui.background(), null)
+  ui.show(7.04)
+  ui.show(7.1)
+  assert.ok(ui.background())
+  ui.show(7.36)
+  assert.equal(ui.get('MiniWait').hidden, false)
+  assert.equal(ui.background(), null)
+  assert.ok(!timers.has(serial))
+  ui.show(7.05)
+  ui.tick(600)
+  ui.show(7.1)
+  assert.equal(ui.background(), null)
+})
+
+test('MS-64 · 조작·가림·원본 변경·투구 대기는 장식보다 우선한다', async t => {
+  const ui = await baseballGap(t)
+  for (const [options, patch] of [
+    [{playing: false}], [{live: true}], [{discontinuity: true}], [{smooth: false}], [{seekable: false}],
+    [{}, {wait: '광고'}], [{}, {wait: '카메라 전환'}], [{}, {wait: '다음 동작 대기'}],
+    [{}, {obscured: true}], [{}, {currentPitch: {}}], [{}, {reviewBreak: 'pitch/1'}], [{}, {scene: 2}],
+    [{}, {matchToken: 'changed'}], [{}, {verdict: 'reject'}], [{}, {known: 7.2}]
+  ]) {
+    ui.show(7.05)
+    ui.show(7.1)
+    assert.ok(ui.background())
+    ui.show(7.12, options, patch)
+    assert.equal(ui.background(), null)
+    if (patch?.wait === '광고') assert.equal(ui.get('MiniState').textContent, '광고')
+  }
+  for (const change of [
+    () => ui.seek(),
+    () => ui.changeSource({frame: ui.read.frame}),
+    () => ui.changeSource({frame: () => null}),
+    () => ui.changeSource(null),
+    () => ui.mode('real'),
+    () => ui.reduce()
+  ]) {
+    ui.changeSource(ui.read)
+    ui.show(7.05)
+    ui.show(7.1)
+    assert.ok(ui.background())
+    change()
+    ui.show(7.12)
+    assert.equal(ui.background(), null)
+  }
+  const pitch = await baseballGap(t, 'pitching')
+  pitch.show(3.8)
+  pitch.show(3.85)
+  assert.equal(pitch.background(), null)
+  assert.ok(!pitch.get('MiniWait').hidden)
+})

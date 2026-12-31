@@ -978,7 +978,8 @@ const watchFields = new WeakMap()
 // Re-sample the current record on every draw, including a pause. Only the
 // sampling mode and lens can continue across the same playback instant.
 export function watchParkAt(canvas, mode, reader, view, sequence) {
-  const prior = watchFields.get(canvas)?.playback
+  const previous = watchFields.get(canvas)
+  const prior = previous?.playback
   const { t, playing, pointed, drawTactics, reduced } = view
   const { width, height } = canvas
   const review = view.review ?? view.replay
@@ -990,7 +991,16 @@ export function watchParkAt(canvas, mode, reader, view, sequence) {
   const smooth = !reduced && (view.smooth || !!hold)
   const frame = reader?.frame(t, smooth)
   const playback = { source, mode, width, height, t, smooth }
-  return watchPark(canvas, mode, frame, pointed, { drawTactics, playing, smooth, hold, playback })
+  const caption = watchPark(canvas, mode, frame, pointed, { drawTactics, playing, smooth, hold, playback })
+  // An empty sample releases the park. Only its detached, unmarked floor
+  // can decorate the wait. A blocked reader or a stop returns no sample.
+  if (view.onParkSample && playing && smooth && !review && sequence != null &&
+      Number.isFinite(frame?.ms) && frame.ms / 1000 <= t && Number.isFinite(frame.shot) && frame.shot <= frame.ms &&
+      (caption || (frame.people?.every(p => p?.opacity === 0) && frame.ball?.every(p => p?.opacity === 0)))) {
+    view.onParkSample({ source, mode, ms: frame.ms, shot: frame.shot, scene: view.cue?.scene,
+      floor: !caption && same ? previous?.floor : undefined })
+  }
+  return caption
 }
 
 export function watchPark(canvas, mode, frame, pointed, options = {}) {

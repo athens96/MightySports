@@ -194,11 +194,52 @@ export function liveBrief($, text, visible, cue, sport, level, end, { read = tac
   text('BriefAngle', view.next || '')
 }
 
+// The waiting state stays readable. Borrow the released scenery once, never
+// the composited scene. Neither repeated paints nor a stalled clock extend it.
+function parkWait(empty) {
+  const win = empty.ownerDocument.defaultView
+  const limit = 320
+  let last, previousMs, floor, timer
+  function reset() {
+    last = null
+    if (!floor) return
+    win.clearTimeout(timer)
+    floor.remove()
+    floor = null
+  }
+  return {
+    reset,
+    display(sample, observed) {
+      if (!sample) return reset()
+      const now = win.performance.now()
+      if (observed) {
+        reset()
+        last = { ...sample, now }
+        previousMs = sample.ms
+        return
+      }
+      if (!last || sample.source !== last.source || sample.mode !== last.mode ||
+          sample.shot !== last.shot || sample.scene !== last.scene ||
+          sample.ms < previousMs) return reset()
+      const age = Math.max(sample.ms - last.ms, now - last.now)
+      if (age >= limit) return reset()
+      previousMs = sample.ms
+      if (floor) return
+      if (!sample.floor || sample.ms === last.ms) return reset()
+      floor = sample.floor
+      floor.setAttribute('aria-hidden', 'true')
+      empty.append(floor)
+      timer = win.setTimeout(reset, limit - age)
+    }
+  }
+}
+
 export function miniControls($, text, sport, refresh, initial = 'flat') {
   const frame = $('Mini'),
     views = $('Views'),
     map = $('Map')
   const buttons = [...views.querySelectorAll('button')]
+  const park = sport === 'baseball' && parkWait($('MiniWait'))
   let camera = initial
   let automatic = sport === 'soccer'
   const flat = buttons.find(b => b.dataset.watchView === 'flat')
@@ -223,7 +264,8 @@ export function miniControls($, text, sport, refresh, initial = 'flat') {
     get camera() {
       return camera
     },
-    display(visible, showing, wait, native = '', cropped = false, status = false) {
+    resetPark() { if (park) park.reset() },
+    display(visible, showing, wait, native = '', cropped = false, status = false, sample) {
       const set = (node, hidden) => {
         if (node.hidden !== hidden) node.hidden = hidden
       }
@@ -232,6 +274,7 @@ export function miniControls($, text, sport, refresh, initial = 'flat') {
       const empty = $('MiniWait')
       set(empty, !visible || showing)
       text('MiniState', empty.hidden ? '' : (status && wait) || publicWait(wait))
+      if (park) park.display(visible && (native || !showing) && sample, !!native)
       const canvas = $('Scene')
       const image = native && canvas.dataset.imageSpace === 'true'
       const mode = showing ? image ? 'flat' : native || (cropped ? 'follow' : 'flat') : 'waiting'
