@@ -53,6 +53,24 @@ async function match() {
   return {item:{...item,note:'베네수엘라 리그 실측 · 당시 동작과 자막을 기록한 좌표 재생입니다.'},data}
 }
 
+export async function practiceReplay(media) {
+  const [{watchExamples},{exampleRecord}]=await Promise.all([
+    import(new URL('watch-examples.mjs',bb)),
+    import(new URL('dugout.mjs',bb))
+  ])
+  const example=watchExamples.practice
+  // Check the embedded bytes, so replacing the file during a build cannot change the binding.
+  const clips=media.filter(tag=>tag.includes('id="sample-practice"'))
+  const video=clips.length===1 && clips[0].match(/^<script type="text\/plain" id="sample-practice">data:video\/mp4;base64,([A-Za-z0-9+/]+={0,2})<\/script>$/)
+  if(!video || example?.practice!==true ||
+    example.sha256!=='e98071359ecc05a22819cf0b1bd3e3630392bdaf87fa693ea625f499b2fd2edd' ||
+    createHash('sha256').update(video[1],'base64').digest('hex')!==example.sha256) {
+    throw Error('타석 실습 영상(practice.mp4)이 없거나 앱 예제의 원본과 다릅니다.')
+  }
+  const record=exampleRecord(example,'practice')
+  return replayData({sport:'baseball'},{text:async()=>JSON.stringify(record)},loaders)
+}
+
 async function exampleFile(path, expected) {
   const payload=await readFile(resolve(path))
   const raw=(payload[0]===0x1f && payload[1]===0x8b ? gunzipSync(payload) : payload).toString('utf8')
@@ -160,6 +178,7 @@ export async function watchTour(options={}) {
   const pitch=court.match(/<body>([\s\S]+?)<\/body>/)?.[1]
   if (!pitch || /<script\b/i.test(pitch)) throw Error('코트 전술판의 문서 구조를 확인하세요.')
   const clips=Object.fromEntries(games.map(({clip,item,data})=>[clip,{clip,item,data}]))
+  clips.practice.data=await practiceReplay(media)
   const {extras,attribution}=await fieldExamples(options,media)
   const tours=[
     ...extras,
