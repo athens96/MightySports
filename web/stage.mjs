@@ -372,6 +372,7 @@ export function replayStage(item, data, source, { onSeek, onPlay, onPhase }) {
   }
   function run() {
     onPlay()
+    if (!soccer) paint()
     flow.textContent = '일시 정지'
     flow.setAttribute('aria-pressed', 'true')
     if (callback == null) callback = requestAnimationFrame(tick)
@@ -426,6 +427,7 @@ export function replayStage(item, data, source, { onSeek, onPlay, onPhase }) {
       return start()
     },
     show(secs, fromMedia) {
+      if (!fromMedia && secs !== t) watch.resetMiniReview()
       t = secs
       if (!fromMedia) {
         pause()

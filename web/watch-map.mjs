@@ -96,6 +96,30 @@ export function drawWatchMap(canvas, { board, sides, sport, drawTactics, t }, {a
     }
     ctx.stroke()
   }
+  // The dated replay has its own surface. Use the same measured outline
+  // and projection as the radar, with clear edges at thumbnail size.
+  if (area?.review && !board.screen) {
+    ctx.strokeStyle = '#ebf8ffb0'
+    if (sport==='baseball' && board.foul?.every(valid) && board.diamond?.every(valid)) {
+      line(board.foul)
+      ctx.fillStyle = '#19563f'
+      ctx.fill()
+      ctx.save()
+      ctx.strokeStyle = '#956146'
+      ctx.lineWidth = 10/k
+      line([...board.diamond,board.diamond[0]])
+      ctx.restore()
+    } else if (tennis || sport==='basketball') {
+      ctx.fillStyle = tennis ? '#174978' : '#65432e'
+      ctx.fillRect(0,0,w,h)
+      ctx.fillStyle = tennis ? '#467cba59' : '#a9653b66'
+      for (const end of [0,w]) {
+        const sign = end ? -1 : 1
+        if (tennis) ctx.fillRect(w/2,1.37,sign*6.4,8.23)
+        else ctx.fillRect(end,h/2-2.45,sign*5.8,4.9)
+      }
+    }
+  }
   if(sport==='soccer' && !board.screen && (area || flow)) {
     if (flow || area?.live) {
       ctx.fillStyle='#16543f'
@@ -301,6 +325,7 @@ export function drawWatchMap(canvas, { board, sides, sport, drawTactics, t }, {a
     ctx.save()
     ctx.scale(1/k,1/k)
     drawTactics(ctx, (x,y) => [k*x,k*y], t)
+    if (t >= drawTactics.known) drawTactics.presented?.()
     ctx.restore()
   }
   const dots=board.players || []
@@ -733,10 +758,10 @@ export function soccerTactic(c) {
 
 // Both renderers project ground coordinates into logical canvas pixels.
 // The moving stroke is a diagram of the recorded route, not a ball estimate.
-export function tacticInk(play, progress = 1, replayTime) {
+export function tacticInk(play, progress = 1, replayTime, compact = false) {
   if (!play) return
   function draw(ctx, project, time) {
-    if (!(time >= (replayTime ?? play.at))) return
+    if (!(time >= (replayTime ?? draw.known ?? play.at))) return
     const ratio = Math.abs(ctx.getTransform?.()?.a) || 1
     const unit = Math.min(1.15, Math.max(.65, (ctx.canvas?.width || 456) / ratio / 456))
     ctx.save()
@@ -751,8 +776,8 @@ export function tacticInk(play, progress = 1, replayTime) {
       const [u,v] = points.at(-1)
       const span = Math.hypot(u-x,v-y)
       if (span < 2) return
-      const size = Math.min(unit, span/25)
-      const width = Math.max(.65, Math.min(2.25*unit, span*.095))
+      const size = compact ? Math.min(1.4*unit, span/19) : Math.min(unit, span/25)
+      const width = compact ? Math.max(1,Math.min(3.5*unit,span*.14)) : Math.max(.65, Math.min(2.25*unit, span*.095))
       ctx.beginPath()
       ctx.moveTo(x,y)
       for (let i=1; i<=end; i++) ctx.lineTo(points[i][0],points[i][1])
@@ -794,7 +819,7 @@ export function tacticInk(play, progress = 1, replayTime) {
         return
       }
       ctx.strokeStyle = '#092232e0'
-      ctx.lineWidth = width + Math.min(width,1.6*unit)
+      ctx.lineWidth = width + Math.min(width,(compact ? 3.4 : 1.6)*unit)
       ctx.stroke()
       ctx.strokeStyle = color
       ctx.lineWidth = width
@@ -903,7 +928,9 @@ export function watchScene(win,canvas,miniature,pointing) {
         drawTactics=marks?.findLast(mark=>mark.at<=time)?.drawTactics
       let pointed=view.replay || changed ? null : pointing()
       if(court && pointed && time<courtKnown(pointed.origin ?? cue)) pointed=null
-      return miniature(canvas,mode,{...view,t:time,receivedAt:t,drawTactics,pointed})
+      const caption = miniature(canvas,mode,{...view,t:time,receivedAt:t,drawTactics,pointed})
+      if (caption) drawTactics?.presented?.()
+      return caption
     }
     // Replay frames are already paced by the shared 2D/3D replay clock.
     if (view.replay) {
@@ -962,7 +989,7 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automati
   const advance=mapFlow()
   let shown=null, flow, close=false
   const draw = (cue, highlight=false) => {
-    shown={cue,highlight,id:pointed()?.id}
+    shown={cue,highlight,id:pointed()?.id,width:canvas.width,height:canvas.height}
     drawWatchMap(canvas, cue, {
       flow, highlight, area: cue.tacticArea || (close ? screenCrop(cue.board) : crop), pointed: highlight ? null : pointed()
     })
@@ -989,9 +1016,20 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automati
       !cue.obscured && !cue.delayed && !cue.leadIn
     // A repeat can change the sentence but must not restart the display clock.
     if(continuous && running && sameCamera(first,cue) && !!first.drawTactics===!!cue.drawTactics &&
+       (cue.drawTactics?.known == null || cue.drawTactics===first.drawTactics) &&
        (cue.board.time??cue.t)===(first.board.time??first.t) && cue.t>=first.t &&
        cue.board.observedBoard?.time===first.board.observedBoard?.time)return repoint()
     if(!continuous)clock.reset()
+    // As in the perspective view, pause the canvas already on screen.
+    // Require the exact court sample, annotation, size and source instant.
+    if (!playing && !highlight && !hold && !reduced && cue?.courtSample &&
+        cue.courtSample===first?.courtSample && first.board.time===cue.t &&
+        first.drawTactics===cue.drawTactics && shown?.cue.drawTactics===cue.drawTactics &&
+        first.scene===cue.scene && first.revision===cue.revision &&
+        shown.width===canvas.width && shown.height===canvas.height && shown.id===pointed()?.id) {
+      running=false
+      return
+    }
     const resumed=held
     held=hold
     if (hold) {
@@ -1052,7 +1090,10 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automati
         crop={live:true}
         for(const key of ['scale','left','top'])crop[key]=startCrop[key]+(target[key]-startCrop[key])*f
       }
-      draw(!apply || (f===1 && measured) ? cue : {...cue,board:apply(f)}, highlight)
+      if (apply && f<1 && cue.drawTactics?.known != null) {
+        const t = cue.board.time-delta*(1-f)
+        draw({...cue,t,board:apply(f)},highlight)
+      } else draw(!apply || (f===1 && measured) ? cue : {...cue,board:apply(f)}, highlight)
     }
     clock.present(cue.board.time??cue.t,delta,paint)
   }

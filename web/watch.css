@@ -3320,3 +3320,17 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 #watchReviewManual {flex:1;}
 #watchReviewManual:disabled {opacity:.55;}
 #watchReviewPreference {min-width:60px;}
+
+/* Keep the court and plate clear. The annotation grows below the canvas. */
+[data-watch-sport]:not([data-watch-sport=soccer]) #watchTactic {
+  text-wrap:balance;
+  padding:3px 1px;
+  border-top:1px solid #b4e3ea33;
+}
+[data-watch-sport]:not([data-watch-sport=soccer]) #watchTacticName {display:block;}
+@media (prefers-reduced-motion:no-preference) {
+  [data-watch-sport]:not([data-watch-sport=soccer]) #watchTactic:not([hidden]) {
+    animation:sv-tactic-enter .16s ease-out;
+  }
+}
+@keyframes sv-tactic-enter {from {opacity:0;} to {opacity:1;}}

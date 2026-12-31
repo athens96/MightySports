@@ -493,6 +493,7 @@ export function mountCourt(doc, options = {}) {
     watch.update(at, commentary, {
       smooth,
       courtFrame: visual?.frame,
+      courtSample: !s.job && smooth ? observed : null,
       pictureReady: !sharing() || !!(s.job?.synced && !$('frozen').hidden),
       liveBall: liveTennis,
       liveMap: smooth && moving && visual
@@ -601,6 +602,7 @@ export function mountCourt(doc, options = {}) {
   function goto(t, keep = false) {
     if (s.job) return
     resetMini()
+    watch.resetMiniReview()
     pause()
     if (!keep) clearPick()
     s.time = clamp(t, s.start, end())

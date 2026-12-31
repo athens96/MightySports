@@ -562,8 +562,11 @@ const vision = createLive({
   replayEnabled: () => replayEnabled,
   detectionRequested: () => watch.active ? !!watch.detectionRequested : get('overlayOn').checked,
   replayFrame() {
-    if (watch.active && canReplay() && !document.hidden && replayMini?.time !== video.currentTime)
-      watch.refreshMini()
+    if (watch.active && canReplay() && !document.hidden && replayMini?.time !== video.currentTime) {
+      // The next delivery can appear between scoreboard updates.
+      if (watch.reviewingMini) syncWatch()
+      else watch.refreshMini()
+    }
   },
   liveFrame: scene => desk?.present(scene),
   watching: () => running && watch.active && !document.hidden && !get('watchMini').hidden,
@@ -613,7 +616,7 @@ const watch = createWatch({
     const aspect = video.videoWidth / video.videoHeight * (area ? area[2] / area[3] : 1)
     return { node: get('picture'), aspect, point: p ? p.spot : c.point }
   },
-  motion: (c) => watchRead?.motion(c, { smooth: motionEnabled() }),
+  motion: (c, options) => watchRead?.motion(c, options ?? { smooth: motionEnabled() }),
   miniature(canvas, mode, { t, playing, smooth, cue, pointed, drawTactics, replay: reviewing }) {
     // The file loop and the much slower scoreboard can report the same
     // picture. Camera changes also need the exact playhead between reports.
@@ -817,6 +820,7 @@ function syncWatch(force = false, pausedHere = false) {
     watch.reset(true)
   }
   if (changed || watchToken !== token || !watchRead) {
+    if (!changed && !running) watch.resetMiniReview()
     watchToken = token
     watchBasis = basis
     lastWatchSource = source
@@ -842,6 +846,7 @@ function syncWatch(force = false, pausedHere = false) {
   const read = waiting ? t => ({ t, sport:'baseball', wait:waiting }) : watchRead
   watch.update(ms/1000, read, {
     smooth: motionEnabled(),
+    live: !!(running || stream || video.seeking),
     pauseForChoice: !running && !stream && !busy && !editing ? pauseForChoice : null,
     playing: running ? !paused : !video.paused && !video.ended, seekable: !running && !stream,
     startTime: 0,

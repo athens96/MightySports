@@ -7,6 +7,7 @@ import { broadcastWait, lacking, plainCaption, plainPhase, pointedPlayer, rowNam
 import { layoutPanel, watchLayout } from './watch-layout.mjs'
 import { watchNotes } from './watch-notes.mjs'
 import { voicePanel } from './watch-voice.mjs'
+import { observedTactic } from './watch-plays.mjs'
 import { miniClock } from './watch-motion.mjs'
 import { drawWatchMap, frameGap, tweenWatchMap, soccerTactic, tacticInk, tacticArea, watchScene, watchRadar, followPointed, labelOverlap, motionBoard, questionBoard, sameField, deskComparison, deskPlayers, comparisonArea, comparisonStart, routeOverlay } from './watch-map.mjs'
 
@@ -879,6 +880,136 @@ function sourceMenu(player) {
   }
 }
 
+// The pitch renderer uses metres from home plate. The radar and all stored
+// evidence use board coordinates. Transform only at the 3D projection edge.
+function parkInk(draw, board) {
+  if (!draw) return
+  const r = board.size[0] / 2
+  return (ctx, ground, time) => draw(ctx, (x,y) => ground(x-r,r-y), time)
+}
+
+function observedClip(cue, play, motion) {
+  const {sport, scene, sides, revision, period, plate, board, t} = cue
+  const {size, time, players, ball, diamond, foul, segment, limit, owner} = board
+  const still = {sport, scene, sides, revision, period, plate, t, tacticArea:{review:true}, board:{
+    size, time, players, ball, diamond, foul, segment, limit, owner
+  }}
+  const clip = {still, play}
+  const baseball = sport === 'baseball'
+  // A single still is useful even when this player has no history provider.
+  if (!motion) return clip
+  const frames = baseball ? motion(cue,{smooth:true}) : motion(cue)
+  if (!Array.isArray(frames) || !frames.length || frames.length > 240) return
+  const rows = []
+  for (const f of frames) {
+    const b = f?.board
+    if (!b || (f.scene != null && f.scene !== scene) || f.gapped || f.obscured || f.verdict === 'reject' ||
+        !(f.t >= 0 && f.t <= time && time-f.t <= 6.4) || b?.time !== f.t ||
+        b.segment !== segment || b.screen || b.relative || b.obscured || b.gapped ||
+        b.size?.[0] !== size[0] || b.size[1] !== size[1] || !b.players?.length ||
+        b.ballEstimated || b.ballCorrected || b.preview || b.players.some(p=>!p || p.obscured) ||
+        (sport === 'basketball' && !b.ball && f.t >= cue.start)) return
+    const row = {...still,t:f.t,board:b}
+    if (rows.length && !frameGap(rows.at(-1),row,.26)) return
+    rows.push(row)
+  }
+  const end = rows.at(-1).t
+  if (time-end > .34 || (!baseball && end !== time)) return
+  if (rows.length < 3 || end-rows[0].t < .1 ||
+      play.passTimes?.some(([a,b])=>a < rows[0].t || b > end)) return clip
+  // A long possession can start well before the delivery. Leave enough
+  // lead-in to see the passer, then keep the entire confirmed exchange.
+  const from = play.passTimes ? play.passTimes[0][0]-.95 : rows[0].t
+  clip.rows = rows.filter(row=>row.t>=from)
+  return clip
+}
+
+function previousPitch(cue) {
+  const p = cue.priorPlay, pitch = cue.currentPitch
+  if (!p || pitch?.id == null || cue.reviewBreak !== 'pitch/'+pitch.id ||
+      cue.board || cue.wait || !cue.plate || cue.plate !== p.plate || p.scene !== cue.scene ||
+      p.sport !== 'baseball' || p.revision !== cue.revision || p.t !== p.at ||
+      !(pitch.at <= p.t && p.t < pitch.known && pitch.known <= cue.t) ||
+      !p.tracked?.includes(pitch.id) || !['pitch','swing'].includes(p.playEvidence?.kind)) return
+  return p
+}
+
+// Keep just the last verified action in this continuous source interval.
+// A count change can independently attest to a previous pitch on first entry.
+function observedReviews(motion) {
+  let saved, last, lastStop, since, armed, ink, signature
+  const consumed = new Set()
+  function reset(newSource = false) {
+    saved = last = lastStop = armed = ink = signature = null
+    if (newSource) consumed.clear()
+  }
+  function present(cue, enabled, playing, reduced, recorded, auto, replay) {
+    const baseball = cue.sport === 'baseball'
+    const b = cue.board
+    const safe = enabled && cue.scene != null && !cue.gapped && !cue.delayed && !cue.leadIn &&
+      !cue.obscured && !cue.inconclusive && !cue.preview && !cue.reviewPeriod &&
+      !cue.approximate && cue.verdict !== 'reject' && (cue.known == null || cue.known <= cue.t)
+    const pitch = safe && recorded && baseball && previousPitch(cue)
+    // Training readers may certify a rest and its onset. Neither a camera
+    // cut, lost ball nor the basketball "break" event is a rest.
+    const rest = safe && recorded && !baseball && /^rest\/.+/.test(cue.reviewBreak) &&
+      cue.wait && !b && Number.isFinite(cue.reviewAt) && cue.reviewAt <= cue.t
+    const stop = pitch || rest ? cue.reviewBreak : null
+    const source = pitch || cue
+    const play = safe && (source.known == null || source.known <= source.t) && observedTactic(source)
+    const field = safe && !cue.wait && b?.players?.some(p=>!p.estimated && !p.obscured) &&
+      !b.screen && !b.relative && !b.gapped && !b.obscured && !b.ballEstimated &&
+      b.time <= cue.t && cue.t-b.time <= .34 && (baseball || b.ball || play)
+    const gapLimit = stop && stop === lastStop ? 1.5 : .45
+    const cut = last && (cue.scene !== last.scene || cue.period !== last.period ||
+      cue.revision !== last.revision || cue.plate !== last.plate || cue.t < last.t ||
+      cue.t-last.t > gapLimit || (b && last.board && b.segment !== last.board.segment))
+    const withdrawn = !stop && last?.playEvidence && !play && cue.t === last.t
+    if ((!stop && !field) || ((pitch || cue.playEvidence) && !play) || withdrawn) {
+      if (lastStop) consumed.add(lastStop)
+      reset()
+      return {}
+    }
+    if (cut || (lastStop && lastStop !== stop)) reset()
+    // Keep the same callback across a pause only for identical dated paths.
+    // Changing a verdict or replacing the evidence invalidates the pixels.
+    const id = play && JSON.stringify([source.key,source.known,source.board.segment,recorded,stop,play])
+    if (id !== signature) {
+      signature = id
+      since = cue.t
+      ink = play && tacticInk(play,1,undefined,true)
+      if (ink) {
+        ink.known = Math.max(play.at,source.known ?? 0)
+        if (baseball) ink.park = parkInk(ink,source.board)
+        saved = recorded && observedClip(source,play,motion)
+      }
+    }
+    if (!recorded || (saved && cue.t-saved.still.t > 12) ||
+        (baseball && !play && cue.key !== last?.key)) saved = null
+    if (stop && lastStop !== stop) {
+      const onset = pitch ? cue.currentPitch.known : cue.reviewAt
+      armed = !consumed.has(stop) && auto && !reduced && cue.t-onset <= .35
+    }
+    last = cue
+    lastStop = stop
+    const duration = baseball || stop ? 4 : 2.4
+    const available = saved && {clip:saved,t:cue.t,scene:cue.scene,stop,paused:!playing,reduced,duration}
+    if (replay && (!available || cut || replay.stop !== stop || cue.t-replay.t >= replay.duration ||
+        cue.t < replay.t || reduced !== replay.reduced || !playing && !replay.paused ||
+        stop && replay.clip !== saved)) replay = null
+    if (replay?.paused && playing) replay = stop ? null : available
+    const start = stop && armed && auto && playing && !reduced && available && !replay
+    if (stop && (playing || reduced || !auto)) {
+      consumed.add(stop)
+      armed = false
+    }
+    // Keep one-sample pitches for review without flashing a sentence.
+    const card = !pitch && play && (!baseball || !playing || cue.t-since >= .5)
+    return {available, replay, start, stop, live:card && play, drawTactics:!pitch && ink}
+  }
+  return {present,reset}
+}
+
 // Snapshot only the short measured window available at confirmation. A
 // discontinuity or missing pass evidence falls back to the route diagram.
 function tacticClip(cue, play, motion) {
@@ -911,6 +1042,22 @@ function tacticClip(cue, play, motion) {
 
 function replayFrame(clip, progress) {
   const {play, still, rows} = clip
+  if (still.sport !== 'soccer') {
+    if (!rows || progress >= 1) return {still,drawTactics:tacticInk(play,1,undefined,true)}
+    const target = rows[0].t + (rows.at(-1).t-rows[0].t)*progress
+    // The diamond reader uses integer milliseconds. A fractional millisecond
+    // must not put the route ahead of the reconstructed frame.
+    const time = still.sport === 'baseball' ? Math.floor(target*1000+1e-5)/1000 : target
+    const i = rows.findLastIndex(f=>f.t<=time)
+    const row = rows[i], next = rows[i+1]
+    let board = row.board
+    if (next && time>row.t && !!board.ball===!!next.board.ball &&
+        board.players.length===next.board.players.length &&
+        board.players.every((p,j)=>p.id===next.board.players[j].id)) {
+      board = tweenWatchMap(row,next,(time-row.t)/(next.t-row.t),.26)
+    }
+    return {still:{...row,t:time,board},drawTactics:tacticInk(play,progress,time,true)}
+  }
   if (!rows) return {still,drawTactics:tacticInk(play,progress)}
   const time = Math.min(rows.at(-1).t,rows[0].t + (rows.at(-1).t-rows[0].t)*progress)
   const index = rows.findLastIndex(f=>f.t<=time)
@@ -921,10 +1068,12 @@ function replayFrame(clip, progress) {
 
 // A manual replay belongs to the current shot. An automatic replay also
 // requires the same confirmed stoppage on every tick of the source clock.
-function tacticView($, text, motion, refresh) {
-  let clips = [], available, replay, session, lastReview = -Infinity, auto = true
+function tacticView($, text, motion, refresh, sport) {
+  const observed = sport === 'soccer' ? null : observedReviews(motion)
+  let clips = [], available, replay, session, waitingInk, lastReview = -Infinity, auto = true
   $('Mini').append($('ReviewTools'))
-  $('Map').prepend($('Tactic'))
+  if (observed) $('Map').append($('Tactic'))
+  else $('Map').prepend($('Tactic'))
   $('ReviewSettings').hidden = false
   function start() {
     if (!available) return
@@ -942,14 +1091,15 @@ function tacticView($, text, motion, refresh) {
     if (!auto) replay = null
     refresh(false)
   }
-  function clear() {
+  function clear(newSource) {
+    observed?.reset(newSource)
     clips = []
-    available = replay = session = null
+    available = replay = session = waitingInk = null
     lastReview = -Infinity
     $('Tactic').hidden = $('ReviewTools').hidden = true
     $('ReviewManual').disabled = true
   }
-  function present(cue, enabled, playing) {
+  function soccer(cue, enabled, playing) {
     const safe = enabled && !cue.gapped && !cue.delayed && !cue.leadIn && cue.scene != null
     const stop = safe && cue.wait && !cue.board && (!cue.obscured || cue.idle==='outside') && cue.reviewBreak
     const field = safe && !cue.wait && !cue.obscured && !cue.inconclusive && cue.board?.players?.length &&
@@ -970,7 +1120,18 @@ function tacticView($, text, motion, refresh) {
     if (stop && session!==stop && prior && auto && playing && !prior.shown &&
         (stop!=='outside' || cue.t-lastReview>=20)) start()
     session = stop
-    $('ReviewTools').hidden = !(stop && prior || replay)
+    return {live,stop,drawTactics:tacticInk(live)}
+  }
+  function present(cue, enabled, playing, reduced, recorded) {
+    const state = observed ? observed.present(cue,enabled,playing,reduced,recorded,auto,replay)
+      : soccer(cue,enabled,playing)
+    const {live,stop,drawTactics} = state
+    if (observed) {
+      available = state.available
+      replay = state.replay
+      if (state.start) start()
+    }
+    $('ReviewTools').hidden = !(available && (stop || observed && !playing) || replay)
     $('ReviewManual').disabled = !available
     text('ReviewManual', replay ? '다시보기 닫기' : '앞선 작전 다시보기')
     text('ReviewPlay', replay ? '닫기' : '다시보기')
@@ -980,13 +1141,27 @@ function tacticView($, text, motion, refresh) {
       if ($(id).getAttribute('aria-pressed') !== String(auto)) $(id).setAttribute('aria-pressed', String(auto))
     }
     const play = replay ? replay.clip.play : live
-    $('Tactic').hidden = !play
+    // A delayed camera can still be painting the observation before the
+    // pass. Reveal its sentence only when that same camera accepts the ink.
+    const pending = observed && !replay && live && playing && !drawTactics.shown
+    waitingInk = pending ? drawTactics : null
+    $('Tactic').hidden = !play || !!pending
+    if (pending) {
+      $('ReviewManual').disabled = true
+      drawTactics.presented = () => {
+        if (waitingInk !== drawTactics) return
+        drawTactics.shown = true
+        drawTactics.presented = waitingInk = null
+        $('ReviewManual').disabled = !available
+        $('Tactic').hidden = false
+      }
+    }
     text('TacticTime', replay ? '앞선 작전 · '+instant(play.at) : '')
     text('TacticName', play?.title)
     text('TacticNote', play?.note)
-    if (!play) return {}
+    if (!play) return {drawTactics, prior:observed && stop && available?.clip.play}
     $('Tactic').dataset.kind = play.wall ? 'wall' : play.passes.length ? 'pass' : 'run'
-    return replay ? {replay} : {drawTactics:tacticInk(play)}
+    return replay ? {replay} : {drawTactics}
   }
   return {present, clear, get reviewing() {return !!replay}}
 }
@@ -1118,7 +1293,7 @@ export function createWatch({
   const pointing = () => (pointed?.shown ? pointed : null)
   const radar = watchRadar(win, $('Canvas'), () => mini.camera === 'follow', pointing, () => mini.automatic)
   const sceneView = watchScene(win, $('Scene'), miniature, pointing)
-  const replayClock = sport === 'soccer' && miniClock(win,$('Mini'))
+  const replayClock = miniClock(win,$('Mini'))
   let replayTick
   function stopReplay() {
     if (replayTick) replayClock.reset()
@@ -1131,11 +1306,11 @@ export function createWatch({
     updateMap()
     dock()
   }, sport === 'baseball' && miniature ? 'follow' : court3D ? 'tilt' : 'flat')
-  const tactics = sport === 'soccer' && tacticView($,text,motion,close => {
+  const tactics = tacticView($,text,motion,close => {
     if (close) closeSettings(true)
     updateMap()
     dock()
-  })
+  }, sport)
   const liveMapTitle = $('Canvas').getAttribute('aria-label')
   let lastMap,
     comparing = false
@@ -1284,7 +1459,7 @@ export function createWatch({
   function dock() {
     spotPlayers()
     placeCards()
-    if (sport==='soccer' && settingsOpen()) fitSettings()
+    if (settingsOpen()) fitSettings()
   }
   function fitSettings() {
     const panel = settingsPanel.getBoundingClientRect()
@@ -1343,7 +1518,7 @@ export function createWatch({
     if(whyOpen)toggleDetails(false,false)
     if(logOpen)showHistory(false)
     settings.setAttribute('aria-expanded','true')
-    if (sport==='soccer') fitSettings()
+    fitSettings()
     wakeControls()
   })
   function outsideSettings(e){
@@ -1477,7 +1652,7 @@ export function createWatch({
   function dispose() {
     disposed=true
     stopReplay()
-    if (tactics) tactics.clear()
+    tactics.clear()
     audio.dispose()
     shared.dispose()
     kits.dispose()
@@ -2174,9 +2349,9 @@ export function createWatch({
   on('WrapStart',()=>{
     if(Number.isFinite(source?.options.startTime) && source.options.seekable!==false)seek?.(source.options.startTime)
   })
-  function clear() {
+  function clear(newSource = false) {
     stopReplay()
-    if (tactics) tactics.clear()
+    tactics.clear(newSource)
     clearConversation()
     audio.resetEvidence()
     kits.close()
@@ -2209,7 +2384,7 @@ export function createWatch({
     closeSettings()
     suspended=null
     quietUntil=null
-    clear()
+    clear(newSource)
     source = null
     if (newSource) {
       enableFreeze(false)
@@ -2230,6 +2405,7 @@ export function createWatch({
     displayChoice(source?.options||{})
     $('History').setAttribute('aria-expanded',String(open))
     history()
+    if (sport !== 'soccer' && active) updateMap()
     if (logOpen) $('Log').querySelector('button[data-repeat],.sv-last-heard,button[data-note],.sv-history-row button,summary')?.focus({preventScroll:true})
     dock()
   }
@@ -2707,7 +2883,8 @@ export function createWatch({
   // is redrawn between source ticks, never commentary or the media clock.
   function showReplay(replay, time, mode, playing, reduced) {
     const {clip,t,paused} = replay
-    const moving = playing && !paused && !reduced
+    const moving = playing && !paused && !reduced && (sport === 'soccer' || !!clip.rows)
+    const runTime = (replay.duration ?? 4) - .6
     const previous = replayTick
     if (previous?.replay !== replay) {
       stopReplay()
@@ -2724,16 +2901,17 @@ export function createWatch({
     replayTick = {replay,time,mode,moving,reduced}
     replayClock.present(time, delta, fraction => {
       const elapsed = time - delta*(1-fraction) - t
-      const progress = reduced || paused ? 1 : Math.min(1,Math.max(0,elapsed/3.4))
+      const progress = reduced || paused ? 1 : Math.min(1,Math.max(0,elapsed/runTime))
       const {still,drawTactics} = reduced || paused
-        ? {still:clip.still, drawTactics:tacticInk(clip.play)}
+        ? {still:clip.still, drawTactics:tacticInk(clip.play,1,undefined,sport !== 'soccer')}
         : replayFrame(clip,progress)
       const caption = mode !== 'flat' && miniature && sceneView.show(mode, {
-        t:still.t, cue:still, playing:moving, smooth:moving && !!clip.rows, focus, drawTactics, replay:true
+        t:still.t, cue:still, playing:moving, smooth:moving && !!clip.rows, focus,
+        drawTactics:sport === 'baseball' ? parkInk(drawTactics,still.board) : drawTactics, replay:true
       })
       mini.display(true,true,'',caption ? mode : '')
       if (!caption) drawWatchMap($('Canvas'),{...still,drawTactics},{area:still.tacticArea})
-      mapCaption(!caption && still.tacticArea.scale ? '앞선 위치 추정 · 확대' : '앞선 위치 추정')
+      mapCaption(!caption && still.tacticArea?.scale ? '앞선 위치 추정 · 확대' : '앞선 위치 추정')
     })
   }
   function updateMap() {
@@ -2791,12 +2969,13 @@ export function createWatch({
     // queue. A pitch or a run can be visible before a call is confirmed.
     const mode = mini.camera
     const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const {replay,drawTactics} = tactics ? tactics.present(cue,
+    const {replay,drawTactics,prior} = tactics.present(cue,
       visible && source && !suspended && !anchor && !hold && !doc.hidden && !source.options.endLabel &&
-      !logOpen && !whyOpen && level !== 'off' && cue.t <= source.t, playing) : {}
-    if (replay) return showReplay(replay,cue.t,mode,playing,reduced)
+      !logOpen && !whyOpen && level !== 'off' && cue.t <= source.t, playing, reduced || source?.options.smooth === false,
+      !source?.options.live && source?.options.seekable !== false)
+    if (replay) return showReplay(replay,cue.t,mode,playing,reduced || !!replay.reduced)
     stopReplay()
-    const sceneCaption =
+    let sceneCaption =
       visible &&
       !suspended &&
       !anchor &&
@@ -2807,19 +2986,24 @@ export function createWatch({
       sceneView.show(mode, {
         t: source.t,
         cue,
-        drawTactics,
+        drawTactics:drawTactics?.park || drawTactics,
         playing,
         focus,
         smooth: playing && source.options.smooth !== false && !reduced
       }, source.options.courtFrame)
+    // Avoid a brief change of field scale for a one-sample delivery.
+    if (sport === 'baseball' && mode === 'flat' && drawTactics && sceneCaption && !playing) sceneCaption = null
+    if (sceneCaption && drawTactics?.park) drawTactics.presented?.()
     if (!sceneCaption) sceneView.reset()
     // An explicit empty frame from the baseball player supersedes a
     // commentary board which can still belong to the preceding shot.
     const emptyFrame = sport === 'baseball' && miniature && sceneCaption === false
+    if (emptyFrame && cue.board) tactics.clear()
     const shownBoard = emptyFrame ? null : hold ? lastMap.board : cue.board
     const cropped = !sceneCaption && mode === 'follow' && !!shownBoard?.screen
     const fallback = !sceneCaption && !cropped && mode !== 'flat'
     mini.display(visible, !!(sceneCaption || shownBoard), cue.wait, sceneCaption ? mode : '', cropped, placement.status)
+    if (prior && !$('MiniWait').hidden) text('MiniState','앞선 작전 · '+instant(prior.at)+' · '+prior.title)
     const reviewingGoal = !!(sceneCaption && cue.leadIn)
     map.classList.toggle('sv-current-map', reviewingGoal)
     map.classList.toggle('sv-image-view', cropped || fallback || keepPitch)
@@ -2865,7 +3049,10 @@ export function createWatch({
       const board = playing && source?.options.liveMap?.(cue)
       lastMap = board?.observedBoard ? { ...cue, board: board.observedBoard } : cue
       const smooth = playing && source?.options.smooth !== false && (!board || !!board.observedBoard)
-      const display = board || drawTactics ? { ...cue, board:board || cue.board, drawTactics } : cue
+      const diagram = drawTactics && sport !== 'soccer'
+      const shown = diagram ? {...(board || cue.board),option:null,rally:null,sight:null} : board || cue.board
+      const display = board || drawTactics ? { ...cue, board:shown, drawTactics } : cue
+      if (diagram) display.courtSample = source.options.courtSample
       radar(display, smooth)
       mapCaption(
         cropped || fallback
@@ -2874,7 +3061,7 @@ export function createWatch({
             ? '빈 원 · 화면 밖 이동 추정'
             : board?.aerial
               ? '점선 · 공 비행 추정'
-              : cue.mapLabel || (cue.board.option ? '점선 · 제안 경로' : board ? '점선 · 추정 위치' : '관측 위치')
+              : diagram ? '관측 경로 · 2D' : cue.mapLabel || (cue.board.option ? '점선 · 제안 경로' : board ? '점선 · 추정 위치' : '관측 위치')
       )
     }
   }
@@ -2889,7 +3076,7 @@ export function createWatch({
     const cue = suspended && !input.reviewing ?
       {t,sport,wait:input.paused?'분석 일시정지':'분석 재개 중'} : read(t, focus)
     if(current && current.revision!==cue.revision)clear()
-    if (tactics && current?.matchToken !== cue.matchToken) tactics.clear()
+    if (current?.matchToken !== cue.matchToken) tactics.clear()
     if(current?.reviewPeriod && !cue.reviewPeriod){
       if(deskOpen)toggleDetails(true,false)
       if(whyOpen)toggleDetails(false,false)
@@ -2958,8 +3145,8 @@ export function createWatch({
     // Keep both, without running the analysis at the display refresh rate.
     if (
       !options.force &&
-      (t === lastTime || (!current?.reviewBreak && !tactics?.reviewing) ||
-        (options.liveMap && Number.isFinite(options.sampleAt))) &&
+      (t === lastTime || (!current?.reviewBreak && !tactics.reviewing) ||
+        (sport === 'soccer' && options.liveMap && Number.isFinite(options.sampleAt))) &&
       !endChanged &&
       !renderingChanged &&
       wasPlaying === options.playing &&
@@ -2981,6 +3168,13 @@ export function createWatch({
     get detectionRequested() { return detectionRequested },
     get active() { return active },
     get focus() { return focus },
+    get reviewingMini() { return !!current?.reviewBreak || tactics.reviewing },
+    resetMiniReview() {
+      if (sport === 'soccer') return
+      stopReplay()
+      tactics.clear()
+      lastTime = -Infinity
+    },
     // The live ball tracker can advance between commentary samples.
     refreshMini() {
       if (active && showMap && !bare && !disposed) updateMap()
