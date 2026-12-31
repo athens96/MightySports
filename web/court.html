@@ -51,7 +51,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 2h10v12zM3 10h18" /></svg>녹화 파일 열기
           </button>
           <button id="screen" class="online">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8m-4-4v4M2 3h20v14H2z" /></svg>화면 공유
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8m-4-4v4M2 3h20v14H2z" /></svg>중계 창 연결
           </button>
         </div>
       </div>
@@ -82,10 +82,10 @@
               ></canvas>
               <div id="emptyInput" class="sv-connect">
                 <b>경기 화면을 연결하세요</b>
-                <p>재생이 허용된 경기 화면을 선택하세요. 자막을 쓰려면 공유 전에 중계 언어를 고르세요.</p>
+                <p>OTT나 YouTube가 재생 중인 탭 또는 창을 선택하세요. 자막을 쓰려면 연결 전에 중계 언어를 고르세요.</p>
                 <div class="toolbar">
                   <button id="choose" class="primary">영상 선택</button
-                  ><button id="shareNow" class="sv-connect-action">공유할 화면 선택</button>
+                  ><button id="shareNow" class="sv-connect-action">중계 창 연결</button>
                 </div>
               </div>
             </div>
@@ -93,8 +93,9 @@
           <div id="calibration">
             <div id="areaTools" class="toolbar" hidden>
               <button id="pickArea" aria-pressed="false">영상 영역 지정</button>
-              <button id="clearArea">공유 화면 전체</button>
+              <button id="clearArea">창 전체 보기</button>
               <button id="freezeAgain" hidden>장면 갱신</button>
+              <button id="disconnect">연결 종료</button>
               <span id="areaHint" class="muted" aria-live="polite"></span>
             </div>
             <div id="scrubSetup">
@@ -129,7 +130,7 @@
           <div id="voiceSetup"></div>
           <button id="begin" class="primary" disabled>분석 시작</button>
           <p class="muted" id="beginNote" role="status" hidden></p>
-          <details id="setupMore" class="sv-setup-more" open>
+          <details id="setupMore" class="sv-setup-more">
             <summary>분석 설정</summary>
             <div class="sv-setup-list">
               <div class="guide">

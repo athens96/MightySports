@@ -359,6 +359,11 @@ main {
   height: 100%;
   object-fit: contain;
 }
+/* Letterboxes around a delayed picture must not reveal the moving video. */
+#media #frozen {
+  background: #0e202b;
+  pointer-events: none;
+}
 #areaTools {
   flex-wrap: wrap;
   margin-bottom: 10px;
@@ -374,6 +379,7 @@ main {
 #emptyInput {
   position: absolute;
   inset: 0;
+  overflow: auto;
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -1255,8 +1261,16 @@ details[open] > summary {
     max-width: 270px;
     margin: auto;
   }
+  #areaTools button {
+    flex: 1 1 42%;
+    min-height: 40px;
+  }
+  #areaHint {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+  }
   #previewHome #media {
-    min-height: 192px;
+    min-height: 238px;
   }
   .scope {
     gap: 7px;

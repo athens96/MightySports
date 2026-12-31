@@ -367,6 +367,7 @@ test('공유 분석이 늦어져도 자취가 영상보다 먼저 뛰지 않으�
   const mock=streamView()
   let smooth=true
   const track=courtStream({...mock,fps:10,smooth:()=>smooth})
+  track.setDetection(true)
   track.start(9)
   for(let i=0;i<160;i++){
     const t=i/60
@@ -386,6 +387,7 @@ test('공유 분석이 늦어져도 자취가 영상보다 먼저 뛰지 않으�
   assert.equal(mock.callbacks.size,0)
   assert.ok(mock.frames.every(c=>c.width===0 && c.height===0))
   smooth=false
+  track.setDetection(false)
   track.sample(4)
   assert.equal(mock.displays.at(-1).at,4)
   assert.equal(mock.callbacks.size,0)
@@ -475,6 +477,7 @@ test('공유 응답이 간헐적으로 늦어져도 화면과 표시가 함께 �
   ]) {
     const mock = streamView()
     const track = courtStream({ ...mock, fps: 10, smooth: () => true })
+    track.setDetection(true)
     track.start(9)
     let index = 0,
       captured = 0,
@@ -519,6 +522,7 @@ test('공유 영상이 멎는데 분석 응답만 돌아오면 기존 상자가 
   const { courtStream } = await import('../web/court-capture.mjs')
   const mock = streamView()
   const track = courtStream({ ...mock, fps: 10, smooth: () => true })
+  track.setDetection(true)
   let t = 0
   Object.defineProperty(mock.reader.video, 'currentTime', {
     get() {
@@ -545,6 +549,7 @@ test('첫 모델을 불러오는 동안 생긴 지연을 이후 경기 전체에
   const { courtStream } = await import('../web/court-capture.mjs')
   const mock = streamView()
   const track = courtStream({ ...mock, fps: 10, smooth: () => true })
+  track.setDetection(true)
   track.start(9)
   for (let i = 0; i <= 300; i++) {
     mock.tick(i / 60)
@@ -617,6 +622,7 @@ test('공유 탭의 영상 시계가 멈춰도 새 분석은 미니 화면에 �
     set() {}
   })
   const track = courtStream({ ...mock, fps: 10, smooth: () => true })
+  track.setDetection(true)
   track.start(9)
   for (let i = 0; i <= 150; i++) {
     live = i >= 90
@@ -777,4 +783,107 @@ test('보조 영상 인코딩이 실패해도 현재 공유 화면을 한 번 �
     [0.4, null],
     [0.6, 'ready']
   ])
+})
+
+for (const sport of ['basketball', 'tennis'])
+  test(sport + ' · 원본 관전은 표시 버퍼를 쓰지 않고 전환·정지 후에는 새 영상에만 표시한다', async () => {
+    const { courtStream } = await import('../web/court-capture.mjs')
+    const mock = streamView()
+    const history = sport === 'tennis'
+    const crops = []
+    mock.reader.region = [0.25, 0.25, 0.5, 0.5]
+    const create = mock.doc.createElement
+    mock.doc.createElement = () => {
+      const sheet = create()
+      sheet.getContext = () => ({
+        drawImage(image, ...rect) {
+          if (image === mock.reader.video) crops.push(rect.slice(0, 4))
+          sheet.when = image.when
+        }
+      })
+      return sheet
+    }
+    const stream = courtStream({ ...mock, fps: 10, smooth: () => true })
+    stream.start(9, history)
+    const run = (from, to) => {
+      for (let i = from; i < to; i++) {
+        mock.tick(i / 60)
+        if (i % 6 === 2) stream.sample((i - 2) / 60)
+      }
+    }
+    run(0, 120)
+    assert.equal(mock.displays.length, 20)
+    assert.ok(mock.displays.every((p) => !p.synced && p.shown == null))
+    assert.equal(mock.frames.length, history ? 5 : 0)
+    assert.equal(mock.callbacks.size, history ? 1 : 0)
+    assert.ok(mock.shown.hidden)
+    stream.setDetection(true)
+    run(120, 240)
+    assert.ok(mock.displays.some((p) => p.synced && p.shown >= 2 && p.shown - p.at < 0.06))
+    assert.ok(crops.length > 0)
+    for (const rect of crops) assert.deepEqual(rect, [480, 270, 960, 540])
+    stream.setDetection(false)
+    assert.equal(mock.shown.width, 0)
+    assert.ok(mock.shown.hidden)
+    assert.equal(mock.frames.filter((c) => c.width).length, history ? 5 : 0)
+    const last = mock.shown.when
+    run(240, 300)
+    assert.equal(mock.shown.when, last)
+    assert.equal(mock.displays.at(-1).synced, false)
+    stream.pause()
+    stream.setDetection(true)
+    assert.equal(mock.callbacks.size, 0)
+    assert.ok(mock.frames.every((c) => !c.width))
+    run(360, 420)
+    assert.ok(mock.shown.when >= 6)
+    stream.stop()
+    assert.ok(mock.shown.hidden)
+    assert.equal(mock.callbacks.size, 0)
+  })
+
+test('중계 창 승인이 취소 뒤 도착하면 오디오와 영상 모두 재생 전에 해제한다', async () => {
+  let approve, request, stopped = 0
+  const mediaDevices = {
+    getDisplayMedia(options) {
+      request = options
+      return new Promise((resolve) => { approve = resolve })
+    }
+  }
+  const video = {
+    ownerDocument: { defaultView: { navigator: { mediaDevices } } },
+    load() {}, pause() {}, removeAttribute() {}
+  }
+  const reader = new Reader(video, {})
+  const opening = reader.screen(() => assert.fail())
+  assert.deepEqual(request, { video: true, audio: false })
+  reader.stop()
+  const stop = () => stopped++
+  approve({ getTracks: () => [{ stop }, { stop }] })
+  await opening
+  assert.equal(stopped, 2)
+  assert.equal(video.srcObject, null)
+  assert.equal(reader.type, null)
+})
+
+test('중계 창 원본은 무음으로 재생하고 브라우저에서 연결 종료 시 모든 트랙을 해제한다', async () => {
+  let stops = 0
+  const track = Object.assign(new EventTarget(), { stop() { stops++ } })
+  const stream = { getTracks: () => [track, { stop() { stops++ } }], getVideoTracks: () => [track] }
+  const mediaDevices = { getDisplayMedia: async () => stream }
+  const video = Object.assign(new EventTarget(), {
+    ownerDocument: { defaultView: { navigator: { mediaDevices } } },
+    load() {}, pause() {}, removeAttribute() {},
+    play() {
+      assert.equal(this.muted, true)
+      assert.equal(this.srcObject, stream)
+      this.dispatchEvent(new Event('loadeddata'))
+    }
+  })
+  const reader = new Reader(video, {})
+  await reader.screen(() => reader.stop(), { audio: true })
+  assert.equal(reader.type, 'screen')
+  track.dispatchEvent(new Event('ended'))
+  assert.equal(stops, 2)
+  assert.equal(video.srcObject, null)
+  assert.equal(reader.type, null)
 })

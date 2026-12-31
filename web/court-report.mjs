@@ -98,7 +98,7 @@ function reportBody(doc, snapshot, jump) {
     demo: '가상 훈련',
     coordinates: '경기 좌표',
     file: '녹화 영상',
-    screen: '화면 공유',
+    screen: '중계 창 연결',
     manual: '수동 기록'
   }[q.source]
   const indicators = el('div', 'rrIndicators')

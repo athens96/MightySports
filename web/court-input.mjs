@@ -66,12 +66,17 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
   function adapt() {
     if (!reader.type) return
     const area = screen() && !selecting ? reader.region : null
-    const [, , W, H] = regionPixels(video.videoWidth, video.videoHeight, area)
+    const [left, top, W, H] = regionPixels(video.videoWidth, video.videoHeight, area)
     const w = $('media').clientWidth,
       h = $('media').clientHeight
-    if (!(W && H && w && h)) return
+    if (!(W && H && w && h)) {
+      if (screen()) video.style.visibility = 'hidden'
+      return
+    }
     const alignment = alignOverlay(w, h, W, H)
-    fitVideo(video, alignment, area)
+    const crop = area && [left / video.videoWidth, top / video.videoHeight, W / video.videoWidth, H / video.videoHeight]
+    fitVideo(video, alignment, crop)
+    video.style.visibility = screen() && setup() ? 'hidden' : ''
     const { x, y, width, height } = alignment
     const resolution = Math.min(2560, Math.max(960, Math.round(width * 2)))
     if (overlay.width !== resolution || overlay.height !== Math.round((resolution * H) / W)) {
@@ -91,7 +96,7 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
   function paint() {
     if (!setup()) return
     $('emptyInput').hidden = !!reader.type
-    $('sourceName').textContent = screen() ? '공유 화면 · 정지한 미리보기' : fileName
+    $('sourceName').textContent = screen() ? '중계 창 · 정지한 미리보기' : fileName
     $('scrubSetup').hidden = reader.type !== 'file'
     $('freezeAgain').hidden = !screen()
     $('areaTools').hidden = !screen() || !reader.fullPreview
@@ -148,13 +153,13 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
       ? '첫 검증은 10~15표본/초를 권장합니다. 공격 방향은 안내 코트가 기준입니다.'
       : '빠른 타구는 25표본/초 이상으로 먼저 확인하세요. 단식은 한쪽 두 명을 서로 다른 팀으로 자동 분리하지 않습니다.'
     if (!reader.type)
-      help = '기본은 영상만 분석합니다. 자막을 원하면 언어를 선택하고 탭 오디오도 공유하세요.'
+      help = '기본은 영상만 분석합니다. 자막을 원하면 언어를 선택하고 브라우저에서 탭 오디오를 허용하세요.'
     else if (screen()) {
       help =
         $('mode').value === 'detail'
           ? '정밀 분석은 한 장을 처리하는 데 시간이 더 걸립니다. 실시간 움직임을 우선하면 ‘빠르게’를 선택하세요.'
-          : '공유할 때는 처리 속도에 맞춰 현재 화면을 읽습니다. 초당 표본 수는 목표치입니다.'
-      if (!basket) help += ' 전체 화면에서 ‘공 찾기’가 켜집니다. 점선 원은 두 관측 사이의 추정 위치입니다.'
+          : '중계 중에는 처리 속도에 맞춰 현재 화면을 읽습니다. 초당 표본 수는 목표치입니다.'
+      if (!basket) help += ' 전체창에서 ‘공 찾기’를 켤 수 있습니다. 점선 원은 두 관측 사이의 추정 위치입니다.'
       if (!twoD() && points.length) help += ' 화면이 바뀌었다면 장면을 갱신하세요.'
     } else if (validRange())
       help +=
@@ -244,9 +249,9 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
   function freeze() {
     const c = reader.freeze()
     const rect = (!reader.region || suggested) && reader.fullPreview ? suggestRegion(reader.fullPreview) : null
-    const apply = suggested || !!rect
+    // A failed refresh must never silently expand an approved crop.
     suggested = !!rect
-    finishArea(apply ? reader.setRegion(rect) : c)
+    finishArea(rect ? reader.setRegion(rect) : c)
   }
   function reset(keepMovie = false) {
     voice?.stream(null)
@@ -256,7 +261,10 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
     jobId++
     reuse = keepMovie
     if (!keepMovie) reader.stop()
+    video.style.visibility = ''
     $('frozen').hidden = true
+    $('frozen').width = $('frozen').height = 0
+    overlay.hidden = false
     points = []
     colors = []
     duration = 0
@@ -313,15 +321,19 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
   async function share() {
     const key = ++jobId
     $('shareNow').disabled = true
+    video.style.visibility = 'hidden'
     try {
       await reader.screen(onEnded, voice?.capture())
-      if (!setup() || key !== jobId) {
-        reader.stop()
-        return
-      }
+      if (!setup() || key !== jobId || !screen()) return
       suggested = false
       voice?.stream(video.srcObject)
       freeze()
+    } catch (err) {
+      if (key !== jobId) return
+      reset()
+      if (err.name === 'NotAllowedError' || err.name === 'AbortError')
+        return tip('중계 창을 연결하지 않았습니다. 다시 연결하려면 탭이나 창을 선택하고 브라우저에서 허용하세요.')
+      throw err
     } finally {
       $('shareNow').disabled = false
     }
@@ -351,7 +363,10 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
   $('fps').value = basket ? 10 : 25
   $('startAt').step = $('stopAt').step = 'any'
   for (const key of ['fps', 'stopAt', 'camera', 'attack', 'mode', 'screenOnly', 'match', 'watchAtStart']) $(key).onchange = paint
-  $('setupMore').ontoggle = paint
+  $('setupMore').ontoggle = () => {
+    if (!$('setupMore').open) pick = null
+    paint()
+  }
   $('stopAt').oninput = paint
   $('region').onchange = () => {
     points = []
@@ -454,10 +469,12 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
     $('begin').disabled = true
   }
   for (const id of ['startAt', 'seekSetup']) $(id).onchange = guard((e) => seek(+e.target.value))
+  $('disconnect').onclick = onEnded
   $('shareNow').onclick = guard(share)
   $('freezeAgain').onclick = guard(freeze)
   $('cancelSetup').onclick = () => {
     jobId++
+    voice?.stream(null)
     if (!reuse) reader.stop()
     back(reuse)
     reuse = false
@@ -474,7 +491,9 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
     adapt()
     if (setup()) draw()
   }
-  if (win.ResizeObserver) new win.ResizeObserver(resize).observe($('media'))
+  const observer = win.ResizeObserver && new win.ResizeObserver(resize)
+  observer?.observe($('media'))
+  video.addEventListener('resize', resize)
   return {
     reset,
     paint,
@@ -484,6 +503,8 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
     adapt,
     resize,
     dispose: () => {
+      observer?.disconnect()
+      video.removeEventListener('resize', resize)
       jobId++
       reader.stop()
     }

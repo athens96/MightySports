@@ -131,12 +131,23 @@ export function mountCourt(doc, options = {}) {
   const sharing = () => reader.type === 'screen'
   const active = () => !!s.job || sharing()
   const selected = () => (s.eventKey ? s.report?.reviewed.find((q) => s.eventKey === q.key) : null)
+  function updateDetection(requested = watch.detectionRequested) {
+    const job = s.job
+    if (!sharing() || !job?.playback) return
+    const enabled = !s.hideVideo && (watch.active ? !!requested : !job.enteringWatch && s.layers.overlay)
+    if (!job.playback.setDetection(enabled)) return
+    job.synced = false
+    job.marker = job.preview = job.statusAt = null
+    s.time = end()
+    overlay()
+  }
   let miniCamera
   const watch = createWatch({
     doc,
     sport,
     player: $('theatre').parentElement,
     stage: $('theatre'),
+    onDetectionChange: updateDetection,
     capture: () =>
       sharing() &&
       s.job && {
@@ -173,11 +184,12 @@ export function mountCourt(doc, options = {}) {
     },
     image(c,who) {
       if (hasSource() && !s.hideVideo) {
+        if (sharing() && (!s.job?.synced || $('frozen').hidden)) return null
         const point = who ? who.spot : c.point
-        if (sharing() && (reader.region || !$('frozen').hidden)) {
+        if (sharing()) {
           // The analysis overlay is hidden in full-screen mode. Use the
           // visible, cropped picture, including letterboxing in both axes.
-          const pixels = $('frozen').hidden ? $('overlay') : $('frozen')
+          const pixels = $('frozen')
           return { node: $('media'), point, aspect: pixels.width / pixels.height }
         }
         return {node:video,point}
@@ -299,7 +311,7 @@ export function mountCourt(doc, options = {}) {
     $('toggleVideo').hidden = !withVideo
     write('toggleVideo', visible ? '원본 숨김' : '원본 보기')
     $('theatre').classList.toggle('split', visible)
-    $('frozen').hidden = true
+    if (!s.job?.playback) $('frozen').hidden = true
     $('overlay').style.cursor = 'pointer'
     $('attach').hidden = !!s.job || !onReview() || s.history?.record.source !== 'file' || withVideo && !!s.scene?.credit
     const recover = withVideo && reader.type === 'file' && !offline && needsCalibration()
@@ -323,6 +335,9 @@ export function mountCourt(doc, options = {}) {
   }
   function overlay() {
     if (!hasSource() || s.hideVideo) return
+    const hide = sharing() && (watch.active || !s.layers.overlay || !s.job?.synced || $('frozen').hidden)
+    $('overlay').hidden = hide
+    if (hide) return
     if(reader.type==='file' && !s.job && !pictures.aligned(videoTime())){
       renderOriginal($('overlay'),{show:false})
       return
@@ -360,6 +375,7 @@ export function mountCourt(doc, options = {}) {
   const smoothing=()=>s.layers.smooth && !win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   function render() {
     if (!s.history || !onReview()) return
+    updateDetection()
     const e = selected()
     const live = !e && s.panel === 'tactics' ? s.report?.events.at(-1) : null
     const event = e || (live && s.time - live.known < 1.4 ? live : null)
@@ -419,7 +435,7 @@ export function mountCourt(doc, options = {}) {
       playing: moving,
       startTime: s.start,
       endLabel: !s.job && !s.playing && at >= end()-.001 ? '분석 구간 끝' : '',
-      seekable: !s.job, source: s.job ? (s.job.paused ? '분석 대기' : sharing() ? '공유 분석' : '분석 중') :
+      seekable: !s.job, source: s.job ? (s.job.paused ? '분석 대기' : sharing() ? '중계 분석' : '분석 중') :
         s.history.record.source === 'demo' ? '가상 훈련' : s.history.record.source === 'coordinates' ? '경기 좌표' : '다시보기'
     })
     const label = e?.gap
@@ -837,11 +853,11 @@ export function mountCourt(doc, options = {}) {
     if (s.job) s.job.abort()
     else if (!onReview()) {
       inputs.reset()
-      tip('화면 공유를 종료했습니다.')
+      tip('중계 창 연결을 종료했습니다.')
     }
   }
   function stopSharing() {
-    if (sharing()) onEnded()
+    if (sharing() || reader.capturePending) onEnded()
   }
   const onShow = () => !win.frameElement?.closest('[hidden]')
   function setConfig(keepMovie=false) {
@@ -914,7 +930,12 @@ export function mountCourt(doc, options = {}) {
         refresh(false)
       }
     })
-    job.signal.addEventListener('abort',playback.stop,{once:true})
+    job.enteringWatch = !file && $('watchAtStart').checked
+    updateDetection()
+    job.signal.addEventListener('abort', () => {
+      playback.stop()
+      if (!file) $('overlay').hidden = true
+    }, { once: true })
     let fault
     try {
       await streamFrames({
@@ -943,7 +964,11 @@ export function mountCourt(doc, options = {}) {
             write('progressText',`${clock(frame.t)} / ${clock(endTime)} · ${d.frames.length}장 · 처리 ${speed.toFixed(1)}장/초`)
           }
           if(!job.paused) playback.sample(frame.t)
-          if(!file && d.frames.length===1 && $('watchAtStart').checked && sharing() && !job.signal.aborted)watch.enter(false)
+          if (job.enteringWatch && sharing() && !job.signal.aborted) {
+            job.enteringWatch = false
+            watch.enter(false)
+            updateDetection()
+          }
         }
       })
     } catch (e) {
@@ -1016,6 +1041,7 @@ export function mountCourt(doc, options = {}) {
     save,
     onEnded,
     focus: ([u, v]) => {
+      if (sharing() && !s.job?.synced) return
       const p = s.report.now.players
         .filter((p) => Math.abs(p.u - u) <= p.w / 2 && v <= p.v && p.v - v <= p.h)
         .sort((a, b) => Math.abs(u - a.u) - Math.abs(u - b.u))[0]
@@ -1037,7 +1063,7 @@ export function mountCourt(doc, options = {}) {
     coach,
     tab
   } = {}) {
-    if (active()) throw Error('진행 중인 수집이나 공유를 먼저 종료하세요.')
+    if (active()) throw Error('진행 중인 분석이나 중계 창 연결을 먼저 종료하세요.')
     const workspace = { switching, camera, coach, tab, hideVideo: s.hideVideo, panel: s.panel }
     const key = ++session
     loadingMovie?.abort()
@@ -1119,8 +1145,8 @@ export function mountCourt(doc, options = {}) {
     if (offline) throw Error('영상 분석은 로컬 서버에서 시작하세요.')
     clear()
     setConfig()
-    $('watchAtStart').checked=!!watchWhenReady
-    $('setupMore').open=!watchWhenReady
+    $('watchAtStart').checked = watchWhenReady ?? (view === 'screen')
+    $('setupMore').open = view === 'new' && !$('watchAtStart').checked
     inputs.paint()
     $('choose').hidden = view === 'screen'
     if (match === 'doubles' && !basket) $('match').value = match
@@ -1378,8 +1404,10 @@ export function mountCourt(doc, options = {}) {
   win.addEventListener(
     'pagehide',
     (e) => {
-      if (e.persisted) pause()
-      else dispose()
+      if (e.persisted) {
+        pause()
+        stopSharing()
+      } else dispose()
     },
     { signal }
   )

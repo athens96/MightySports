@@ -203,7 +203,7 @@ function until(video, event, signal, timeout = 15000) {
       if (err) reject(err)
       else resolve()
     }
-    const fail = () => finish(new Error('영상을 읽지 못했습니다. H.264 MP4 파일 또는 화면 공유를 이용하세요.'))
+    const fail = () => finish(new Error('영상을 읽지 못했습니다. H.264 MP4 파일 또는 중계 창 연결을 이용하세요.'))
     const done = () => finish()
     const abort = () => finish(new DOMException('분석 중단', 'AbortError'))
     video.addEventListener(event, done, { once: true })
@@ -251,20 +251,34 @@ export class Reader {
     if (!path || v.currentTime > .001) await this.seek(0, signal, true)
     return v.duration
   }
+  get capturePending() {
+    return !!this.capture && !this.type
+  }
   async screen(ended, sound = { audio: false }) {
-    if (!navigator.mediaDevices?.getDisplayMedia) throw Error('이 브라우저는 화면 공유를 지원하지 않습니다.')
-    const capture = await navigator.mediaDevices.getDisplayMedia({ video: true, ...sound })
+    const devices = this.video.ownerDocument.defaultView.navigator.mediaDevices
+    if (!devices?.getDisplayMedia) throw Error('이 브라우저에서는 중계 창을 연결할 수 없습니다.')
     this.stop()
-    this.type = 'screen'
+    this.capture = new AbortController()
+    const { signal } = this.capture
     const v = this.video
-    v.muted = true
-    v.playsInline = true
-    const ready = until(v, 'loadeddata')
-    v.srcObject = capture
-    capture.getVideoTracks()[0].addEventListener('ended', ended, { once: true })
     try {
-      await Promise.all([ready, v.play()])
+      const capture = await devices.getDisplayMedia({ video: true, audio: false, ...sound })
+      if (signal.aborted) {
+        for (const track of capture.getTracks()) track.stop()
+        return
+      }
+      this.type = 'screen'
+      v.muted = true
+      v.playsInline = true
+      v.srcObject = capture
+      const track = capture.getVideoTracks()[0]
+      if (!track || track.readyState === 'ended') throw Error('중계 창 연결이 종료되었습니다.')
+      track.addEventListener('ended', () => {
+        if (!signal.aborted) ended()
+      }, { once: true })
+      await Promise.all([until(v, 'loadeddata', signal), Promise.resolve().then(() => v.play())])
     } catch (e) {
+      if (signal.aborted) return
       this.stop()
       throw e
     }
@@ -356,6 +370,8 @@ export class Reader {
     )
   }
   stop() {
+    this.capture?.abort()
+    this.capture = null
     const v = this.video
     for (const tr of v.srcObject?.getTracks?.() || []) tr.stop()
     v.pause()
@@ -381,10 +397,10 @@ export function captureHealth({ frames, config, at, clock, synced, since = 0, st
   const index = currentFrame(frames, at)
   const frame = frames[index]
   const target = `목표 ${config.fps}장/초`
-  const waiting = { source: target, label: '', sample: '속도 측정 중', detail: '공유한 화면을 분석하고 있습니다.' }
+  const waiting = { source: target, label: '', sample: '속도 측정 중', detail: '연결한 중계 창을 분석하고 있습니다.' }
   if (!frame || frame.t < since) return waiting
   if (stalled === 'video') {
-    return { ...waiting, label: '영상 대기', sample: '영상 대기', detail: '공유한 화면의 다음 장면을 기다립니다.' }
+    return { ...waiting, label: '영상 대기', sample: '영상 대기', detail: '연결한 중계 창의 다음 장면을 기다립니다.' }
   }
   if (stalled === 'analysis' || clock - frames.at(-1).t > 1.12) {
     return {
@@ -419,7 +435,7 @@ export function captureHealth({ frames, config, at, clock, synced, since = 0, st
     detail +=
       config.mode === 'fast'
         ? '. 전체 구간을 복기하려면 녹화 파일을 이용하세요.'
-        : '. 다음 공유에서 처리 방식을 ‘빠르게’로 바꿔 보세요.'
+        : '. 다음 연결에서 처리 방식을 ‘빠르게’로 바꿔 보세요.'
   }
   return { source, label, sample, detail, display }
 }
@@ -433,8 +449,8 @@ export function courtStream({ doc, reader, shown, fps, smooth, paint }) {
   const file = reader.type === 'file'
   const video = reader.video || doc.getElementById?.('video')
   const pool = []
-  let withHistory = false
-  let strip
+  let withHistory = false, detection = false, paused = false
+  let strip, watchdog
   let startTime, request, latest, previous, arrived, duration, seen, delivered
   let closed = false,
     lag = 0.18,
@@ -492,25 +508,30 @@ export function courtStream({ doc, reader, shown, fps, smooth, paint }) {
     ctx.drawImage(older.canvas, 0, height)
     return new Promise((resolve) => strip.toBlob(resolve, 'image/jpeg', 0.91))
   }
+  function hidePicture() {
+    seen = delivered = cursor = null
+    shown.hidden = true
+    shown.width = shown.height = 0
+  }
   function clear() {
+    if (watchdog != null) win.clearTimeout(watchdog)
+    watchdog = null
     if (request != null) win.cancelAnimationFrame(request)
     request = null
     for (const { canvas } of pool) canvas.width = canvas.height = 0
     pool.length = 0
     if (strip) strip.width = strip.height = 0
     strip = null
-    seen = delivered = cursor = null
-    shown.hidden = true
-    shown.width = shown.height = 0
+    hidePicture()
   }
   function schedule() {
-    if (!closed && request == null) request = win.requestAnimationFrame(tick)
+    if (!closed && !paused && request == null) request = win.requestAnimationFrame(tick)
   }
   const videoStalled = (clock) => pool.length > 0 && clock - pool.at(-1).t > 0.22
   function tick() {
     request = null
-    const interpolate = smooth()
-    if (closed || (!interpolate && !withHistory)) {
+    const buffered = file ? smooth() : detection
+    if (closed || (!buffered && !withHistory)) {
       clear()
       return
     }
@@ -524,7 +545,7 @@ export function courtStream({ doc, reader, shown, fps, smooth, paint }) {
     }
     const clock = now - startTime
     const staleAt = Math.max(0.74, lag + 0.17)
-    if (latest != null && clock - latest > staleAt) {
+    if (buffered && latest != null && clock - latest > staleAt) {
       // On a stalled connection show live video without stale boxes.
       clear()
       resumeFrom = latest
@@ -532,13 +553,13 @@ export function courtStream({ doc, reader, shown, fps, smooth, paint }) {
       return
     }
     // At low sample rates prefer fewer pictures to a larger memory budget.
-    const spacing = interpolate ? Math.max(1 / 30, lag / 16) : 1 / 30
+    const spacing = buffered ? Math.max(1 / 30, lag / 16) : 1 / 30
     if (
       video?.readyState >= 2 &&
       (!pool.length || clock - pool.at(-1).t >= spacing - 0.0002) &&
       (!pool.length || video.currentTime !== pool.at(-1).clock)
     ) {
-      const limit = interpolate ? 19 : 5
+      const limit = buffered ? 19 : 5
       while (pool.length > limit) {
         const { canvas } = pool.shift()
         canvas.width = canvas.height = 0
@@ -546,7 +567,7 @@ export function courtStream({ doc, reader, shown, fps, smooth, paint }) {
       const entry = pool.length >= limit ? pool.shift() : { canvas: doc.createElement('canvas') }
       if (blit(entry.canvas, video)) pool.push({ canvas: entry.canvas, clock: video.currentTime, t: clock })
     }
-    if (!interpolate) {
+    if (!buffered) {
       shown.hidden = true
       seen = delivered = cursor = null
       schedule()
@@ -557,9 +578,10 @@ export function courtStream({ doc, reader, shown, fps, smooth, paint }) {
       // late sample is in flight. A recycled canvas must never advance the
       // timestamp of a picture already copied to the display.
       const stalled = videoStalled(clock)
-      const target = Math.min(clock - lag, latest + 0.029)
+      const interpolate = smooth()
+      const target = interpolate ? Math.min(clock - lag, latest + 0.029) : latest
       const step = Math.min(0.08, Math.max(0, clock - painted))
-      cursor = cursor == null ? target : Math.max(cursor, Math.min(target, cursor + 1.18 * step))
+      cursor = !interpolate || cursor == null ? target : Math.max(cursor, Math.min(target, cursor + 1.18 * step))
       painted = clock
       const picture = pool.findLast((p) => p.t <= cursor + 0.0001)
       if (
@@ -592,13 +614,32 @@ export function courtStream({ doc, reader, shown, fps, smooth, paint }) {
   }
   return {
     recent,
+    setDetection(enabled) {
+      if (file || closed || detection === enabled) return false
+      detection = enabled
+      // Keep only the short history used by the tennis model across a switch.
+      if (withHistory) {
+        if (watchdog != null) win.clearTimeout(watchdog)
+        watchdog = null
+        while (pool.length > 5) {
+          const { canvas } = pool.shift()
+          canvas.width = canvas.height = 0
+        }
+        hidePicture()
+      } else clear()
+      resumeFrom = latest ?? 0
+      if (startTime != null && (detection || withHistory)) schedule()
+      return true
+    },
     start(baseline, bufferTennis = false) {
       startTime = baseline
       withHistory = !file && bufferTennis
-      if (!file && (smooth() || withHistory)) schedule()
+      if (!file) hidePicture()
+      if (!file && (detection || withHistory)) schedule()
     },
     sample(t) {
       if (closed) return
+      paused = false
       const now = time()
       const dt = latest == null ? 1 / fps : t - latest
       const gap = now - arrived
@@ -619,7 +660,7 @@ export function courtStream({ doc, reader, shown, fps, smooth, paint }) {
         if (request != null) win.cancelAnimationFrame(request)
         request = null
         paint({ at: t, latest, synced })
-      } else if (smooth()) {
+      } else if (detection) {
         // A sample is useful until the next response arrives. Adapt to the
         // full interval (transfer, analysis and sampling), catching a burst
         // faster than we give back the delay. Keep a bounded rolling buffer.
@@ -645,14 +686,19 @@ export function courtStream({ doc, reader, shown, fps, smooth, paint }) {
           paint({ at: t, latest, synced: false })
         }
       } else {
-        if (withHistory) {
-          shown.hidden = true
-          schedule()
-        } else clear()
-        paint({ at: t, latest, synced: now - startTime - t < 0.085 })
+        if (withHistory) schedule()
+        // A stalled analyzer still needs a status update in native playback,
+        // which has no presentation loop.
+        if (watchdog != null) win.clearTimeout(watchdog)
+        watchdog = win.setTimeout?.(() => {
+          watchdog = null
+          paint({ at: t, latest, synced: false, stalled: 'analysis' })
+        }, Math.max(0, 1120 - (now - startTime - t) * 1000))
+        paint({ at: t, latest, synced: false })
       }
     },
     pause() {
+      paused = true
       clear()
       latest = previous = null
     },

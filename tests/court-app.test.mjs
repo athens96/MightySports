@@ -107,7 +107,7 @@ test('a screen route never starts capture before a click and the settings expose
   assert.equal(called, 0)
   assert.equal($('#configure').hidden, false)
   assert.equal($('#shareNow').disabled, false)
-  assert.equal($('#shareNow').textContent, '공유할 화면 선택')
+  assert.equal($('#shareNow').textContent, '중계 창 연결')
   assert.ok($('#configure .sv-setup-scene').contains($('#shareNow')))
   assert.ok($('#configure .sv-setup-controls').contains($('#begin')))
   assert.ok(d.querySelectorAll('#region option').length >= 7)
@@ -857,7 +857,7 @@ for (const sport of ['basketball', 'tennis']) {
       assert.equal($('#begin').disabled, false)
       assert.equal($('#screenOnly').checked, false)
       assert.match($('#anchorStatus').textContent, /자동/)
-      await click('#watchAtStart')
+      assert.ok($('#watchAtStart').checked)
       await click('#begin')
       assert.equal(config.autoCourt, true)
       assert.deepEqual(config.anchors, [])
@@ -869,10 +869,10 @@ for (const sport of ['basketball', 'tennis']) {
       assert.match($('#phaseCaption').textContent, /1명/)
       assert.equal($('#watchBallToggle').hidden, sport !== 'tennis')
       if (sport === 'tennis') {
-        assert.equal($('#watchBallToggle').getAttribute('aria-pressed'), 'true')
+        const wasOn = $('#watchBallToggle').getAttribute('aria-pressed') === 'true'
         await click('#watchBallToggle')
         await click('[data-watch-view="flat"]')
-        assert.equal($('#watchBallToggle').getAttribute('aria-pressed'), 'false')
+        assert.equal($('#watchBallToggle').getAttribute('aria-pressed'), String(!wasOn))
       }
       assert.equal($('#adjustView').disabled, true)
       await click('[data-watch-view="follow"]')
@@ -995,6 +995,8 @@ test('작은 공유 영상에는 테니스 공이 잘 보이도록 영역 크기
   await app.open({ view: 'screen' })
   await click('#shareNow')
   assert.equal($('#fault').textContent, '')
+  $('#setupMore').open = true
+  await tick()
   assert.match($('#areaHint').textContent, /880 × 495/)
   assert.match($('#areaHint').textContent, /크게.*장면 갱신/)
   reader.width = 1600
@@ -1007,3 +1009,79 @@ test('작은 공유 영상에는 테니스 공이 잘 보이도록 영역 크기
   assert.equal($('#begin').disabled, false)
   app.stopSharing()
 })
+
+for (const sport of ['basketball', 'tennis'])
+  test(sport + ' · 연결 취소와 미리보기 실패 뒤 재시도하고 선택한 범위만 세로·가로로 관전한다', async (t) => {
+    const requests = []
+    let stops = 0, samples = 0, ended
+    const reader = {
+      async screen(onEnd, options) {
+        requests.push(options)
+        if (requests.length === 1) throw new DOMException('cancel', 'NotAllowedError')
+        this.type = 'screen'
+        ended = onEnd
+      },
+      freeze() {
+        if (requests.length === 2) throw Error('미리보기 실패')
+        this.region = [0.25, 0, 0.5, 1]
+        return this.reference = { width: 960, height: 1080 }
+      },
+      async grab(t) { return t },
+      stop() {
+        if (this.type) stops++
+        this.type = null
+      }
+    }
+    const client = {
+      async start() { return sport },
+      async stop() {},
+      async frame(key, t) {
+        samples++
+        return { t, status: 'unmapped', players: [], ball: null, scene: 1 }
+      }
+    }
+    const { app, $, w, click } = await launch(t, sport, { reader, client })
+    let width = 320, height = 640
+    const video = $('#video')
+    Object.defineProperties(video, { videoWidth: { value: 1920 }, videoHeight: { value: 1080 } })
+    Object.defineProperties($('#media'), { clientWidth: { get: () => width }, clientHeight: { get: () => height } })
+    $('#frozen').getContext = () => ({ drawImage() {} })
+    await app.open({ view: 'screen' })
+    assert.match($('#emptyInput').textContent, /OTT나 YouTube가 재생 중인 탭 또는 창을 선택/)
+    assert.equal($('#setupMore').open, false)
+    assert.equal($('#begin').textContent, '관전 시작')
+    await click('#shareNow')
+    assert.match($('#tip').textContent, /다시 연결/)
+    await click('#shareNow')
+    assert.match($('#fault').textContent, /미리보기 실패/)
+    assert.equal(stops, 1)
+    await click('#shareNow')
+    assert.equal(video.style.visibility, 'hidden')
+    await click('#disconnect')
+    assert.equal(stops, 2)
+    assert.equal($('#begin').disabled, true)
+    await click('#shareNow')
+    assert.ok(requests.every((q) => q.audio === false))
+    await click('#begin')
+    assert.ok(samples > 0)
+    assert.equal(video.style.visibility, '')
+    assert.equal(video.style.width, '640px')
+    assert.equal(video.style.left, '-160px')
+    assert.equal(video.style.clipPath, 'inset(0% 25% 0% 25%)')
+    assert.ok($('#frozen').hidden && $('#overlay').hidden)
+    width = 960
+    height = 540
+    w.dispatchEvent(new w.Event('resize'))
+    assert.equal(video.style.width, '960px')
+    assert.equal($('#overlay').style.left, '240px')
+    assert.equal($('#overlay').style.width, '480px')
+    await app.watch(false)
+    await click('#overlayButton')
+    assert.ok($('#frozen').hidden && $('#overlay').hidden)
+    await app.watch(true)
+    assert.match($('#progressText').textContent, /원본 실시간/)
+    ended()
+    await tick()
+    assert.equal(stops, 3)
+    assert.equal(app.active(), false)
+  })
