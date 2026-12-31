@@ -18,5 +18,8 @@
     "singleQuote": true,
     "semi": false,
     "trailingComma": "none"
+  },
+  "overrides": {
+    "parse5": "8.1.1"
   }
 }

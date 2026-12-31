@@ -23,5 +23,8 @@
   },
   "dependencies": {
     "mediabunny": "1.66.8"
+  },
+  "overrides": {
+    "parse5": "8.1.1"
   }
 }

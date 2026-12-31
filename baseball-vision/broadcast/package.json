@@ -19,5 +19,8 @@
   },
   "dependencies": {
     "onnxruntime-web": "1.31.1"
+  },
+  "overrides": {
+    "parse5": "8.1.1"
   }
 }
