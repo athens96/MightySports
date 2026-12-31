@@ -43,6 +43,14 @@ function sample(history, camera, id) {
   }
 }
 
+function alongTrack(prev, now, leg) {
+  const dx = now.p.x - prev.p.x,
+    dy = now.p.y - prev.p.y
+  const a = prev.feet[leg],
+    b = now.feet[leg]
+  return ((b.x - a.x) * dx + (b.y - a.y) * dy) / (dx * dx + dy * dy)
+}
+
 for (const [scene, sport, id, start, end] of [
   ['fastbreak', 'basketball', 'A2', 310, 390],
   ['roll', 'basketball', 'B4', 525, 585],
@@ -64,12 +72,10 @@ for (const [scene, sport, id, start, end] of [
       let prev = first
       for (let tick = start + 1; tick <= end; tick++) {
         const now = at(tick)
-        const dx = now.p.x - prev.p.x,
-          dy = now.p.y - prev.p.y
         for (const [i, ankle] of now.feet.entries()) {
           const old = prev.feet[i]
           assert.ok(dist(old, ankle) < 0.3, camera + ' ' + tick)
-          const along = ((ankle.x - old.x) * dx + (ankle.y - old.y) * dy) / (dx * dx + dy * dy)
+          const along = alongTrack(prev, now, i)
           if (Math.max(ankle.z, old.z) <= 0.107) {
             planted.push(along)
             assert.ok(now.toes[i].z < 0.1)
@@ -107,4 +113,27 @@ test('MS-65 · 복식 회복 중 멈춤과 축소 동작은 탐색 뒤에도 같
     assert.ok(reduced.equals(draw(10.03, mode, true, false)))
   }
   assert.deepEqual(history.frames, before)
+})
+
+test('MS-65 · 시선 전환과 수비 회전 중에 지지하는 발이 몸과 함께 휘둘리지 않는다', async () => {
+  const singles = chronicle(await openScene('tennis', 'cross'))
+  const hoops = chronicle(courtDemo('basketball'))
+  for (const camera of ['tilt', 'follow', 'real']) {
+    for (const [at, leg, first, last] of [
+      [sample(singles, camera, 'P02'), 0, 663, 671],
+      [sample(hoops, camera, 'B2'), 1, 232, 238]
+    ]) {
+      let prev = at(first - 1)
+      for (let tick = first; tick <= last; tick++) {
+        const now = at(tick)
+        const a = prev.feet[leg],
+          b = now.feet[leg]
+        const along = alongTrack(prev, now, leg)
+        const label = [camera, tick, along].join(' ')
+        assert.ok(Math.max(a.z, b.z) <= 0.107, label)
+        assert.ok(along >= -0.75 && along <= 1.25, label)
+        prev = now
+      }
+    }
+  }
 })
