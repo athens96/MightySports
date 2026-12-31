@@ -760,10 +760,11 @@ export function soccerTactic(c) {
 // The moving stroke is a diagram of the recorded route, not a ball estimate.
 export function tacticInk(play, progress = 1, replayTime, compact = false) {
   if (!play) return
-  function draw(ctx, project, time, { park = false } = {}) {
+  function draw(ctx, project, time, { park = false, court = false } = {}) {
     if (!(time >= (replayTime ?? draw.known ?? play.at))) return
     const ratio = Math.abs(ctx.getTransform?.()?.a) || 1
-    const unit = Math.min(1.15, Math.max(.65, (ctx.canvas?.width || 456) / ratio / 456))
+    const logicalWidth = (ctx.canvas?.width || 456) / ratio
+    const unit = Math.min(1.15, Math.max(.65, logicalWidth / 456))
     ctx.save()
     ctx.lineCap = ctx.lineJoin = 'round'
     ctx.setLineDash([])
@@ -784,7 +785,16 @@ export function tacticInk(play, progress = 1, replayTime, compact = false) {
       }
       if (span < 2) return
       const size = compact ? Math.min(1.4*unit, span/19) : Math.min(unit, span/25)
-      const width = compact ? Math.max(1,Math.min(3.5*unit,span*.14)) : Math.max(.65, Math.min(2.25*unit, span*.095))
+      let width = compact ? Math.max(1,Math.min(3.5*unit,span*.14)) : Math.max(.65, Math.min(2.25*unit, span*.095))
+      let edge = Math.min(width,(compact ? 3.4 : 1.6)*unit)
+      if (court && compact && kind !== 'line') {
+        // At 108px a short route can be thinner than a single pixel under
+        // the shoes. Cap the stroke by its span and taper back on long runs.
+        const pixel = logicalWidth / 108
+        const short = Math.min(span * .28, pixel * 1.3, (14 * pixel - span) / 5)
+        width = Math.max(width, short)
+        edge = Math.max(edge, short * .85)
+      }
       ctx.beginPath()
       ctx.moveTo(x,y)
       for (let i=1; i<=end; i++) ctx.lineTo(points[i][0],points[i][1])
@@ -826,7 +836,7 @@ export function tacticInk(play, progress = 1, replayTime, compact = false) {
         return
       }
       ctx.strokeStyle = '#092232e0'
-      ctx.lineWidth = width + Math.min(width,(compact ? 3.4 : 1.6)*unit)
+      ctx.lineWidth = width + edge
       ctx.stroke()
       ctx.strokeStyle = color
       ctx.lineWidth = width
