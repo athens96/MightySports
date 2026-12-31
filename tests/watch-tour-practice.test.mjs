@@ -25,7 +25,7 @@ test('MS-53 첫발만 앱 판독본을 쓰며 영상 누락·중복·바이트 �
     await assert.rejects(practiceReplay(tags), /practice\.mp4/)
   }
   assert.deepEqual(tours.map(g => [g.id, g.at]), [
-    ['demo', 19.8], ['kick', 2.9], ['practice', 6.35], ['nextpitch', 484.25],
+    ['demo', 19.8], ['kick', 2.9], ['practice', 6.35], ['firstbase', 6004.85], ['nextpitch', 484.25],
     ['streak', 4625.25], ['battle', 4667.5], ['tempo', 498.25], ['basketball', 4.95],
     ['tennis', 3.2], ['doubles', 3.2], ['closeout', 6], ['fastbreak', 6],
     ['roll', 6], ['carrypass', 6], ['openman', 6], ['cross', 15.3], ['again', 8.9]

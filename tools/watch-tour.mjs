@@ -188,6 +188,8 @@ export async function watchTour(options={}) {
       hint:'실제 영상 · 슈팅 직전 공과 발목, 수비벽까지의 거리를 확인하세요.'},
     {...clips.practice, id:'practice', name:'첫발', sport:'baseball', at:6.35,
       hint:'타격 영상에 가상 자막을 입힌 실습 · 스윙부터 타자의 첫발까지 얼마나 걸렸을까요?'},
+    {id:'firstbase', name:'1루 경합', sport:'baseball', record:'battle', at:6004.85,
+      hint:'실제 경기의 좌표 재생 · 6회초 1볼 2스트라이크. 1루 근처에서 주자와 수비의 움직임을 따라가 보세요.'},
     {id:'nextpitch', name:'다음 한 구', sport:'baseball', record:'battle', at:484.25,
       hint:'실제 경기의 좌표 재생 · 1회초 두 아웃. 2볼 2스트라이크에서 다시 포심으로 갈까요? 구종을 골라 두고 14초만 보세요.'},
     {id:'streak', name:'만루의 선택', sport:'baseball', record:'battle', at:4625.25,

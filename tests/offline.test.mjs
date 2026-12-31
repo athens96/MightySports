@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { review } from '../tools/review.mjs'
 import { compare } from '../tools/compare.mjs'
 import { view, displayClock } from './offline-view.mjs'
-import { foot } from './fixtures.mjs'
+import { bb, foot, moduleAt } from './fixtures.mjs'
 import { voiceLines } from '../web/voice-track.mjs'
 
 test('저장된 중계 자막은 음성 모델과 원본이 없는 오프라인 수집 재생에서도 시각을 따른다', async (t) => {
@@ -361,7 +361,7 @@ test('관전 체험판은 서버 없이 모든 종목에서 같은 해설과 복
   await open('again',/다운더라인/)
   assert.match(get('#watchDeskLines').textContent,/5\.2m/)
   await open('demo',/원투패스/)
-  assert.equal(get('#tourPicks').querySelectorAll('button').length,17)
+  assert.equal(get('#tourPicks').querySelectorAll('button').length,18)
   const event=new w.KeyboardEvent('keydown',{key:'ArrowRight',cancelable:true,bubbles:true})
   w.document.body.dispatchEvent(event)
   assert.equal(event.defaultPrevented,false)
@@ -437,6 +437,55 @@ test('방송 발췌는 앞의 점수와 누적을 이어가고 범위 밖의 장
   assert.throws(()=>soccerWindow(source,40,51,true))
 })
 
+test('MS-58 1루 경합은 만루 승부의 기록을 재사용하고 네 시점에서 같은 시각으로 재시작한다',async t=>{
+  const {watchTour}=await import('../tools/watch-tour.mjs')
+  const html=await watchTour()
+  const games=JSON.parse(html.match(/id="tourGames">(.*?)<\/script>/)[1])
+  const scene=games.find(g=>g.id==='firstbase')
+  assert.equal(scene.record,'battle')
+  assert.equal(scene.at,6004.85)
+  assert.deepEqual(games.filter(g=>g.item?.id==='13125').map(g=>g.id),['battle'])
+  for (const key of ['item','data','clip']) assert.ok(!(key in scene))
+  const {diamondWatch}=await moduleAt(bb,'diamond-watch.mjs')
+  const {board,events,spans}=games.find(g=>g.id===scene.record).data.visual
+  const frame=diamondWatch({...board,actions:events,spans}).frame(scene.at,false)
+  assert.equal(frame.people.length,3)
+  assert.ok(frame.people.some(p=>p.squad==='attack'))
+  assert.ok(frame.people.some(p=>p.squad==='defense'))
+  assert.ok(frame.ball.length && frame.ball.every(p=>p.ms<=scene.at*1000))
+  const {w,get}=view(t,html)
+  w.scrollTo=()=>{}
+  w.matchMedia=query=>({matches:query.includes('reduce')})
+  const clock=displayClock(w,2)
+  w.location.hash='#firstbase'
+  await new Promise(resolve=>w.addEventListener('hashchange',resolve,{once:true}))
+  assert.equal(get('#tourPicks [aria-pressed=true]').textContent,'1루 경합')
+  assert.equal(get('#tourType').textContent,'실제 좌표')
+  for (const mode of ['flat','tilt','follow','real']) {
+    get('#tourWatch').click()
+    const seek=get('.watch-seek')
+    const comment=get('#watchComment').textContent
+    get('[data-watch-view="'+mode+'"]').click()
+    assert.equal(get('#watchMini').dataset.rendering,mode)
+    assert.equal(get('#watchMap').hidden,false)
+    assert.equal(+seek.value,scene.at)
+    assert.equal(get('#watchComment').textContent,comment)
+    get('#watchWhy').click()
+    assert.match(get('#watchFacts').textContent,/6회초 · 1볼 2스트라이크/)
+    get('#watchWhy').click()
+    const play=get('.continuous-play')
+    play.click()
+    clock.frame(1000)
+    clock.frame(1100)
+    play.click()
+    assert.equal(play.getAttribute('aria-pressed'),'false')
+    assert.ok(Math.abs(+seek.value-scene.at-0.1)<1e-6)
+    get('#tourAgain').click()
+    assert.equal(+get('.watch-seek').value,scene.at)
+    assert.equal(get('#watchDeskPhase').textContent,'투구와 스윙')
+  }
+})
+
 test('관전 예시는 종목별로 마지막 장면을 기억하고 장면 주소를 열면 해당 재생기만 보인다',async t=>{
   const {watchTour}=await import('../tools/watch-tour.mjs')
   const html=await watchTour()
@@ -474,7 +523,7 @@ test('관전 예시는 종목별로 마지막 장면을 기억하고 장면 주�
   w.location.hash='#battle'
   await wait()
   assert.equal(active(),'battle')
-  assert.deepEqual(visible(),['practice','nextpitch','streak','battle','tempo'])
+  assert.deepEqual(visible(),['practice','firstbase','nextpitch','streak','battle','tempo'])
   assert.match(get('#watchDeskPhase').textContent,/풀카운트/)
   assert.equal(w.document.querySelectorAll('#watchDesk').length,1)
   assert.equal(get('#tourNotice').textContent,'')

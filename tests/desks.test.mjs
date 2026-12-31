@@ -800,10 +800,24 @@ test('야구 타석 실습 관전 링크 · 실제 동작과 가상 자막을 �
   assert.ok(!b('watchDesk').hidden)
 })
 
-test('홈의 네 관전 예시가 종목별 장면에 멈추고 돌아가면 관전 화면을 빠져나온다', async t => {
+test('MS-58 연습 영상이 없어도 홈에서 1루 경합의 실제 좌표로 바로 진입한다', async t => {
+  const { root, documents, act, get } = await studio(t, '#home', false, 'practice')
+  const link = get('examples').querySelector('a[href^="#baseball/game"]')
+  assert.match(link.textContent, /1루 경합/)
+  assert.equal(link.hash, '#baseball/game?id=13125&watch=1&t=6004.85')
+  root.location.hash = link.hash
+  await act(() => get('watchPhase')?.textContent)
+  assert.equal(documents.length, 0)
+  assert.equal(get('watchBroadcast').hidden, false)
+  assert.equal(+root.document.querySelector('.watch-seek').value, 6004.85)
+  assert.match(get('watchPhase').textContent, /투구와 스윙/)
+  assert.equal(get('watchMap').hidden, false)
+})
+
+test('홈의 네 영상 예시가 종목별 장면에 멈추고 돌아가면 관전 화면을 빠져나온다', async t => {
   const { root, documents, act, get } = await studio(t, '#home', true)
   await act(() => root.document.body.classList.contains('courts'))
-  const bySport = [...root.document.querySelectorAll('.watch-launch a:not([hidden])')]
+  const bySport = [...root.document.querySelectorAll('.watch-videos a:not([hidden])')]
   assert.equal(bySport.length, 4)
   const expected = {soccer:/원투패스/, baseball:/출발/, basketball:'teamtrack', tennis:'davis'}
   for (const [i,a] of bySport.entries()) {
