@@ -9,7 +9,8 @@ import { createRequire } from 'node:module'
 import { JSDOM, VirtualConsole } from 'jsdom'
 import { IDBFactory } from 'fake-indexeddb'
 import { setTimeout as delay } from 'node:timers/promises'
-import { web, foot, bb, read, media, snapshot, dataFile, game } from './fixtures.mjs'
+import { web, foot, bb, read, media, snapshot, dataFile, game, moduleAt } from './fixtures.mjs'
+import { courtDemo } from '../web/court-demos.mjs'
 import { workspaces } from '../web/desks.mjs'
 import { decode } from '../tools/compare.mjs'
 import { bb as baseballAssets, foot as soccerAssets } from '../tools/sources.mjs'
@@ -488,13 +489,25 @@ test('진행 중인 분석을 다른 파일 선택으로 중단하지 않는다'
   dom.window.close()
 })
 
+async function previewFile({ root, get, act }, file, drop = false) {
+  if (drop) {
+    const event = new root.Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'dataTransfer', { value: { files: [file] } })
+    root.dispatchEvent(event)
+  } else {
+    const picker = get('json')
+    Object.defineProperty(picker, 'files', { value: [file], configurable: true })
+    picker.dispatchEvent(new root.Event('change'))
+  }
+  await act(() => get('box').open && get('body').querySelector('.input-actions button'))
+  return get('body')
+}
+
 test('야구 복기에서 같은 밀리초의 정정을 모두 반영하고 앞 단계도 직접 열 수 있다', async (t) => {
-  const { root, click, get, act, documents } = await studio(t)
+  const desk = await studio(t)
+  const { root, click, get, act, documents } = desk
   const find = (sel) => root.document.querySelector(sel)
-  const picker = get('json')
-  Object.defineProperty(picker, 'files', { value: [dataFile(await game('marineros'))], configurable: true })
-  picker.dispatchEvent(new root.Event('change'))
-  await act(() => find('.input-actions button'))
+  await previewFile(desk, dataFile(await game('marineros')))
   click('.input-actions button')
   await act(() => get('records').childElementCount === 5)
   click('.entry:first-child .see')
@@ -923,6 +936,89 @@ test('기본 모드에서 투구별 구종, 구속과 볼카운트를 보고 같
   assert.equal(flow.hidden,true)
   assert.doesNotMatch(get('watchDesk').textContent,/커터 4구 연속/)
 })
+
+test('가린 기록은 저장하기 전에 점수와 득점 시각을 숨기고 이 경기만 공개할 수 있다', async (t) => {
+  const desk = await studio(t)
+  const { get, click, act } = desk
+  const file = media(foot, 'demo.json')
+  click('#hideResults')
+  const body = await previewFile(desk, file)
+  const spoilers = /4\s*[:–]\s*0|00:13\.2|골 후보|주요 관측 시각/
+  assert.doesNotMatch(body.innerHTML, spoilers)
+  assert.equal(body.querySelector('ol, time, .summary'), null)
+  click('.reveal-result')
+  await act(() => body.querySelector('.summary'))
+  assert.match(body.textContent, /4 – 0/)
+  assert.match(body.textContent, /00:13\.2/)
+  assert.equal(get('hideResults').getAttribute('aria-pressed'), 'true')
+  click('#close')
+  await previewFile(desk, file, true)
+  assert.doesNotMatch(body.innerHTML, spoilers)
+  click('.input-actions button')
+  await act(() => !get('box').open && get('records').childElementCount === 5)
+  assert.doesNotMatch(get('records').firstChild.innerHTML, spoilers)
+  click('#hideResults')
+  await previewFile(desk, file)
+  assert.match(body.textContent, /4 – 0/)
+  assert.ok(body.querySelector('ol time'))
+})
+
+test('가린 기록을 끌어 놓고 저장 없이 축구를 처음부터 관전한다', async (t) => {
+  const desk = await studio(t)
+  const { get, click, act, documents } = desk
+  click('#hideResults')
+  const body = await previewFile(desk, media(foot, 'demo.json'), true)
+  assert.doesNotMatch(body.innerHTML, /4 – 0|00:13\.2|골 후보/)
+  click('.watch-from-start')
+  const field = (id) => documents[0]?.document.getElementById(id)
+  await act(() => field('watchBroadcast') && !field('watchBroadcast').hidden && !get('keep').disabled)
+  assert.equal(+field('time').value, 0)
+  assert.ok(field('asOf').checked)
+  assert.equal(get('records').childElementCount, 4)
+  assert.doesNotMatch(field('watchBroadcast').textContent, /4\s*[:–]\s*0/)
+})
+
+test('가린 야구 파일은 선택한 경기의 첫 시각에서 관전을 시작한다', async (t) => {
+  const desk = await studio(t)
+  const { get, click, act, root } = desk
+  click('#hideResults')
+  const recording = await game('marineros')
+  const body = await previewFile(desk, dataFile(recording))
+  assert.doesNotMatch(body.innerHTML, /5 – 6|종료 자막|주요 관측 시각/)
+  click('.watch-from-start')
+  await act(() => get('watchBroadcast') && !get('watchBroadcast').hidden)
+  const bar = root.document.querySelector('.simulation input')
+  assert.equal(+bar.value, 0)
+  assert.equal(+bar.max, recording.sourceMs / 1000)
+  assert.doesNotMatch(get('watchBroadcast').textContent, /5\s*[:–]\s*6/)
+})
+
+test('가린 참고 경기표는 시각을 만들지 않고 저장과 개별 공개만 허용한다', async (t) => {
+  const desk = await studio(t)
+  const { ks5 } = await moduleAt(bb, 'ks5.mjs')
+  desk.click('#hideResults')
+  const body = await previewFile(desk, dataFile(ks5))
+  assert.doesNotMatch(body.innerHTML, /참고 경기표|타석 기록|주요 관측 시각/)
+  assert.match(body.textContent, /보관함에 저장/)
+  assert.equal(body.querySelector('.watch-from-start'), null)
+  desk.click('.reveal-result')
+  await desk.act(() => body.querySelector('.summary'))
+  assert.match(body.textContent, /참고 경기표/)
+})
+
+for (const sport of ['basketball', 'tennis'])
+  test('가린 코트 기록에서 후보 요약 없이 처음부터 관전한다 · ' + sport, async (t) => {
+    const desk = await studio(t, '#home', true)
+    const { get, click, act, documents } = desk
+    click('#hideResults')
+    const body = await previewFile(desk, dataFile(courtDemo(sport)), true)
+    assert.doesNotMatch(body.innerHTML, /주요 관측 시각|후보|정정|전술 계획판/)
+    click('.watch-from-start')
+    const field = (id) => documents[0]?.document.getElementById(id)
+    await act(() => field('watchBroadcast') && !field('watchBroadcast').hidden && !get('keep').disabled)
+    assert.equal(field('watchClock').textContent, '00:00')
+    assert.equal(get('hideResults').getAttribute('aria-pressed'), 'true')
+  })
 
 test('결과 가리기에서 보관함 설명과 결과를 접고 전술 예시도 처음부터 전체창으로 연다',async t=>{
   const {root,get,click,act,documents}=await studio(t,'#home',true)

@@ -223,7 +223,7 @@ async function replay(item, { watch = false, at, play = false, key } = {}) {
   const token = ++sequence
   modal('수집 타임라인', el('p', '', '시간별 관측 기록을 준비하고 있습니다.'))
   const file =
-    item.view === 'archive' ? await db.file(item.id) : item.view === 'batch' ? await batchFile(item) : null
+    item.view === 'archive' ? await db.file(item.id) : item.view === 'batch' ? await batchFile(item) : item.file
   if (item.view === 'archive' && !file) throw Error('보관한 원본을 찾을 수 없습니다.')
   const data = await replayData(item, file || item.practiceFile)
   if (!box.open || token !== sequence) return
@@ -461,10 +461,44 @@ async function keep(item, file) {
   notify('경기 기록을 이 브라우저에 보관했습니다.')
   return id
 }
-async function detail(item, incoming) {
-  const { sport, title, subtitle, details, milestones } = item
+async function detail(item, incoming, reveal = false) {
+  const { sport } = item
   const file = incoming || (await db.file(item.id))
   if (!file) throw Error('저장된 파일을 찾을 수 없습니다.')
+  const actions = el('div', 'input-actions')
+  const controls = []
+  if (incoming) {
+    if (db) actions.append(button('보관함에 저장', () => keep(item, file)))
+    else controls.push(el('p', 'muted', '브라우저 보관함을 사용할 수 없습니다. 바로 열기는 가능합니다.'))
+    if (shield && !reveal) {
+      const title = sports[sport] + ' 경기 기록'
+      const watchable = Number.isFinite(item.duration) && (!courtSport(sport) || hasCourts())
+      if (watchable)
+        actions.append(
+          button('처음부터 관전', () => startWatching({ sport, view: 'record', file, title }), 'main-action watch-from-start')
+        )
+      actions.append(button('이 경기 결과 보기', () => detail(item, file, true), 'quiet reveal-result'))
+      return modal(
+        title,
+        el('strong', 'name', '결과 숨김'),
+        el('p', 'muted', watchable ? '점수와 주요 장면을 가렸습니다.' : '이 기록은 처음부터 관전할 수 없습니다.'),
+        ...controls,
+        actions
+      )
+    }
+  } else {
+    actions.append(
+      button('보관 해제', () => confirmRemove(item), 'quiet danger'),
+      button('JSON 저장', () => {
+        const a = el('a')
+        a.href = URL.createObjectURL(file)
+        a.download = file.name || sport + '.json'
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+      })
+    )
+  }
+  const { title, subtitle, details, milestones } = item
   const summary = el('div', 'info')
   summary.append(
     el('span', 'tag ' + sport, sports[sport]),
@@ -477,23 +511,6 @@ async function detail(item, incoming) {
     const li = el('li')
     li.append(el('time', '', clock(m.at, true)), el('b', '', m.name), el('span', '', m.value))
     timeline.append(li)
-  }
-  const actions = el('div', 'input-actions')
-  const controls = []
-  if (incoming) {
-    if (db) actions.append(button('보관함에 저장', () => keep(item, file)))
-    else controls.push(el('p', 'muted', '브라우저 보관함을 사용할 수 없습니다. 바로 열기는 가능합니다.'))
-  } else {
-    actions.append(
-      button('보관 해제', () => confirmRemove(item), 'quiet danger'),
-      button('JSON 저장', () => {
-        const a = el('a')
-        a.href = URL.createObjectURL(file)
-        a.download = file.name || sport + '.json'
-        a.click()
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-      })
-    )
   }
   if (sport === 'soccer' || hasCourts())
     actions.append(
