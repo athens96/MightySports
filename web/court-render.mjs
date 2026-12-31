@@ -1277,8 +1277,9 @@ export function renderCourt(canvas, history, t, options = {}) {
     basketballCoordinateHeight(ball) === undefined
   const visual = invalidHeight ? { ...view, frame: { ...f, ball: { ...ball, z: undefined } } } : view
   const c = spatial ? perspective(sport, w, h, visual, options) : chart(sport, w, h)
-  const measuredTennis = spatial && c.playback && sport === 'tennis' && history.record.source !== 'demo' &&
+  const watching = spatial && c.playback &&
     options.compare === undefined && !options.design && !options.place && !decision && f.status === 'play'
+  const measuredTennis = watching && sport === 'tennis' && history.record.source !== 'demo'
   if (measuredTennis) tennisBearing(c, ball)
   const focus = options.focus,
     side = options.side || 'A'
@@ -1460,6 +1461,9 @@ export function renderCourt(canvas, history, t, options = {}) {
       }, view.time)
       ctx.restore()
     }
+    // The commentary ring belongs on the floor, behind the rigs, equipment and ball.
+    if (watching && options.playback && !options.replay && options.pointed && f.t <= view.time)
+      ringPlayer(canvas, { frame: f, chart: c }, options.pointed)
     const point = arenaPlay(ctx, c, view, paths, history, focus, options.smooth === false)
     if (c.ballEdge) ballDirection(ctx, c, f.ball, measuredTennis)
     else if (point) {
@@ -1517,14 +1521,21 @@ export function renderCourt(canvas, history, t, options = {}) {
 export function ringPlayer(canvas, { frame, chart: c }, pointed) {
   const p = pointed && one(frame, pointed.id)
   if (!p || p.estimated || p.outside || !(c.screen ? onScreen(p) : located(p))) return
+  if (c.playback && (p.corrected || p.unstable || p.occluded || p.obscured)) return
   const at = c.screen ? [16 * p.u, 9 * p.v] : [p.x, p.y]
   const place = (x, y) => {
     const q = c.place(c.screen ? { u: x / 16, v: y / 9 } : { x, y })
     return [q.x, q.y]
   }
   const [x, y] = place(...at)
-  if (x < 0 || y < 0 || x > canvas.width || y > canvas.height) return
-  pointRing(canvas.getContext('2d'), place, at, { unit: canvas.width / 456, size: c.screen ? 0 : 0.95 })
+  if (!(x >= 0 && y >= 0 && x <= canvas.width && y <= canvas.height)) return
+  // At 108px keep a 1.3px stroke and a four-pixel minimum radius. Allow
+  // room for a crowd under the hoop, but keep short net runs visible.
+  const unit = canvas.width / 456
+  const style = c.playback
+    ? { unit: unit * 1.4, size: c.sport === 'tennis' ? 1.45 : 1.2, least: 12 }
+    : { unit, size: c.screen ? 0 : 0.95 }
+  pointRing(canvas.getContext('2d'), place, at, style)
 }
 
 function anchors(ctx, points, active, sz) {

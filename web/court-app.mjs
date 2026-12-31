@@ -220,6 +220,7 @@ export function mountCourt(doc, options = {}) {
         camera: mode,
         zoom: replay && mode === 'follow' ? 88 : undefined,
         drawTactics,
+        pointed,
         replay,
         priorCamera: lens ? lens.chart : miniCamera,
         playing,
@@ -250,7 +251,7 @@ export function mountCourt(doc, options = {}) {
       if (lens) lens.chart = mini?.chart
       else miniCamera = continuous ? mini?.chart : null
       if (!mini) return null
-      ringPlayer(canvas, mini, pointed)
+      if (!mini.chart.playback) ringPlayer(canvas, mini, pointed)
       if (mini.chart.screen) return '화면 기준 근접'
       const caption = mini.frame.ball?.estimated ? '공 위치 추정' : '현재 선수 배치'
       if (canFreeze && playing)
