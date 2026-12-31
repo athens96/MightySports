@@ -472,7 +472,8 @@ for (const mode of ['tilt', 'real'])
         shadow = mode === 'real' ? '#1124189c' : '#102c2aa6'
       let frames = 0
       const ui = viewer(t, record, false, (cue) => soccerMotion(record, ed, cue), (canvas, camera, view) => {
-        if (!view.drawTactics || camera !== mode) return watchPitch(canvas, record, ed, camera, view)
+        if (view.cue.key !== 'wall' || camera !== mode) return watchPitch(canvas, record, ed, camera, view)
+        assert.equal(!!view.drawTactics, view.t >= view.cue.at)
         const ctx = canvas.getContext('2d'),
           fill = ctx.fill,
           ellipse = ctx.ellipse
@@ -487,9 +488,9 @@ for (const mode of ['tilt', 'real'])
         }
         const drawTactics = (context, p, time) => {
           project = p
-          view.drawTactics(context, p, time)
+          view.drawTactics?.(context, p, time)
         }
-        drawTactics.anchors = view.drawTactics.anchors
+        drawTactics.anchors = view.drawTactics?.anchors
         const result = watchPitch(canvas, record, ed, camera, { ...view, drawTactics })
         ctx.fill = fill
         ctx.ellipse = ellipse
@@ -519,6 +520,107 @@ for (const mode of ['tilt', 'real'])
       assert.ok(frames >= 60)
       assert.deepEqual(missed, [])
     })
+
+for (const hz of [4, 6, 60])
+  test('좌우 폭 축소의 이동선과 카메라는 표시 시각까지 확인한 표본을 쓴다 · ' + hz + 'Hz', (t) => {
+    const record = demo(), ed = empty(), samples = new Map(), frames = []
+    const ui = viewer(t, record, false, (cue) => soccerMotion(record, ed, cue), (canvas, mode, view) => {
+      const ctx = canvas.getContext('2d'), stroke = ctx.stroke
+      let drawn = false
+      ctx.stroke = (...args) => {
+        if (ctx.strokeStyle === '#62faff') drawn = true
+        stroke.apply(ctx, args)
+      }
+      const result = watchPitch(canvas, record, ed, mode, view)
+      ctx.stroke = stroke
+      if (view.cue.key === 'shape/좌우 폭 축소') {
+        const play = soccerTactic(view.cue)
+        samples.set(play.at, tacticInk(play).anchors)
+        const confirmed = [...samples.keys()].findLast((at) => at <= view.t)
+        frames.push({ time: view.t, drawn, anchors: view.drawTactics?.anchors, expected: samples.get(confirmed) })
+      } else assert.equal(drawn, false)
+      return result
+    })
+    ui.$('Views').querySelector('[data-watch-view=real]').click()
+    for (let i = 0; i < 140; i++) {
+      const time = 31 + i / 60, reads = ui.reads
+      ui.tick(time * 1000)
+      assert.equal(ui.reads, reads)
+      if (i % (60 / hz) === 0)
+        ui.update(time, {
+          smooth: true,
+          sampleAt: record.frames.findLast((f) => f.t <= time + 1e-5).t,
+          liveMap: (cue) => liveSoccerMap(record, ed, time, cue)
+        })
+    }
+    const confirmed = frames.filter((f) => f.expected)
+    assert.ok(confirmed.length >= 30)
+    const first = samples.keys().next().value
+    if (hz === 4) assert.equal(first, 32)
+    if (hz < 60) assert.ok(frames[0].time < first)
+    assert.ok(confirmed[0].time >= first && confirmed[0].time - first < 1 / 60)
+    t.diagnostic(confirmed.length + ' confirmed / ' + frames.length + ' frames')
+    for (const {time, drawn, anchors, expected} of frames) {
+      assert.equal(drawn, !!expected, String(time))
+      assert.deepEqual(anchors, expected, String(time))
+    }
+  })
+
+test('같은 선수의 연속 이동만 이어 그리고 시점 변경·중단·복기 때는 이전 선을 지운다', () => {
+  const r = demo(), ed = empty(), read = soccerReader()
+  const first = read(r, ed, 32), next = read(r, ed, 32.25)
+  const view = (cue) => ({ t: cue.t, cue, smooth: true, drawTactics: tacticInk(soccerTactic(cue)) })
+  const prior = view(first), current = view(next)
+  function start() {
+    let now = 0
+    const win = {
+      performance: { now: () => now },
+      requestAnimationFrame: () => 1,
+      cancelAnimationFrame() {}
+    }
+    const scene = watchScene(win, {}, (_, mode, v) => v, () => null)
+    scene.show('real', prior)
+    now = 250
+    return scene
+  }
+  const scene = start()
+  for (let i = 0; i < 2; i++) {
+    const shown = scene.show('real', current)
+    assert.equal(shown.t, 32)
+    assert.equal(shown.drawTactics, prior.drawTactics)
+  }
+  for (const patch of [
+    { side: 'A' },
+    { key: 'shape/다른 움직임' },
+    { group: { ...next.group, ids: [18, 19] } },
+    { group: { ...next.group, sign: 1 } }
+  ]) {
+    const shown = start().show('real', view({ ...next, ...patch }))
+    assert.equal(shown.t, 32)
+    assert.equal(shown.drawTactics, undefined)
+  }
+  for (const patch of [
+    { scene: 123 }, { revision: 2 }, { matchToken: {} }, { board: { ...next.board, registration: 'tripod' } }
+  ]) {
+    const changed = view({ ...next, ...patch })
+    const shown = start().show('real', changed)
+    assert.equal(shown.t, next.t)
+    assert.equal(shown.drawTactics, changed.drawTactics)
+  }
+  for (const stop of [
+    (s) => s.reset(),
+    (s) => s.show('real', { ...prior, replay: true }),
+    (s) => s.show('real', { ...prior, smooth: false }),
+    (s) => s.show('real', view({ ...first, gapped: true })),
+    (s) => s.show('tilt', prior)
+  ]) {
+    const s = start()
+    stop(s)
+    const shown = s.show('real', current)
+    assert.equal(shown.t, next.t)
+    assert.equal(shown.drawTactics, current.drawTactics)
+  }
+})
 
 function slowReplay(t, mode, manual = false, reduced = false) {
   const record = interval(),

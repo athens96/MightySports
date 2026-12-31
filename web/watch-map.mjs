@@ -815,6 +815,15 @@ export function tacticInk(play, progress = 1, replayTime) {
   return draw
 }
 
+// A shape is measured again at each sample. Only the same players moving
+// together can keep their last confirmed diagram while the clock catches up.
+function sameMovement(a,b) {
+  const x=a.group, y=b.group
+  return x && y && a.side===b.side && a.key===b.key &&
+    a.phase===b.phase && x.kind===y.kind && x.axis===y.axis && x.sign===y.sign &&
+    x.ids?.length && x.ids.length===y.ids?.length && x.ids.every((id,i)=>id===y.ids[i])
+}
+
 // Perspective views have their own projection and motion model. Sample that
 // model inside the received interval, without running the commentary reader.
 export function watchScene(win,canvas,miniature,pointing) {
@@ -826,12 +835,20 @@ export function watchScene(win,canvas,miniature,pointing) {
   }
   function show(mode,view) {
     const {cue,t,smooth}=view
+    let prior
     const draw=time=>{
       displayed=time
-      return miniature(canvas,mode,{...view,t:time,receivedAt:t,pointed:view.replay ? null : pointing()})
+      let drawTactics=view.drawTactics
+      // Select the entire callback, including its camera anchors.
+      if (drawTactics && !view.replay && cue.sport==='soccer' && time<cue.at)
+        drawTactics=prior && time>=prior.at ? prior.drawTactics : undefined
+      return miniature(canvas,mode,{...view,t:time,receivedAt:t,drawTactics,pointed:view.replay ? null : pointing()})
     }
     // Replay frames are already paced by the shared 2D/3D replay clock.
-    if (view.replay) return draw(t)
+    if (view.replay) {
+      if (last && cue.sport==='soccer') reset()
+      return draw(t)
+    }
     // Baseball receives a separate delayed stream from LiveScene, including
     // new frames while the scoreboard clock stands still.
     if(!smooth || cue.sport==='baseball' || !cue.board || cue.obscured || cue.gapped ||
@@ -839,11 +856,18 @@ export function watchScene(win,canvas,miniature,pointing) {
       reset()
       return draw(t)
     }
-    const same=last && mode===last.mode && sameCamera(last.cue,cue)
+    const same=last && mode===last.mode && sameCamera(last.cue,cue) &&
+      (cue.sport!=='soccer' || last.cue.matchToken===cue.matchToken)
     const dt=same ? t-last.t : 0
-    if(same && dt===0 && last.cue.board.time===cue.board.time)return draw(displayed)
+    const continuing=same && cue.sport==='soccer' && view.drawTactics && last.drawTactics && sameMovement(last.cue,cue)
+    const repeated=same && dt===0 && last.cue.board.time===cue.board.time
+    if(repeated && (cue.sport!=='soccer' || continuing || (!last.cue.group && !cue.group))) {
+      if (continuing) prior=last.prior
+      return draw(displayed)
+    }
     const delta=dt>0 && dt<=miniGap && frameGap(last.cue,cue,.34) ? dt : 0
-    last={cue,t,mode}
+    if (delta && continuing) prior={at:last.cue.at,drawTactics:last.drawTactics}
+    last={cue,t,mode,drawTactics:view.drawTactics,prior}
     const caption=clock.present(t,delta,f=>draw(t-delta*(1-f)))
     if(!caption) {
       reset()
