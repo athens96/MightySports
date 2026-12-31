@@ -350,7 +350,6 @@ html.sv-in-watch .sv-watching .sv-watch-stage {
 #watchTags {color:var(--watchMuted); font-size:.85em;}
 #watchSpeech .sv-line { margin:8px 0 0; gap:10px; }
 #watchSpeech .sv-line > span {margin-top: .23em; font-size:clamp(11px, .9cqw, 16px);}
-#watchComment, #watchBriefLine { color:#fff; --sv-base-font:clamp(17px,1.6cqw,28px);font-size:var(--sv-base-font); line-height:1.45; font-weight:660; letter-spacing:-.025em; }
 #watchSpeech .sv-source {color:var(--watchMuted); font-size:12px; margin-top:8px; }
 #watchStamp {margin-right:auto;}
 #watchPast {color:#f6d48b;}
@@ -563,7 +562,6 @@ html.sv-in-watch .sv-watching .sv-watch-stage {
   #watchMini {--sv-base-width:min(44cqw, 28cqh); width:var(--sv-base-width); min-width:135px;}
   #watchMapCaption {display:none;}
   #watchSpeech .sv-line {gap:7px; }
-  #watchComment,#watchBriefLine {--sv-base-font:16px;font-size:var(--sv-base-font);}
 }
 @container svHud (max-height: 450px) {
   #watchBroadcast .sv-hud-top, #watchBroadcast .sv-hud-bottom {--watchPad:8px;}
@@ -579,7 +577,6 @@ html.sv-in-watch .sv-watching .sv-watch-stage {
   #watchSpeech .sv-line {margin-top:3px;gap:6px;}
   #watchSpeech .sv-source {font-size:10px;margin-top:3px;}
   #watchSpeech .sv-source button {font-size:11px;min-height:23px; padding:3px 6px;}
-  #watchComment,#watchBriefLine {--sv-base-font:14px;font-size:var(--sv-base-font);line-height:1.35;}
   #watchMini {--sv-base-width:min(23cqw,45cqh); width:var(--sv-base-width);min-width:122px;padding:4px;}
   #watchBroadcast #watchViews button {font-size:12px; min-height:26px; padding:3px 1px;}
 }
@@ -592,7 +589,6 @@ html.sv-in-watch .sv-watching .sv-watch-stage {
   #watchSpeech .sv-line > span {display:none;}
   #watchStamp {display:none;}
   #watchSpeech .sv-source:has(button:not([hidden])) {gap:4px;}
-  #watchComment, #watchBriefLine {--sv-base-font:13px;font-size:var(--sv-base-font);}
   #watchBriefLine {margin-top:3px;}
 }
 
@@ -1783,9 +1779,6 @@ dialog:has(.sv-watching) {overflow:hidden;}
     flex:1;
     padding:7px 9px;
   }
-  #watchBroadcast:has(:is(#watchFacts,#watchLog):not([hidden])) :is(#watchComment,#watchBriefLine) {
-    font-size:14px;
-  }
 }
 @container svHud (max-height:370px) {
   #watchBroadcast:has(:is(#watchFacts,#watchLog):not([hidden])) .sv-status-line {display:none;}
@@ -1938,9 +1931,6 @@ dialog:has(.sv-watching) {overflow:hidden;}
 #watchBroadcast .sv-placed :is(#watchConversation,#watchWrapup) {
   width:min(var(--sv-text-max),max(196px,calc(var(--sv-base-width,650px) * var(--sv-text-scale))));
   max-height:var(--sv-text-height);
-}
-#watchBroadcast .sv-placed :is(#watchComment,#watchBriefLine) {
-  font-size:max(13px,calc(var(--sv-base-font) * var(--sv-text-scale)));
 }
 #watchBroadcast .sv-placed #watchMini {
   width:min(var(--sv-field-max),max(108px,calc(var(--sv-base-width) * var(--sv-mini-scale))));
@@ -3171,98 +3161,100 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   background: #10342f;
 }
 .evidence:not(.sv-watching) .evidence-movie > #voiceCaption {bottom: max(15%, 54px);}
-.sv-watching #voiceCaption {top: clamp(80px, 15vh, 160px); bottom: auto; font-size: clamp(17px, 1.6vw, 28px); max-width: 78%;}
-@media (max-height: 510px) {
-  .sv-watching #voiceCaption {top: 19%; font-size: 14px; padding: 4px 8px;}
-}
-@media (max-width: 580px) {
-  .sv-watching #voiceCaption {top: 21%; max-width: 96%; font-size: 16px;}
-  #voiceCaption {padding: 5px 8px; font-size: 14px;}
+@media (max-width:580px) {
+  #voiceCaption {padding:5px 8px;font-size:14px;}
 }
 
-/* The conversation travels with the same draggable, resizable card. */
-#watchBroadcast :is(#watchSpeech,#watchBrief) {
+/* The bottom edge is the reading position, even when a long history
+   overflows. Reverse only the outer stack, never the sentences within it. */
+#watchBroadcast #watchConversation {
+  --sv-caption-size:max(16px,calc(clamp(19px,1.85cqw,32px) * var(--sv-text-scale,1)));
+  display:flex;
+  flex-direction:column-reverse;
+  background:rgba(6,19,27,.72);
   padding:clamp(8px,1cqw,15px);
-  border:var(--watchBorder);
-  border-left:3px solid #92efcc;
-  border-radius:14px 14px 14px 3px;
-  background:rgba(6,19,27,.78);
-}
-#watchBroadcast .sv-chat-past:not(:empty) {
-  display:grid;
-  justify-items:start;
-  gap:5px;
-  margin-bottom:8px;
-}
-#watchBroadcast .sv-chat-past p {
-  margin:0;
-  padding:5px 10px;
-  border-radius:12px 12px 12px 3px;
-  background:rgba(6,19,27,.7);
-  font-size:max(13px,calc(clamp(14px,1.15cqw,20px) * var(--sv-text-scale,1)));
-  line-height:1.42;
-  color:#d2dfe5;
+  border-radius:10px;
   word-break:keep-all;
   overflow-wrap:anywhere;
+  overscroll-behavior:contain;
 }
-#watchBroadcast .sv-chat-past p::before {
-  content:'이전';
-  color:#a7c2cb;
-  font-size:.82em;
-  margin-right:.6em;
+#watchConversation > * {flex:none;min-width:0;}
+#watchConversation .sv-chat-past {order:1;}
+#watchConversation #watchBrief.sv-idle {order:2;}
+#watchBroadcast #watchConversation .sv-latest {
+  margin:0;
+  white-space:pre-wrap;
+  color:white;
+  font-weight:700;
+  font-size:var(--sv-caption-size);
+  line-height:1.42;
+  letter-spacing:-.025em;
 }
-#watchBroadcast:not(.sv-more-commentary) :is(#watchDuel,#watchTags,#watchSpeechSteps,#watchAngle) {display:none;}
-#watchBroadcast #watchBrief:has(#watchBriefNowName[hidden]):has(#watchBriefTitle:empty) {
-  width:fit-content;
-  border:none;
-  padding:4px 9px;
-}
-#watchBroadcast #watchBrief:has(#watchBriefNowName[hidden]) #watchBriefLine {
-  font-size:13px;
+#watchConversation .sv-prior {
+  margin:0 0 .35em;
+  color:#bdcdd2;
+  font-size:max(12px,calc(.76 * var(--sv-caption-size)));
   font-weight:500;
-  color:#c9d9df;
+  line-height:1.4;
+  white-space:pre-wrap;
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow:hidden;
+}
+#watchConversation .sv-prior + .sv-prior {color:#d8e4e7;}
+#watchBroadcast:not(.sv-more-commentary) #watchConversation .sv-read,
+#watchBroadcast:not(.sv-more-commentary) #watchConversation .sv-line {
+  display:block;
+  padding:0;
+  border:none;
   margin:0;
 }
+#watchBroadcast:not(.sv-show-status):not(.sv-more-commentary) #watchPulse:not(:has(.sv-diamond-state)),
+#watchBroadcast:not(.sv-show-status):not(.sv-more-commentary) #watchStatus,
+#watchBroadcast #watchConversation:not(.sv-has-lines):not(.sv-captioned):not(.sv-has-status),
+#watchConversation #watchBrief.sv-fallback,
+#watchConversation .sv-idle #watchBriefLine,
+#watchConversation:not(.sv-has-status) #watchBrief.sv-idle,
+#watchBroadcast:not(.sv-more-commentary) #watchConversation :is(.sv-read-name,#watchNowLine,#watchNextLine,#watchTone,#watchAngle,#watchSpeechSteps,#watchBriefNext),
+#watchBroadcast:not(.sv-more-commentary):not(.sv-show-status) #watchConversation :is(.sv-kicker,#watchStamp),
+#watchBroadcast:not(.sv-more-commentary) #watchSpeechNext:not(:has(#watchComment)) {display:none;}
+#watchSpeech {display:flex;flex-direction:column;}
+#watchSpeech .sv-source {order:-2;margin:0 0 4px;}
+#watchSpeech .sv-choice {order:-1;}
+#watchBroadcast:not(.sv-more-commentary) #watchSpeech {display:contents;}
+#watchBroadcast:not(.sv-more-commentary) #watchSpeech > * {flex:none;}
+#watchBroadcast:not(.sv-more-commentary) #watchSpeech .sv-source {order:3;}
+#watchBroadcast:not(.sv-more-commentary) #watchSpeech .sv-choice {order:2;}
+#watchBroadcast:not(.sv-show-status):not(.sv-more-commentary) #watchSpeech .sv-source:not(:has(button:not([hidden]))) {display:none;}
 #watchBroadcast :is(#watchLocate,#watchMore)[aria-pressed=true] {background:#a5f5cf;color:#062a22;}
-#watchBroadcast:has(:is(#watchFacts,#watchLog):not([hidden])) .sv-chat-past {display:none;}
-@container svHud (max-width:740px) or (max-height:500px) {
-  #watchBroadcast .sv-chat-past p:not(:last-child) {display:none;}
-  #watchBroadcast .sv-chat-past p {padding:3px 7px;font-size:13px;}
-}
+#watchBroadcast:has(:is(#watchFacts,#watchLog):not([hidden])) .sv-prior {display:none;}
 
-/* Confirmed speech sits above the live, word-by-word caption. */
-#voiceCaption .sv-caption-past[hidden] {display:none;}
-.sv-watching #voiceCaption {
-  display:grid;
-  grid-template-columns:auto minmax(0,1fr);
-  gap:.25em .55em;
-  background:none;
+/* Voice uses the same movable surface. Its committed line stays full size
+   while the recognizer is silent. */
+#voiceCaption .sv-caption-past[hidden],
+#watchBroadcast:not(.sv-more-commentary) #watchConversation.sv-captioned > :not(#voiceCaption),
+#watchConversation #voiceCaption.sv-caption-gap > :is(span,b) {display:none;}
+#watchConversation #voiceCaption {
+  position:static;
+  transform:none;
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  width:auto;
+  max-width:none;
   padding:0;
-  top:clamp(70px,12vh,126px);
-  max-width:min(78%,46em);
+  gap:0;
+  background:none;
+  box-shadow:none;
+  font-size:var(--sv-caption-size);
+  z-index:auto;
 }
-.sv-watching #voiceCaption .sv-caption-past {
-  grid-column:1/-1;
-  grid-row:1;
-  justify-self:start;
-  padding:.35em .75em;
-  font-size:.84em;
-  color:#e1ebee;
-  background:rgba(5,18,25,.72);
-  border-radius:12px 12px 12px 3px;
-}
-.sv-watching #voiceCaption::before {
-  content:'';
-  grid-area:2/1/3/3;
-  align-self:stretch;
-  background:rgba(5,18,25,.8);
-  border-radius:12px 12px 12px 3px;
-}
-.sv-watching #voiceCaption > span {grid-area:2/1;padding:.6em 0 .6em .9em;z-index:1;}
-.sv-watching #voiceCaption > b {grid-area:2/2;padding:.4em .7em .4em 0;z-index:1;}
-.sv-watching #voiceCaption.sv-caption-gap > :is(span,b),
-.sv-watching #voiceCaption.sv-caption-gap::before {display:none;}
-@media (max-width:580px), (max-height:510px) {
-  .sv-watching #voiceCaption {max-width:94%;top:clamp(42px,15vh,90px);font-size:14px;}
-  .sv-watching #voiceCaption .sv-caption-past {font-size:13px;padding:.22em .5em;}
+#watchBroadcast.sv-more-commentary #watchConversation.sv-has-lines #voiceCaption {display:none;}
+#watchConversation #voiceCaption small {order:-2;}
+#watchConversation #voiceCaption .sv-caption-past {order:-1;}
+@container svHud (max-width:740px) or (max-height:500px) {
+  #watchBroadcast #watchConversation {--sv-caption-size:max(15px,calc(17px * var(--sv-text-scale,1)));}
+  #watchConversation .sv-prior:has(+ .sv-prior) {display:none;}
+  #watchConversation .sv-prior {-webkit-line-clamp:1;}
 }

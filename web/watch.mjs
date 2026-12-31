@@ -113,7 +113,7 @@ const hudHTML = `
       <select id="watchTeam" aria-label="관전 해설할 팀">${team}</select>
       <label for="watchLevel">해설 빈도</label>
       <select id="watchLevel" aria-label="관전 해설 빈도">${levels}</select>
-      <button type="button" id="watchMore" aria-pressed="false" aria-controls="watchSpeech">해설 세부 정보</button>
+      <button type="button" id="watchMore" aria-pressed="false" aria-controls="watchConversation watchPulse">해설 세부 정보</button>
       <button type="button" id="watchLocate" hidden aria-pressed="false" aria-controls="watchMarks watchFeet">선수 표시</button>
       <button type="button" id="watchBallToggle" hidden aria-label="공 찾기" aria-controls="watchBall" aria-pressed="false">${svg('M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4m0 8v4a1 1 0 0 1-1 1h-4m-8 0H4a1 1 0 0 1-1-1v-4 M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8')}<span>공 찾기</span></button>
       <button type="button" id="watchMapToggle" aria-label="미니 전술판" title="미니 전술판" aria-pressed="true">${pitch}<span>전술판</span></button>
@@ -170,7 +170,7 @@ const hudHTML = `
           <div id="watchSpeechSteps" class="sv-steps" hidden></div>
           <p id="watchNowLine" class="sv-read-line" hidden></p>
           <div class="sv-line">
-            <span id="watchTone"></span><p id="watchComment" aria-live="polite" aria-atomic="true"></p>
+            <span id="watchTone"></span><p id="watchComment" class="sv-latest" aria-live="polite" aria-atomic="true"></p>
           </div>
           <p class="sv-angle" id="watchAngle" hidden></p>
         </div>
@@ -1243,7 +1243,7 @@ export function createWatch({
     const host=value?$('DeskTactics'):$('ProofContent').querySelector('.sv-tactics')
     const choice=held && host?.dataset.tactic
     active = value
-    audio.presentation(active, doc.hidden)
+    syncCaptions()
     if (!active) resetDetection()
     fadeTools=!!(value && win.matchMedia?.('(hover: hover) and (pointer: fine)').matches)
     wakeControls()
@@ -1333,10 +1333,12 @@ export function createWatch({
       else leave()
     }
   }
-  // Background tabs can stop delivering media ticks altogether. End a
-  // dialogue on hide, and repaint a paused frame without seeking on return.
+  function syncCaptions() {
+    audio.presentation(active, bare || doc.hidden || (active && level === 'off'))
+  }
+  // Background tabs can stop delivering media ticks altogether.
   function visibilityChanged() {
-    audio.presentation(active, bare || doc.hidden)
+    syncCaptions()
     if(source)sample()
   }
   function videoDoubleClick(event) {
@@ -1762,7 +1764,11 @@ export function createWatch({
       const old=level
       level = mode==='play'||mode==='freeze'?'all':mode
       $('Level').value = $('DeskLevel').value = mode
-      if(old!==level){clear();sample()}
+      if(old!==level){
+        clear()
+        syncCaptions()
+        sample()
+      }
       else {
         if(mode==='freeze')closeSettings()
         paint()
@@ -1788,7 +1794,7 @@ export function createWatch({
     placement.close()
     closeSettings()
     bare = value
-    audio.presentation(active, bare || doc.hidden)
+    syncCaptions()
     text('Clean', bare ? '정보 보기' : '영상만')
     $('Clean').setAttribute('aria-pressed', String(bare))
     player.classList.toggle('sv-unmarked', bare)
@@ -2249,49 +2255,73 @@ export function createWatch({
   const pastLines = $('PastLines')
   const conversationCard = $('Conversation')
   let conversation = [], waiting = false
+  function voiceOnTop() {
+    return conversationCard.classList.contains('sv-captioned') && !hud.classList.contains('sv-more-commentary')
+  }
   function clearConversation() {
+    if (conversation.length) pastLines.replaceChildren()
     conversation = []
-    pastLines.replaceChildren()
+    waiting = false
+    conversationCard.classList.remove('sv-has-lines')
+    $('Brief').classList.remove('sv-fallback')
   }
   function chat(cue, opts) {
-    const speech = !$('Speech').hidden
-    conversationCard.hidden = !active || (!speech && $('Brief').hidden)
-    if (conversationCard.hidden || doc.hidden || suspended || opts.endLabel ||
-        cue.obscured || broadcastWait(cue.wait) || cue.reviewPeriod) {
-      if (conversation.length) clearConversation()
+    conversationCard.hidden = !active || bare || level === 'off' || doc.hidden || !!suspended ||
+      !!opts.endLabel || !!cue.obscured || !!cue.reviewPeriod || !current
+    if (conversationCard.hidden || broadcastWait(cue.wait)) {
+      clearConversation()
       return
     }
-    const line = speech ? $('Comment').textContent :
-      $('BriefNowName').hidden ? '' : $('BriefLine').textContent
-    const last = conversation.at(-1)
-    // A waiting sample may have no camera or period yet. Only an identified
-    // change cuts the conversation short. Leave one reading interval plus a pause.
-    if (last && ((cue.scene != null && last.scene !== cue.scene) ||
-        (cue.period != null && last.period !== cue.period) || cue.t - last.time > readingTime(last.line) + 2))
-      clearConversation()
-    const fresh = line && line !== conversation.at(-1)?.line
-    if (fresh) {
-      conversation = conversation.filter(item => item.line !== line).slice(-2)
-      conversation.push({line, time: cue.t, scene: cue.scene, period: cue.period})
-    } else if (line) {
-      last.time = cue.t
+
+    const speech = !$('Speech').hidden
+    const target = speech ? $('Comment') : $('BriefLine')
+    const reading = !$('Brief').hidden && !$('BriefNowName').hidden
+    // Only an identified cut ends the reading. Detector gaps can outlast
+    // the commentary clock, and often carry no scene or period at all.
+    let last = conversation.at(-1)
+    if (last) {
+      last.scene ??= cue.scene
+      last.period ??= cue.period
+      if ((cue.scene != null && last.scene !== cue.scene) || (cue.period != null && last.period !== cue.period)) {
+        clearConversation()
+        last = null
+      }
     }
+    // The clock can retire a spoken sentence and expose the generic
+    // reading already available at that same instant. It isn't news.
+    const fallback = reading && last?.fallback === target.textContent && last.event === signature(held.cue)
+    $('Brief').classList.toggle('sv-fallback', !!fallback)
+    const line = speech || (reading && !fallback) ? target.textContent.trim() : ''
+    const words = line.replace(/\s+/g, ' ')
+    const key = speech ? view.cue.key : held?.cue.key
+    const sameEvent = key && last?.key === key
+    const correction = last && words && (words === last.words ||
+      (!/[.!?]$/.test(last.words) && words.startsWith(last.words)) ||
+      (sameEvent && (last.words.startsWith(words) || phrase(words) === phrase(last.words))))
+    const fresh = line && !correction
+    if (fresh) audio.releaseGap()
+    const captioned = voiceOnTop()
+    if (line && last?.line !== line) {
+      if (correction) conversation.pop()
+      // Never backfill the reading history with lines covered by a voice caption.
+      conversation = conversation.filter(item => !item.covered && item.words !== words).slice(-2)
+      conversation.push({
+        line, words, key, covered: captioned, scene: cue.scene ?? last?.scene, period: cue.period ?? last?.period,
+        event: speech && view.identity, fallback: speech && held?.read?.now
+      })
+    }
+    if (conversation.length && !captioned) conversation.at(-1).covered = false
     if (!conversation.length || (!fresh && waiting === !line)) return
     waiting = !line
-    const previous = line ? conversation.slice(0, -1) : conversation.slice(-2)
-    pastLines.replaceChildren(...previous.map(item => put('p', item.line)))
-    const target = speech ? $('Comment') : $('BriefLine')
-    conversationCard.scrollTop = conversationCard.scrollHeight
-    if (conversationCard.scrollTop) {
-      const clipped = conversationCard.getBoundingClientRect().top - target.getBoundingClientRect().top
-      if (clipped > 0) conversationCard.scrollTop -= clipped
-    }
-    if (fresh && win.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
-      const rise = Math.max(20, pastLines.lastElementChild?.offsetHeight || 0)
-      for (const el of [pastLines, target]) el.animate?.(
-        [{transform:`translateY(${rise}px)`, opacity:el === target ? 0 : 0.8}, {transform:'translateY(0)', opacity:1}],
-        {duration:260, easing:'ease-out'}
-      )
+    conversationCard.classList.add('sv-has-lines')
+    // A retained line has no live evidence or controls. Give it the same
+    // typography and bottom edge as the live sentence it replaces.
+    const previous = waiting ? conversation : conversation.slice(0, -1)
+    pastLines.replaceChildren(...previous.map((item, index) =>
+      put('p', item.line, waiting && index === previous.length - 1 ? 'sv-latest' : 'sv-prior')))
+    if (fresh && !captioned && win.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+      pastLines.animate?.([{transform:'translateY(.45em)'}, {transform:'none'}], {duration:160, easing:'ease-out'})
+      target.animate?.([{color:'#d7ffed'}, {color:'#fff'}], {duration:160})
     }
   }
   function narrate() {
@@ -2438,6 +2468,7 @@ export function createWatch({
       cue.situation || (showPulse || trend ?
       [showPulse ? '지금':'최근',showPulse ? label(pulse) : flow?.scope || label(pulse),showPulse && plainPhase(pulse.phase),trend,trend && flow?.space?.short].filter(Boolean).join(' · ') : '')
     showStatus(state,cue.diamondState)
+    hud.classList.toggle('sv-show-status', !!placement.status)
     updateNow()
     const time=stamp(cue.t)
     const clock=$('Clock')
@@ -2461,15 +2492,21 @@ export function createWatch({
       opts.endLabel,
       { read: held?.read || null, status: placement.status }
     )
+    const idleBrief = !$('Brief').hidden && $('BriefNowName').hidden
+    $('Brief').classList.toggle('sv-idle', idleBrief)
+    if (idleBrief && hud.classList.contains('sv-more-commentary') && broadcastWait(cue.wait))
+      text('BriefTitle', cue.wait)
+    conversationCard.classList.toggle('sv-has-status', idleBrief &&
+      (!!$('BriefTitle').textContent || (placement.status && !$('BriefDetail').hidden)))
     chat(cue, opts)
     if (previousLane !== view) previousLane = null
     if (view && !view.cue.delayed && !view.cue.reply && !ongoingLane(view.cue, cue)) previousLane = view
     const previous = !!(view && !view.cue.delayed && ((cue.wait && cue.soft) || previousLane))
     $('Speech').classList.toggle('sv-previous', previous)
     $('Past').hidden = !previous
-    const live = bare || !active ? 'off' : 'polite'
+    const live = conversationCard.hidden || voiceOnTop() ? 'off' : 'polite'
     for (const id of ['Comment', 'BriefLine']) {
-      const mode = id === 'BriefLine' && $('BriefNowName').hidden ? 'off' : live
+      const mode = id === 'BriefLine' && ($('BriefNowName').hidden || $('Brief').classList.contains('sv-fallback')) ? 'off' : live
       if ($(id).getAttribute('aria-live') !== mode) $(id).setAttribute('aria-live',mode)
     }
     const canJump = c => seek && Number.isFinite(c?.start) && c.start<source?.t && opts.seekable!==false

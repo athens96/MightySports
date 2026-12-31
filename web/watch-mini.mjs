@@ -20,7 +20,7 @@ export const briefMarkup = `
       <span class="sv-read-name" id="watchBriefNowName">${rowNames.now}</span>
       <div class="sv-read-body">
         <div class="sv-row sv-kicker"><strong id="watchBriefTitle"></strong><span id="watchBriefDetail" hidden></span></div>
-        <p id="watchBriefLine"></p>
+        <p id="watchBriefLine" class="sv-latest"></p>
       </div>
     </div>
     <div class="sv-read" data-read="next" id="watchBriefNext" hidden>

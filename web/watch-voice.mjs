@@ -1,3 +1,4 @@
+import { broadcastWait } from './watch-lines.mjs'
 import { audioInput, audioTrack, shareSound } from './voice-input.mjs'
 import {
   heardAt,
@@ -115,9 +116,20 @@ export function voicePanel({ doc, desk, hud, stage, sport, seek, input = audioIn
   const overlay = doc.createElement('div')
   overlay.id = 'voiceCaption'
   overlay.hidden = true
-  overlay.innerHTML = '<span></span><div class="sv-caption-past" aria-label="이전 중계 자막" hidden></div><b></b>'
+  overlay.innerHTML = '<span></span><small class="sv-prior" hidden></small><div class="sv-caption-past" aria-label="이전 중계 자막" hidden></div><b></b>'
   const past = overlay.querySelector('.sv-caption-past')
+  const older = overlay.querySelector('small')
+  const conversation = hud.querySelector('#watchConversation')
+  let home = stage, scene, period, ended = false
   stage.append(overlay)
+  function place() {
+    const parent = expanded && conversation ? conversation : home
+    if (overlay.parentElement !== parent) parent.append(overlay)
+  }
+  function visible(show) {
+    overlay.hidden = !show
+    conversation?.classList.toggle('sv-captioned', expanded && show)
+  }
   const toggle = doc.createElement('button')
   toggle.type = 'button'
   toggle.id = 'watchVoiceToggle'
@@ -163,10 +175,11 @@ export function voicePanel({ doc, desk, hud, stage, sport, seek, input = audioIn
   function clearCaptions() {
     confirmed = []
     currentCaption = undefined
-    past.hidden = true
+    past.hidden = older.hidden = true
+    write(older, '')
     write(past, '')
     write(overlay.lastChild, '')
-    overlay.hidden = true
+    visible(false)
   }
   function rememberCaption(line) {
     if (!line?.complete || line.partial || confirmed.at(-1)?.start === line.start) return
@@ -175,7 +188,7 @@ export function voicePanel({ doc, desk, hud, stage, sport, seek, input = audioIn
   }
   function showCaption(caption, time) {
     if (!expanded) {
-      overlay.hidden = !caption
+      visible(!!caption)
       return
     }
     // One video tick can cross both the final word and the next sentence.
@@ -185,28 +198,38 @@ export function voicePanel({ doc, desk, hud, stage, sport, seek, input = audioIn
       const final = heardAt(lines, currentCaption.end, false, binding.exclude)
       if (final?.start === currentCaption.start) rememberCaption(final)
     }
-    confirmed = confirmed.filter(line => line.end <= time && time - line.end <= 7 &&
+    confirmed = confirmed.filter(line => line.end <= time &&
       !binding.exclude?.(line.start, time))
-    const fresh = caption && (!currentCaption || (caption.start !== currentCaption.start &&
-      caption.start >= currentCaption.end && caption.text !== currentCaption.text))
+    const fresh = caption && (!currentCaption
+      ? caption.text !== past.textContent
+      : caption.start !== currentCaption.start && caption.start >= currentCaption.end && caption.text !== currentCaption.text)
     currentCaption = caption
     rememberCaption(caption)
     const previous = confirmed.findLast(line => !caption ||
       (line.end <= caption.start && line.start !== caption.start && line.text !== caption.text))
+    // Crossing the hold interval only changes which node owns the last
+    // confirmed sentence. Keep its predecessor in the same position.
+    const prior = !caption && previous && confirmed.findLast(line => line.end <= previous.start && line !== previous)
+    write(older, prior?.text || '')
+    older.hidden = !prior
     const moved = previous && past.textContent !== previous.text
     write(past, previous?.text || '')
     past.hidden = !previous
-    overlay.hidden = !caption && !previous
+    visible(!!(caption || previous))
+    past.classList.toggle('sv-latest', !caption)
+    past.classList.toggle('sv-prior', !!caption)
+    overlay.lastChild.classList.toggle('sv-latest', !!caption)
     overlay.classList.toggle('sv-caption-gap', !caption)
-    if ((fresh || moved) && win.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
-      const frames = [{transform:'translateY(1.3em)'}, {transform:'translateY(0)'}]
+    if (caption && (fresh || moved) && win.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+      const frames = [{transform:'translateY(.45em)'}, {transform:'translateY(0)'}]
       if (moved) past.animate?.(frames, {duration:240, easing:'ease-out'})
-      if (fresh) overlay.lastChild.animate?.(frames, {duration:240, easing:'ease-out'})
+      if (fresh) overlay.lastChild.animate?.([{color:'#d7ffed'}, {color:'#fff'}], {duration:160})
     }
   }
   function display() {
     const time = position
     const interrupted = paused || clean || blocked(time) ||
+      (expanded && (ended || cue?.obscured || cue?.reviewPeriod || broadcastWait(cue?.wait))) ||
       /광고|경기 외|제외|분석 일시정지|분석 재개|중계 중단/.test(cue?.wait || '')
     const until = Math.min(time, limit())
     const disabled = interrupted || transcriptOnly || !enabled || time > until + 0.1
@@ -321,6 +344,8 @@ export function voicePanel({ doc, desk, hud, stage, sport, seek, input = audioIn
   function bind(source = {}) {
     clearCaptions()
     cutoff = -Infinity
+    scene = period = undefined
+    ended = false
     if (transcriptOnly) desk.querySelector('.sv-setting').after(box)
     transcriptOnly = false
     if (listening) listening.muted = true
@@ -483,11 +508,16 @@ export function voicePanel({ doc, desk, hud, stage, sport, seek, input = audioIn
       if (active === expanded && hidden === clean) return
       expanded = active
       clean = hidden
+      place()
       clearCaptions()
       display()
     },
     placeCaption(container = stage) {
-      if (overlay.parentElement !== container) container.append(overlay)
+      home = container
+      place()
+    },
+    releaseGap() {
+      if (expanded && !overlay.hidden && !currentCaption) clearCaptions()
     },
     // The baseball monitor hides its full video desk after releasing a
     // share. Keep the searchable text accessible until another game opens.
@@ -504,6 +534,7 @@ export function voicePanel({ doc, desk, hud, stage, sport, seek, input = audioIn
       if (!live && channel) stop('음성 분석을 중지했습니다.', true)
     },
     resetEvidence() {
+      scene = period = undefined
       clearCaptions()
       cutoff = -Infinity
       actions = recentActions()
@@ -515,11 +546,21 @@ export function voicePanel({ doc, desk, hud, stage, sport, seek, input = audioIn
     },
     update(time, visual, opts = {}) {
       if (transcriptOnly) return
+      ended = !!opts.endLabel
       if (opts.discontinuity || time < position - 0.0001 || time - position > 1.5 || cue?.revision !== visual?.revision) {
         clearCaptions()
         cutoff = -Infinity
+        scene = period = undefined
         partial = []
       }
+      if (expanded && ((scene != null && visual?.scene != null && scene !== visual.scene) ||
+          (period != null && visual?.period != null && period !== visual.period))) {
+        clearCaptions()
+        cutoff = time
+        partial = []
+      }
+      scene = visual?.scene ?? scene
+      period = visual?.period ?? period
       position = time
       const canJump = Boolean(seek && opts.seekable !== false)
       const changed = canJump !== allowSeek || cue?.revision !== visual?.revision
