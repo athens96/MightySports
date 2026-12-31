@@ -1,5 +1,6 @@
 // Poses are local to the player rig. They never move a track or create a ball.
 // Read only the contiguous, already observed part of the current scene.
+import { tennisDisplay } from './court-tennis-display.mjs'
 import { clamp, connected, dist, located, one } from './court-math.mjs'
 
 // Display cues for the three authored drills in court-demos. Times and
@@ -181,7 +182,7 @@ function tennis(rows, events, time, still) {
   // a hitter in doubles. Wait for the analysis to name the player.
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]
-    if (e.known > time) continue
+    if (!Number.isFinite(e.known) || e.known > time) continue
     if (time - e.known > 0.39) break
     if (
       e.id !== p.id ||
@@ -192,46 +193,111 @@ function tennis(rows, events, time, still) {
       !['serve', 'stroke'].includes(e.kind)
     )
       continue
-    const phase = still ? 0.42 : (time - e.known) / 0.39
-    return { swing: Math.sin(Math.PI * phase), sweep: Math.sin(2 * Math.PI * phase), serve: e.kind === 'serve' }
+    const phase = (time - e.known) / 0.39
+    // A named candidate can settle into ready stance, never a hit or a reach.
+    if (!e.manual && e.verdict !== 'keep') return still ? {} : { swing: 0.1 * Math.sin(Math.PI * phase) }
+    const at = rows.find((row) => row.f.t === e.t)
+    const ball = at?.f.ball
+    const reliable = located(ball) && !ball.estimated && !ball.corrected && !ball.unstable
+    const side = reliable && (at.p.y - ball.y) * (at.p.x < 11.885 ? 1 : -1) < 0 ? -1 : 1
+    return {
+      swing: still ? 1 : 1 - ease((phase - 0.42) / 0.58),
+      strike: 1,
+      finish: still ? 0 : ease(phase / 0.54),
+      side,
+      serve: e.kind === 'serve',
+      volley: Math.abs(p.x - 11.885) < 4
+    }
   }
   return {}
 }
 
-export function courtPose(history, view, player, move, still) {
+export function courtPose(history, view, player, move, still, display) {
   if (player.outside || player.estimated || view.frame.status !== 'play' || view.decision) return {}
   const rows = recent(history.frames, view.index, view.time, player)
   if (!rows.length || rows[0].f.scene !== view.frame.scene) return {}
-  return history.record.sport === 'tennis'
-    ? tennis(rows, history.events, view.time, still)
-    : basketball(rows, view.time, move, still, history.record.source === 'demo')
+  if (history.record.sport !== 'tennis')
+    return basketball(rows, view.time, move, still, history.record.source === 'demo')
+  if (player.corrected || player.unstable) return {}
+  if (history.record.source !== 'demo') return tennis(rows, history.events, view.time, still)
+  const drill = display ?? tennisDisplay(history, view, false, still)
+  if (drill?.actor === player.id) return { ...drill.pose }
+  if (drill?.split && drill.receiving === player.side) return { split: drill.split, jump: drill.split * 0.082 }
+  return {}
 }
 
 // Coordinates are lateral, forward and up, in the player's local frame.
 export function tennisArm(pos, sign, lean, bounce, pose) {
-  const { swing = 0, sweep = 0, serve } = pose
-  if (sign < 0)
+  const { strike = 0, finish = 0, side, serve, volley, toss = 0, slide = 0 } = pose
+  const swing = side ? pose.swing : 0
+  const lift = bounce + (pose.split || 0) * 0.06
+  const ready = 1.22 + lift + (side ? 0 : pose.swing || 0)
+  const arc = (start, load, contact, end) => blend(start, blend(blend(load, contact, strike), end, finish), swing)
+  const direction = side || 1
+  const high = serve ? 1.96 : volley ? 1.3 : 1.13
+  const yaw = arc(
+    0.94 + slide * 0.31,
+    serve ? 2.5 : direction * (volley ? 1.2 : 2.35),
+    serve ? 0.48 : direction * (volley ? 0.75 : 1.07),
+    serve ? -0.84 : direction * (volley ? 0.28 : -1.27)
+  )
+  const pitch = arc(
+    0.43 - Math.abs(slide) * 0.2,
+    serve ? -0.92 : 0.49,
+    serve ? 1.35 : volley ? 0.31 : -0.095,
+    serve ? -0.46 : volley ? 0.14 : 0.75
+  )
+  const ax = Math.sin(yaw) * Math.cos(pitch),
+    ay = Math.cos(yaw) * Math.cos(pitch),
+    az = Math.sin(pitch)
+  // At an authored strike solve the grip backwards from the string bed.
+  // The feet and arm adjust around the track. The ball is never pulled to it.
+  const { target } = pose
+  const grip = (key, axis, initial, load, hit, end) => {
+    const value = arc(initial, load, hit, end)
+    return target ? blend(value, target[key] - axis * 0.535, target.weight) : value
+  }
+  const x = grip(
+    'x',
+    ax,
+    0.23 + slide * 0.19,
+    serve ? 0.49 : direction * 0.54,
+    serve ? 0.33 : direction * 0.42,
+    volley ? direction * 0.38 : -0.25 * direction
+  )
+  const y = grip(
+    'y',
+    ay,
+    lean + 0.41,
+    serve ? -0.16 : volley ? 0.32 : -0.09,
+    serve ? 0.22 : 0.55,
+    volley ? 0.76 : 0.48
+  )
+  const z = grip('z', az, ready, serve ? 1.68 : 1.19, high, serve ? 1.04 : volley ? 1.27 : 1.64)
+  if (sign < 0) {
+    const assist = side < 0 && !volley ? swing : 0
+    const guide = (key, free, grip) =>
+      pose.palm ? blend(free, pose.palm[key], pose.hold) : blend(free, grip, assist)
     return {
-      elbow: pos(-0.33, lean + 0.17 - swing * 0.27, 1.21 + bounce),
-      hand: pos(-0.12 - swing * 0.38, lean + 0.38 - swing * 0.48, 1.29 + bounce)
+      elbow: pos(-0.36, lean + 0.14 - swing * 0.26 + toss * 0.34, 1.17 + lift + toss * 0.52),
+      hand: pos(
+        guide('x', -0.056 + slide * 0.17 - swing * 0.46 + toss * 0.4, x - 0.05),
+        guide('y', lean + 0.44 - swing * 0.49 + toss * 0.39, y + 0.06),
+        guide('z', ready + 0.04 + toss * 0.86 - swing * 0.14, z + 0.04)
+      )
     }
-  const high = serve ? swing * 0.75 : swing * 0.12
-  const reach = 0.42 + (serve ? -0.22 : 0.22) * swing - 0.2 * sweep
-  const across = 0.18 + (serve ? 0.18 : 0.44) * sweep
-  // Sweep a rigid racket from ready position through contact and recovery.
-  const yaw = 0.52 + 1.15 * sweep - 0.25 * swing
-  const pitch = 0.86 + (serve ? 0.62 : -0.96) * swing
-  const racket = (length) =>
-    pos(
-      across + length * Math.sin(yaw) * Math.cos(pitch),
-      lean + reach + length * Math.cos(yaw) * Math.cos(pitch),
-      1.27 + bounce + high + length * Math.sin(pitch)
-    )
+  }
+  const racket = (length) => pos(x + length * ax, y + length * ay, z + length * az)
   return {
-    elbow: pos(0.32 + 0.15 * sweep, lean + 0.16 + 0.16 * swing, 1.18 + bounce + high * 0.8),
-    hand: pos(across, lean + reach, 1.27 + bounce + high),
-    shaft: racket(0.28),
-    tip: racket(0.79)
+    elbow: pos(
+      0.27 + x * 0.38,
+      (lean + y) * 0.5 - 0.13,
+      (1.46 + lift + z) * 0.5 - 0.19 + (serve ? swing * 0.15 : 0)
+    ),
+    hand: racket(0),
+    shaft: racket(0.255),
+    centre: racket(0.535),
+    tip: racket(0.815)
   }
 }
 

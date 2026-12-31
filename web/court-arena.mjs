@@ -1,6 +1,7 @@
 // A metre-based surface, arena furniture and player rigs. The court plane
 // is shared with tactical overlays and pointer picking, including on zoom.
 import { basketballDisplay, basketballScale, courtPose, tennisArm, basketballArm } from './court-poses.mjs'
+import { tennisDisplay, tennisScale } from './court-tennis-display.mjs'
 import { clamp, located, one } from './court-math.mjs'
 
 const tau = 2 * Math.PI
@@ -421,11 +422,14 @@ function playerRig(b, p, view, path, history, still, display) {
   const mini = b.playback && !b.real
   const tennis = b.sport === 'tennis'
   const strideNow = stride(p, b, frame, path, time)
-  const { move, wave, lift, seed, lateral } = strideNow
+  const { move, seed, lateral } = strideNow
+  const quiet = b.playback && tennis && still
+  const wave = quiet ? 0 : strideNow.wave
+  const lift = quiet ? 0 : strideNow.lift
   let { dx, dy } = strideNow
-  const pose = b.playback ? courtPose(history, view, p, move, still) : {}
+  const pose = b.playback ? courtPose(history, view, p, move, still, display) : {}
   // The ball and hands share the same local units in both views.
-  const scale = tennis ? (mini ? 1.39 : 1) : basketballScale(mini)
+  const scale = tennis ? tennisScale(mini) : basketballScale(mini)
   const grip = display?.grip
   if (pose.pass) {
     dx = 1
@@ -443,7 +447,7 @@ function playerRig(b, p, view, path, history, still, display) {
     const aim = Math.atan2(b.h / 2 - p.y, target - p.x)
     dx = Math.cos(aim)
     dy = Math.sin(aim)
-  } else if (display && !p.estimated && !frame.untouched && !frame.ball.estimated && !view.decision) {
+  } else if (!tennis && display && !p.estimated && !frame.untouched && !frame.ball.estimated && !view.decision) {
     const handler = one(frame, frame.control)
     const x = display.x - p.x,
       y = display.y - p.y
@@ -465,8 +469,37 @@ function playerRig(b, p, view, path, history, still, display) {
       pose.guard = clamp((4.5 - Math.hypot(x, y)) / 2.5, 0, 1) * (1 - move)
     }
   }
-  const slide = b.playback && tennis ? lateral * move : 0
+  const weight = tennis && pose.side ? pose.swing : 0
+  const stance = weight * (1 - 0.8 * (pose.finish || 0))
+  const split = pose.split || 0
+  const slide = b.playback && tennis ? lateral * move * (1 - weight) : 0
+  if (slide) pose.slide = slide
+  // The drill's foot marker doubles as the contact spot. Plant the lead
+  // foot there and open the stance behind it, without changing the track.
+  let across = 0,
+    back = 0
+  if (tennis && pose.side && display?.actor === p.id) {
+    across = pose.side * (pose.serve ? 0.31 : pose.poach ? 0.68 : 0.56) * stance
+    back = (pose.serve ? 0.29 : pose.volley ? 0.68 : 0.54) * stance
+    if (pose.hold) {
+      across += (-0.12 - across) * pose.hold
+      back += (0.49 - back) * pose.hold
+      pose.palm = { x: across, y: back, z: Math.min(2.02, display.z / scale - 0.055) }
+    }
+    const x = (display.x - p.x) / scale,
+      y = (display.y - p.y) / scale
+    // Follow the first fraction of the outgoing frame, then let go.
+    const reach = pose.contact ? clamp((0.55 - Math.hypot(x, y)) / 0.26, 0, 1) : 0
+    pose.target = {
+      x: across + reach * (x * dy - y * dx),
+      y: back + reach * (x * dx + y * dy),
+      z: display.z / scale - pose.jump,
+      weight: Math.max(reach, weight * pose.strike * (1 - pose.finish))
+    }
+  }
   const pos = (x, y, z) => {
+    x -= across
+    y -= back
     const floor = { x: p.x + scale * (x * dy + y * dx), y: p.y + scale * (-x * dx + y * dy) }
     const height = (z + (pose.jump || 0)) * scale
     const joint = b.project(floor, height)
@@ -474,14 +507,25 @@ function playerRig(b, p, view, path, history, still, display) {
     return joint
   }
   const lean = 0.08 + move * 0.162 + (b.playback && tennis ? 0.095 : 0) - (pose.extend || 0) * 0.08
-  const sway = move * 0.047 * wave + slide * 0.095
+  const sway = move * 0.047 * wave + slide * 0.12 + (pose.side || 0) * weight * 0.085
   const guard = pose.guard || 0
-  const bounce = 0.038 * move * (1 - 2 * wave * wave) - (b.playback && tennis ? 0.105 : guard * 0.1)
+  const bounce =
+    0.038 * move * (1 - 2 * wave * wave) -
+    (b.playback && tennis ? 0.105 : guard * 0.1) +
+    weight * (pose.serve ? 0.22 * pose.strike - 0.11 : 0.13 * (pose.finish ?? 0) - 0.055) -
+    split * 0.045
   const legs = [-1, 1]
     .map((sign) => {
-      const step = wave * (move - Math.abs(slide)) * sign
-      const spread = (b.playback && tennis ? 0.12 : guard * 0.135) + slide * wave * 0.18 + (mini ? 0.05 : 0)
-      const rise = Math.max(0, -lift * sign) * move + (pose.jump || 0) * (sign > 0 ? 0.7 : 0.32)
+      const step =
+        wave * (move - Math.abs(slide)) * sign * (1 - weight) +
+        sign * (pose.side || 0) * weight * (pose.volley ? 0.79 : 0.55)
+      const spread =
+        (b.playback && tennis ? 0.12 : guard * 0.135) +
+        slide * wave * 0.18 +
+        (mini ? 0.05 : 0) +
+        0.14 * split +
+        weight * (pose.serve ? -0.08 : 0.15)
+      const rise = Math.max(0, -lift * sign) * move * (1 - weight) + (pose.jump || 0) * (sign > 0 ? 0.7 : 0.32)
       const hip = pos(sign * 0.135 + sway, -0.066 * step, 0.894 + bounce)
       const bent = 0.07 + 0.255 * rise
       const knee = pos(
@@ -495,7 +539,11 @@ function playerRig(b, p, view, path, history, still, display) {
         step * 0.505 + (mini ? 0.245 : 0.155) - 0.12 * rise,
         0.069 + 0.238 * rise
       )
-      const shoulder = pos(0.218 * sign + sway, lean + 0.127 * step, 1.487 + bounce)
+      const shoulder = pos(
+        0.218 * sign + sway,
+        lean + 0.127 * step + sign * weight * ((pose.finish ?? 0) - 0.5) * 0.27,
+        1.487 + bounce
+      )
       const elbow = pos(0.333 * sign + sway, lean - 0.062 - 0.285 * step, 1.2 + bounce + Math.abs(step) * 0.082)
       const hand = pos(0.313 * sign + sway, lean + 0.23 - 0.34 * step, 1.092 + bounce - step * 0.23)
       const arm = b.playback && (tennis ? tennisArm : basketballArm)(pos, sign, lean, bounce, pose, mini)
@@ -647,14 +695,19 @@ function athlete(c, b, p, model) {
     const hand = racket.hand
     const shaft = racket.shaft ?? pos(0.535, 0.63, 1.192 + bounce)
     const tip = racket.tip ?? pos(0.795, 0.805, 1.55 + bounce)
-    const centre = mid(shaft, tip, 0.51)
-    const long = b.playback ? Math.max(k * 0.14, Math.hypot(tip.x - shaft.x, tip.y - shaft.y) * 0.5) : k * 0.236
-    const short = b.playback ? k * (mini ? 0.225 : 0.134) : k * 0.139
+    const centre = racket.centre ?? mid(shaft, tip, 0.51)
+    // Keep the rim visible around the ball even at thumbnail size.
+    const rim = (pose.target?.weight || 0) * Math.max(4, b.width * 0.013, centre.k * 0.32)
+    const long = b.playback
+      ? Math.max(rim * 1.18, 2.55, k * (mini ? 0.31 : 0.21), Math.hypot(tip.x - shaft.x, tip.y - shaft.y) * 0.5)
+      : k * 0.236
+    const short = b.playback ? Math.max(rim * 0.78, 1.75, k * (mini ? 0.23 : 0.15)) : k * 0.139
     const angle = Math.atan2(tip.y - shaft.y, tip.x - shaft.x)
-    stroke(hand, shaft, ink, 0.057)
+    stroke(hand, shaft, ink, b.playback ? 0.11 : 0.057)
+    if (b.playback) stroke(hand, shaft, light, 0.051)
     stroke(hand, mid(hand, shaft, 0.47), light, 0.047)
-    oval(c, centre, long, short, '#cffffc36', ink, k * 0.067, angle)
-    oval(c, centre, long, short, null, pale, k * 0.031, angle)
+    oval(c, centre, long, short, '#cffffc36', ink, b.playback ? Math.max(1.65, k * 0.109) : k * 0.067, angle)
+    oval(c, centre, long, short, null, pale, b.playback ? Math.max(0.85, k * 0.049) : k * 0.031, angle)
     if (b.playback) {
       const across = (x, y) => ({
         x: centre.x + long * x * Math.cos(angle) - short * y * Math.sin(angle),
@@ -686,7 +739,11 @@ function label(c, b, p, model, text, chosen, occupied) {
     [x, base - h * 1.05],
     [x - w * 0.85, base],
     [x + w * 0.85, base],
-    [x, base - h * 2.1]
+    [x, base - h * 2.1],
+    // A far-baseline serve can put both the toss and the head against the top.
+    ...(b.playback && model.tennis
+      ? [[x - w, Math.max(h / 2 + 1, head.y)], [x + w, Math.max(h / 2 + 1, head.y)]]
+      : [])
   ]) {
     const box = { x: left, y: top, w, h }
     if (left > w / 2 && left < b.width - w / 2 && top > h / 2 && top < b.height - h / 2 && free(box)) {
@@ -728,7 +785,7 @@ function label(c, b, p, model, text, chosen, occupied) {
 export function arenaPlay(c, b, view, paths, history, focus, still) {
   const { frame: f } = view
   const tennis = b.sport === 'tennis'
-  const display = !tennis && b.playback && basketballDisplay(history, view, !b.real, still)
+  const display = b.playback && (tennis ? tennisDisplay : basketballDisplay)(history, view, !b.real, still)
   const queue = [],
     labels = [],
     occupied = []
@@ -742,7 +799,8 @@ export function arenaPlay(c, b, view, paths, history, focus, still) {
       if (q.x < -0.7 * q.k || q.y < -0.3 * q.k || q.x > b.width + 0.7 * q.k || q.y > b.height + 2.1 * q.k) continue
       const model = !p.outside && playerRig(b, p, view, paths.get(p.id) || [], history, still, display)
       if (model && b.real) castShadow(c, p, model)
-      ground(c, b, p, focus, f.contact?.id, f.control)
+      const showTouch = !tennis || !b.playback || model?.pose?.contact
+      ground(c, b, p, focus, showTouch ? f.contact?.id : null, showTouch ? f.control : null)
       if (!model) continue
       put(p, () => {
         athlete(c, b, p, model)
@@ -765,14 +823,15 @@ export function arenaPlay(c, b, view, paths, history, focus, still) {
     if (display?.spin) projection.spin = display.spin
     const k = projection.k
     const foot = height > 0.2 && b.place(display || ball)
-    if (foot) oval(c, foot, k * 0.177, k * 0.081, '#00172a61')
+    if (foot) oval(c, foot, k * (tennis && display ? 0.245 : 0.177), k * 0.081, '#00172a61')
     if (foot && ball.aerial) {
       c.save()
       c.setLineDash([0.085 * k, 0.09 * k])
       shape(c, [foot, projection], null, tennis ? '#d6f5eec4' : '#6f2d13b3', Math.max(1.3, k * 0.036))
       c.restore()
     }
-    occupied.push({ ...projection, w: k * 0.69, h: k * 0.69 })
+    const size = tennis && b.playback ? Math.max(9, b.width * 0.028, k * 0.69) : k * 0.69
+    occupied.push({ ...projection, w: size, h: size })
   }
   labels.sort((a, d) => Number(d.p.id === focus) - Number(a.p.id === focus))
   for (const { p, model } of labels)

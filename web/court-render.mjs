@@ -9,6 +9,7 @@ import { pointRing } from './watch-map.mjs'
 import { courtShapes, currentFrame } from './court-schema.mjs'
 import { clamp, connected, dist, located, one, onScreen, screenTrail } from './court-math.mjs'
 import { basketOptions, decisionTime } from './court-hoops.mjs'
+import { tennisDisplay } from './court-tennis-display.mjs'
 import { tennisContext } from './court-tennis.mjs'
 
 const colors = { A: '#00727c', B: '#b74618', '?': '#425165' }
@@ -417,6 +418,33 @@ function basketTrail(history, view, chart, samples, still) {
     trace.push(chart.project(point, point.z))
   }
   return trace.reverse()
+}
+
+// A short incoming tail fades after contact. Only trace connected samples
+// already behind the ball, at the same display height as the racket.
+function paintTennisTrail(ctx, history, view, chart, samples, still, r) {
+  const display = (v) => tennisDisplay(history, v, !chart.real, still)
+  const head = display(view)
+  if (!head) return
+  const age = view.time - (head.trailStart ?? -Infinity)
+  const fade = clamp(1 - age / 0.14, 0, 1)
+  const span = still ? 0.18 : 0.31
+  let last = chart.project(head, head.z)
+  ctx.save()
+  for (let offset = 0; offset < samples.length; offset++) {
+    const frame = history.frames[view.index - offset]
+    const dt = view.time - frame.t
+    const incoming = frame.t < head.trailStart
+    if (dt > span || (incoming && !fade)) break
+    const point = display({ frame, time: frame.t })
+    if (!point) break
+    const at = chart.project(point, point.z)
+    const strength = (1 - dt / span) * (incoming ? fade : 1)
+    ctx.globalAlpha = 0.92 * strength
+    line(ctx, [last, at], '#eaff94', Math.max(1.5, r * 0.22) * (0.55 + 0.45 * strength))
+    last = at
+  }
+  ctx.restore()
 }
 
 // Copy geometry only. A snapshot used by the commentator, pins and the
@@ -1323,6 +1351,11 @@ export function renderCourt(canvas, history, t, options = {}) {
         const gap = samples.findLastIndex((p) => !inTennisView(p))
         if (gap >= 0) samples = samples.slice(gap + 1)
       }
+      if (spatial && c.playback && isBall && sport === 'tennis' && !f.ball?.aerial &&
+          history.record.source === 'demo' && f.ball?.source === 'synthetic') {
+        paintTennisTrail(ctx, history, view, c, samples, options.smooth === false, r)
+        continue
+      }
       let trace
       if (spatial && c.playback && isBall && sport === 'basketball' && !f.ball?.aerial) {
         trace = basketTrail(history, view, c, samples, options.smooth === false)
@@ -1347,7 +1380,8 @@ export function renderCourt(canvas, history, t, options = {}) {
   }
   if (options.design && f.status === 'play') paintTargets(ctx, c, options.design, f, r)
   if (spatial) {
-    if (f.status === 'play' && options.playing && options.smooth !== false && !decision) {
+    if (f.status === 'play' && (options.playing || (sport === 'tennis' && c.playback)) &&
+        options.smooth !== false && !decision) {
       for (const q of f.players)
         if (!paths.has(q.id)) paths.set(q.id, playerTrail(history.frames, index, view.time, q, 0.32, sport))
     }
