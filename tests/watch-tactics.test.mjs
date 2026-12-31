@@ -477,13 +477,16 @@ for (const mode of ['tilt', 'real'])
         const ctx = canvas.getContext('2d'),
           fill = ctx.fill,
           ellipse = ctx.ellipse
-        let shadowDrawn = false, ball, project
+        let shadowDrawn = false, ball, project, alpha
         ctx.ellipse = (...args) => {
           if (shadowDrawn && !ball) ball = args
           ellipse.apply(ctx, args)
         }
         ctx.fill = (...args) => {
-          if (ctx.fillStyle === shadow) shadowDrawn = true
+          if (ctx.fillStyle === shadow) {
+            shadowDrawn = true
+            alpha = ctx.globalAlpha
+          }
           fill.apply(ctx, args)
         }
         const drawTactics = (context, p, time) => {
@@ -496,6 +499,7 @@ for (const mode of ['tilt', 'real'])
         ctx.ellipse = ellipse
         frames++
         const frame = record.frames.findLast((f) => f.t <= view.t + 1e-5)
+        if (frame.t >= 2.9 && frame.t < 3.4) assert.equal(alpha, 1, String(view.t))
         if (!ball) missed.push([frame.t, view.cue.board.time])
         else if (frame.t >= 3 && frame.t <= 3.4 && Math.abs(view.t - frame.t) < 1e-5) {
           const [x, y] = project(...frame.b.slice(4))

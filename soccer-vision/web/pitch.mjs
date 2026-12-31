@@ -819,9 +819,13 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
   tacticalLabels(ctx, project, w, h, layer, obstacles, opts.ball, opts.people !== false, slots)
   if (ball) {
     ctx.save()
-    ctx.globalAlpha = motion?.ball?.alpha ?? 1
+    // A rejected jump can fade a held point even within its own measured sample.
+    // Confirm only the marker, leaving the camera and trail on the motion model.
+    const q = motion?.ball
+    const confirmed = q?.held && !q.bridged && opts.measuredBall?.every((v, i) => v === q.point[i])
+    ctx.globalAlpha = confirmed ? 1 : q?.alpha ?? 1
     const marker = opts.real ? football : ballMarker
-    marker(ctx, ball, ball[2], motion?.ball?.bridged || motion?.ball?.held)
+    marker(ctx, ball, ball[2], !confirmed && (q?.bridged || q?.held))
     ctx.restore()
   }
   if (recent) {

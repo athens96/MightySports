@@ -178,6 +178,48 @@ test('지연 관전은 같은 장면에서 연속 확인한 표시 시각의 점
   }
 })
 
+for (const mode of ['tilt', 'real'])
+  test('빠른 킥 표본 사이에서 같은 위치의 실측 공만 선명하게 그린다 · ' + mode, () => {
+    const r = example(), e = empty(), read = soccerReader(), c = canvas()
+    const ctx = c.getContext('2d'), fill = ctx.fill, dash = ctx.setLineDash
+    const shadow = mode === 'real' ? '#1124189c' : '#102c2aa6'
+    let alpha, dotted, shadowDrawn
+    ctx.fill = (...args) => {
+      if (shadowDrawn) alpha = ctx.globalAlpha
+      if (ctx.fillStyle === shadow) shadowDrawn = true
+      fill.apply(ctx, args)
+    }
+    ctx.setLineDash = (pattern) => {
+      if (alpha != null && pattern.length) dotted = true
+      dash.call(ctx, pattern)
+    }
+    function paint(t, cue = read(r, e, t), camera = mode) {
+      alpha = undefined
+      shadowDrawn = dotted = false
+      watchPitch(c, r, e, camera, { t, smooth: true, cue })
+      return { alpha, dotted }
+    }
+    for (const frame of r.frames.slice(29, 34))
+      for (const offset of [0, 0.025, 0.05, 0.075])
+        assert.deepEqual(paint(frame.t + offset), { alpha: 1, dotted: false }, String(frame.t + offset))
+    const t = 3.12597, cue = read(r, e, t)
+    assert.deepEqual(paint(t, cue), { alpha: 1, dotted: false })
+    const estimated = paint(t, null)
+    assert.ok(estimated.alpha > 0 && estimated.alpha < 0.2 && estimated.dotted)
+    for (const patch of [
+      { scene: 88 }, { obscured: true }, { board: { ...cue.board, measured: false } },
+      { board: { ...cue.board, time: 3.2 } }, { board: { ...cue.board, ball: [1, 1] } }
+    ]) assert.deepEqual(paint(t, { ...cue, ...patch }), estimated)
+    if (mode === 'tilt') assert.deepEqual(paint(t, cue, 'follow'), estimated)
+    // The ball is already moving away from the observation here.
+    for (const time of [3.425, 3.45, 3.475]) assert.deepEqual(paint(time), paint(time, null))
+    r.frames[31].b = []
+    const missing = paint(t, cue)
+    assert.ok(missing.alpha > 0 && missing.alpha < 0.1 && missing.dotted)
+    r.frames[32].b = r.frames[30].b
+    assert.ok(paint(t, cue).dotted)
+  })
+
 test('4 Hz에서 양쪽 관측 사이로 움직이며 중단 뒤 새 구도는 이전 카메라와 분리된다', () => {
   const r = example(),
     e = empty(),
