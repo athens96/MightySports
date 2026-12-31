@@ -151,10 +151,38 @@ export function interpolate(r, ed, t) {
 // At a fast kick the smoother can discard the entire segment. Keep the
 // current confirmed point alone, never the line across the jump.
 function observedBall(board, frame, ed) {
-  if (!board?.measured || board.time !== frame.t || board.ball?.length !== 2 ||
+  if (!board?.measured || board.time !== frame.t) return null
+  return confirmedPoint(board.ball, board.size, frame, ed)
+}
+
+function confirmedPoint(point, size, frame, ed) {
+  if (!Array.isArray(point) || point.length !== 2 ||
       frame.ballReviewed || ed.balls?.[frame.t] || !(frame.b[2] >= .2) ||
       !['expert', 'zoom'].includes(frame.b[3])) return null
-  return board.ball.every((v, i) => v === frame.b[4 + i] && v >= 0 && v <= board.size?.[i]) ? board.ball : null
+  return point.every((v, i) => v === frame.b[4 + i] && v >= 0 && v <= size?.[i]) ? point : null
+}
+
+// Only miniClock can put the display behind the received board. Match its
+// contiguous observations back to the record, without drawing the trail.
+function watchBall(record, ed, current, board, t, receivedAt) {
+  if (!board || current.broadcastWipe || (board.period != null && board.period !== current.period) ||
+      motionBreak(ed, record.settings, current.t, t)) return null
+  if (board.time === current.t) return observedBall(board, current, ed)
+  if (!(t < board.time && board.time <= receivedAt && receivedAt - t <= .26) ||
+      motionBreak(ed, record.settings, current.t, receivedAt)) return null
+  if (!Array.isArray(board.trail)) return null
+  const end = frameIndex(record.frames, receivedAt)
+  const latest = record.frames[end]
+  if (!latest || receivedAt - latest.t > 1.2 / record.fps || !observedBall(board, latest, ed)) return null
+  for (let i = end; i >= 0; i--) {
+    const f = record.frames[i]
+    if (f.state !== 'play' || f.broadcastWipe || !f.map || f.scene !== current.scene || f.period !== current.period ||
+        f.calibrated !== current.calibrated || (i < end && record.frames[i + 1].t - f.t > 1.38 / record.fps)) return null
+    const ball = board.trail.at(i - end - 1)
+    if (!confirmedPoint(ball, board.size, f, ed)) return null
+    if (f.t === current.t) return ball
+  }
+  return null
 }
 
 // Drive the live inset from the same media-time motion as the large pitch.
@@ -564,7 +592,7 @@ function sparseMap(canvas, record, ed, t, frame, cue) {
 }
 
 // Fullscreen owns a second camera. Never drive the analysis camera or seek the video.
-export function watchPitch(canvas, record, edits, mode, { t, smooth, cue, pointed, drawTactics }) {
+export function watchPitch(canvas, record, edits, mode, { t, receivedAt, smooth, cue, pointed, drawTactics }) {
   if (!record) return null
   const ed = atPlayhead(edits, t)
   if (canvas.dataset) delete canvas.dataset.imageSpace
@@ -586,7 +614,8 @@ export function watchPitch(canvas, record, edits, mode, { t, smooth, cue, pointe
     !((cue?.soft || cue?.wait) && !cue.board) &&
     (cue?.scene == null || (cue.scene === current.scene && cue.period === current.period))
   drawPitch(canvas, record, ed, t, frame, {
-    measuredBall: mode === 'real' && live ? observedBall(cue?.board, current, ed) : null,
+    measuredBall: live && (mode === 'real' || mode === 'tilt')
+      ? watchBall(record, ed, current, cue?.board, t, receivedAt) : null,
     view,
     people: true,
     ball: true,

@@ -461,7 +461,64 @@ test('짧은 패스도 화살표를 남기고 원과 선은 투영 길이에 맞
   assert.ok(Math.max(...widths) < 4)
 })
 
-const { watchPitch } = await moduleAt(foot, 'pitch.mjs')
+const { watchPitch, liveSoccerMap } = await moduleAt(foot, 'pitch.mjs')
+
+for (const mode of ['tilt', 'real'])
+  for (const hz of [60, 4])
+    test('관전 프리킥에서 수비벽과 표시 시각의 공을 함께 그린다 · ' + mode + ' ' + hz + 'Hz', (t) => {
+      const record = JSON.parse(read(foot, 'kick.json')),
+        ed = empty(),
+        missed = [],
+        shadow = mode === 'real' ? '#1124189c' : '#102c2aa6'
+      let frames = 0
+      const ui = viewer(t, record, false, (cue) => soccerMotion(record, ed, cue), (canvas, camera, view) => {
+        if (!view.drawTactics || camera !== mode) return watchPitch(canvas, record, ed, camera, view)
+        const ctx = canvas.getContext('2d'),
+          fill = ctx.fill,
+          ellipse = ctx.ellipse
+        let shadowDrawn = false, ball, project
+        ctx.ellipse = (...args) => {
+          if (shadowDrawn && !ball) ball = args
+          ellipse.apply(ctx, args)
+        }
+        ctx.fill = (...args) => {
+          if (ctx.fillStyle === shadow) shadowDrawn = true
+          fill.apply(ctx, args)
+        }
+        const drawTactics = (context, p, time) => {
+          project = p
+          view.drawTactics(context, p, time)
+        }
+        drawTactics.anchors = view.drawTactics.anchors
+        const result = watchPitch(canvas, record, ed, camera, { ...view, drawTactics })
+        ctx.fill = fill
+        ctx.ellipse = ellipse
+        frames++
+        const frame = record.frames.findLast((f) => f.t <= view.t + 1e-5)
+        if (!ball) missed.push([frame.t, view.cue.board.time])
+        else if (frame.t >= 3 && frame.t <= 3.4 && Math.abs(view.t - frame.t) < 1e-5) {
+          const [x, y] = project(...frame.b.slice(4))
+          assert.ok(Math.hypot(ball[0] - x, ball[1] - y) < 0.01, String(view.t))
+          assert.ok(x > 0 && x < 342 && y > 0 && y < 222)
+        }
+        return result
+      })
+      ui.$('Views').querySelector('[data-watch-view="' + mode + '"]').click()
+      for (let i = 0; i < 180; i++) {
+        const time = 1.5 + i / 60, reads = ui.reads
+        ui.tick(time * 1000)
+        assert.equal(ui.reads, reads)
+        if (i % (60 / hz) === 0)
+          ui.update(time, {
+            smooth: true,
+            sampleAt: record.frames.findLast((f) => f.t <= time + 1e-5).t,
+            liveMap: (cue) => liveSoccerMap(record, ed, time, cue)
+          })
+      }
+      t.diagnostic(frames + ' frames, missed ' + JSON.stringify(missed))
+      assert.ok(frames >= 60)
+      assert.deepEqual(missed, [])
+    })
 
 function slowReplay(t, mode, manual = false, reduced = false) {
   const record = interval(),

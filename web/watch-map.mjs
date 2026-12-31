@@ -828,7 +828,7 @@ export function watchScene(win,canvas,miniature,pointing) {
     const {cue,t,smooth}=view
     const draw=time=>{
       displayed=time
-      return miniature(canvas,mode,{...view,t:time,pointed:view.replay ? null : pointing()})
+      return miniature(canvas,mode,{...view,t:time,receivedAt:t,pointed:view.replay ? null : pointing()})
     }
     // Replay frames are already paced by the shared 2D/3D replay clock.
     if (view.replay) return draw(t)

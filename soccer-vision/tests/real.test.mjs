@@ -139,6 +139,45 @@ test('빠른 킥에서 보간이 탈락해도 지금 확인된 공만 그린다'
   assert.deepEqual(paint({ ...cue.board, ball: [45, 24] }), hidden)
 })
 
+test('지연 관전은 같은 장면에서 연속 확인한 표시 시각의 점만 복원한다', () => {
+  const r = example(),
+    e = empty(),
+    t = 3,
+    receivedAt = 3.2,
+    read = soccerReader(),
+    current = read(r, e, t),
+    cue = read(r, e, receivedAt)
+  for (const mode of ['tilt', 'real']) {
+    const paint = (source, at = receivedAt) => {
+      const c = canvas()
+      watchPitch(c, r, e, mode, { t, receivedAt: at, smooth: true, cue: source })
+      return image(c)
+    }
+    const hidden = paint(null)
+    assert.notDeepEqual(paint(cue), hidden)
+    assert.deepEqual(paint(cue), paint(current))
+    assert.deepEqual(paint(cue, t), hidden)
+    for (const patch of [
+      { measured: false },
+      { time: 2.9 },
+      { ball: [45, 24] },
+      { trail: [cue.board.ball] },
+      { trail: [[45, 24], ...cue.board.trail.slice(-2)] }
+    ]) assert.deepEqual(paint({ ...cue, board: { ...cue.board, ...patch } }), hidden)
+    for (const patch of [{ obscured: true }, { scene: 88 }, { gapped: true }])
+      assert.deepEqual(paint({ ...cue, ...patch }), hidden)
+    const next = r.frames[31]
+    for (const patch of [
+      { state: 'off' }, { broadcastWipe: true }, { scene: 88 }, { calibrated: true }, { ballReviewed: true },
+      { b: [] }, { b: next.b.with(3, 'air') }, { b: next.b.with(2, 0.1) }
+    ]) {
+      r.frames[31] = { ...next, ...patch }
+      assert.deepEqual(paint(cue), paint(null))
+    }
+    r.frames[31] = next
+  }
+})
+
 test('4 Hz에서 양쪽 관측 사이로 움직이며 중단 뒤 새 구도는 이전 카메라와 분리된다', () => {
   const r = example(),
     e = empty(),
