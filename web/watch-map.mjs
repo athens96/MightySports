@@ -822,27 +822,88 @@ function sameMovement(a,b) {
     x.ids?.length && x.ids.length===y.ids?.length && x.ids.every((id,i)=>id===y.ids[i])
 }
 
+// A court can be sampled at any received time. Keep enough of the last
+// second's input cadence to cover recurring slow ticks, without predicting
+// beyond the playhead. Full-rate video and discontinuities render directly.
+function courtClock(win, canvas) {
+  let arrival, cursor, request, intervals=[]
+  function reset() {
+    if(request!=null) win.cancelAnimationFrame(request)
+    request=arrival=cursor=undefined
+    intervals=[]
+  }
+  function present(time,delta,draw) {
+    const now=win.performance.now()
+    const elapsed=now-arrival
+    if(request!=null) win.cancelAnimationFrame(request)
+    request=null
+    arrival=now
+    if(!delta || !(elapsed>0) || elapsed>1150 || !win.requestAnimationFrame) {
+      intervals=[]
+      cursor=time
+      return draw(time)
+    }
+    intervals=intervals.filter(row=>now-row.at<1000)
+    intervals.push({at:now,elapsed})
+    const cadence=Math.max(...intervals.map(row=>row.elapsed))
+    if(cadence<45 || (elapsed<40 && intervals.at(-2)?.elapsed<40)) {
+      intervals=[]
+      cursor=time
+      return draw(time)
+    }
+    const start=Math.max(cursor,time-.32)
+    const span=Math.min(cadence,320)
+    function paint(stamp) {
+      if(canvas.isConnected===false) return reset()
+      const reduced=win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      const f=reduced ? 1 : Math.min(1, Math.max(0,(stamp-now)/span))
+      cursor=f===1 ? time : start+(time-start)*f
+      if(f<1) {
+        const id=win.requestAnimationFrame(next=>{
+          if(request===id) paint(next)
+        })
+        request=id
+      } else request=null
+      return draw(cursor)
+    }
+    return paint(now)
+  }
+  return {present,reset}
+}
+
+const courtKnown = cue => Math.max(cue.at ?? 0, cue.known ?? 0, cue.board?.time ?? 0)
+
 // Perspective views have their own projection and motion model. Sample that
 // model inside the received interval, without running the commentary reader.
 export function watchScene(win,canvas,miniature,pointing) {
   const clock=miniClock(win,canvas)
+  const courtTime=courtClock(win,canvas)
   let last, displayed
   function reset() {
     clock.reset()
+    courtTime.reset()
     last=displayed=null
   }
-  function show(mode,view) {
+  function show(mode,view,courtFrame) {
     const {cue,t,smooth}=view
-    let prior
+    const court=cue.sport==='basketball' || cue.sport==='tennis'
+    const sampleAt=courtFrame?.t ?? cue.board?.time ?? cue.t
+    const known=court ? courtKnown(cue) : Math.max(cue.at ?? 0, cue.board?.time ?? 0)
+    const changed=courtFrame && (cue.board?.screen
+      ? courtFrame.status!=='unmapped' || cue.scene!=='image/'+courtFrame.scene
+      : courtFrame.status!=='play' || cue.scene!==courtFrame.scene)
+    let prior, marks
     const draw=time=>{
       displayed=time
       let drawTactics=view.drawTactics
       // Select the entire callback, including its camera anchors.
       if (drawTactics && !view.replay && cue.sport==='soccer' && time<cue.at)
         drawTactics=prior && time>=prior.at ? prior.drawTactics : undefined
-      if (drawTactics && !view.replay && cue.sport!=='soccer' &&
-          (time<cue.at || time<cue.board?.time)) drawTactics=undefined
-      return miniature(canvas,mode,{...view,t:time,receivedAt:t,drawTactics,pointed:view.replay ? null : pointing()})
+      if (drawTactics && !view.replay && cue.sport!=='soccer' && (changed || time<known))
+        drawTactics=marks?.findLast(mark=>mark.at<=time)?.drawTactics
+      let pointed=view.replay || changed ? null : pointing()
+      if(court && pointed && time<courtKnown(pointed.origin ?? cue)) pointed=null
+      return miniature(canvas,mode,{...view,t:time,receivedAt:t,drawTactics,pointed})
     }
     // Replay frames are already paced by the shared 2D/3D replay clock.
     if (view.replay) {
@@ -851,24 +912,41 @@ export function watchScene(win,canvas,miniature,pointing) {
     }
     // Baseball receives a separate delayed stream from LiveScene, including
     // new frames while the scoreboard clock stands still.
-    if(!smooth || cue.sport==='baseball' || !cue.board || cue.obscured || cue.gapped ||
+    if(!smooth || cue.sport==='baseball' || !cue.board || cue.obscured || cue.gapped || changed ||
+       (court && (sampleAt>t+1e-7 || t-sampleAt>.34)) ||
        cue.delayed || cue.leadIn || cue.scene==null) {
       reset()
       return draw(t)
     }
     const same=last && mode===last.mode && sameCamera(last.cue,cue) &&
+      (!court || courtFrame?.attack===last.attack) &&
       (cue.sport!=='soccer' || last.cue.matchToken===cue.matchToken)
     const dt=same ? t-last.t : 0
     const continuing=same && cue.sport==='soccer' && view.drawTactics && last.drawTactics && sameMovement(last.cue,cue)
-    const repeated=same && dt===0 && last.cue.board.time===cue.board.time
+    const repeated=same && dt===0 && last.sampleAt===sampleAt && last.cue.board.time===cue.board.time &&
+      (!court || (last.drawTactics===view.drawTactics && last.cue.key===cue.key && last.known===known))
     if(repeated && (cue.sport!=='soccer' || continuing || (!last.cue.group && !cue.group))) {
       if (continuing) prior=last.prior
+      marks=last.marks
       return draw(displayed)
     }
-    const delta=dt>0 && dt<=miniGap && frameGap(last.cue,cue,.34) ? dt : 0
+    // The court playhead can advance several times during a single commentary
+    // sample. Reusing a fresh observation is safe within the same camera shot.
+    const connected=same && (court
+      ? sampleAt>=last.sampleAt && sampleAt-last.sampleAt<=.34
+      : frameGap(last.cue,cue,.34))
+    const delta=dt>0 && dt<=miniGap && connected ? dt : 0
     if (delta && continuing) prior={at:last.cue.at,drawTactics:last.drawTactics}
-    last={cue,t,mode,drawTactics:view.drawTactics,prior}
-    const caption=clock.present(t,delta,f=>draw(t-delta*(1-f)))
+    // Several short updates can arrive before the previous drawing is due.
+    // Retain only dated versions of the same play within the display buffer.
+    if (delta && court && view.drawTactics && last.drawTactics &&
+        cue.key && cue.key===last.cue.key && cue.side===last.cue.side) {
+      marks=(last.marks || []).filter(mark=>mark.at<last.known)
+      marks.push({at:last.known,drawTactics:last.drawTactics})
+      while(marks.length>1 && marks[1].at<=t-.32) marks.shift()
+    }
+    last={cue,t,mode,drawTactics:view.drawTactics,prior,marks,known,sampleAt,attack:courtFrame?.attack}
+    const caption=court ? courtTime.present(t,delta,draw) : clock.present(t,delta,f=>draw(t-delta*(1-f)))
     if(!caption) {
       reset()
       if(delta)return draw(t)

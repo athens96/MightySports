@@ -7,7 +7,7 @@ import { courtShapes, clock, currentFrame, isCourt, readCourt, validateEdit } fr
 import { CourtHistory, inspectCourt, eventCsv, rosterCsv, planCsv, exchangeCSV } from './court-analysis.mjs'
 import { designEditor, closeDesign } from './court-design.mjs'
 import { putDesign, reviewDesigns, setTeamPlan } from './court-plan.mjs'
-import { chart, courtPlayback, liveCourtMap, renderCourt, renderOriginal, ringPlayer, mapClick, nearestDot } from './court-render.mjs'
+import { chart, courtPlayback, liveCourtMap, renderCourt, renderOriginal, ringPlayer, mapClick, nearestDot, viewAt } from './court-render.mjs'
 import { renderEvents, renderPanel } from './court-panel.mjs'
 import { findScene, openScene, recordingFor } from './court-scenes.mjs'
 import { courtDemo } from './court-demos.mjs'
@@ -36,6 +36,44 @@ function glyph(doc, hoops) {
   pic.append(ink)
   return pic
 }
+function observedBall(view, sample) {
+  if (sample?.ball && sample.t <= view.time) return view
+  return { ...view, frame: { ...view.frame, ball: null }, track: [], sight: undefined }
+}
+
+// The camera can run between commentary samples. Keep the playback solver's
+// ray correction and height, but never turn a missing detection into a ball.
+export function courtMiniOptions(history, t, visual, options) {
+  if (!history || !visual || visual.decision || t > visual.time) return null
+  const { camera, playing, smooth, analyzing } = options
+  let priorCamera = smooth && options.priorCamera?.mode === camera ? options.priorCamera : null
+  const status = camera === 'follow' && options.screen ? 'unmapped' : 'play'
+  const { frames, record } = history
+  const index = currentFrame(frames, t)
+  // currentFrame tolerates 1e-7 seconds of rounding. When that would select
+  // the next observation, sample the end of the preceding interval instead.
+  const ahead = frames[index]?.t > t
+  const sample = frames[ahead ? index - 1 : index]
+  if (sample?.status !== status || !(sample.players.length || sample.ball)) return null
+  if (t - sample.t > Math.max(0.35, 1.6 / (record.config.fps || record.fps || 10))) return null
+  // A paused view still needs the same spatial fit. With motion disabled,
+  // evaluate the fit once at the observation, without advancing between samples.
+  const time = smooth ? (ahead ? t - 1e-7 : t) : sample.t
+  const preview = playing && smooth && time === visual.time
+    ? visual
+    : viewAt(history, time, { playing: true, playback: true, analyzing })
+  if (preview.frame.status !== status) return null
+  const view = observedBall(preview, sample)
+  // Freeze only the lens during a short loss of the tracked ball. Advancing
+  // the camera clock without advancing lastSeen keeps the gap bounded.
+  if (
+    camera === 'real' && playing && priorCamera?.tracking === 'ball' &&
+    !Number.isFinite(view.frame.ball?.x) && !sample.control && !sample.contact?.id &&
+    time >= priorCamera.time && time - priorCamera.time < 0.21 && time - priorCamera.lastSeen <= 0.34
+  ) priorCamera = { ...priorCamera, time }
+  return { ...options, priorCamera, playback: true, view }
+}
+
 export function mountCourt(doc, options = {}) {
   const win = doc.defaultView
   const $ = (id) => doc.getElementById(id)
@@ -141,14 +179,7 @@ export function mountCourt(doc, options = {}) {
     s.time = end()
     overlay()
   }
-  function currentCourtSample(t) {
-    const { frames, record } = s.history
-    const sample = frames[currentFrame(frames, t)]
-    if (sample?.status !== 'play' || !(sample.players.length || sample.ball)) return false
-    // Match the commentary's observation window even on a paused seek.
-    return sample.t <= t && t - sample.t <= Math.max(0.35, 1.6 / (record.config.fps || record.fps || 10))
-  }
-  let miniCamera
+  let miniCamera, movingFrame
   const watch = createWatch({
     doc,
     sport,
@@ -166,36 +197,37 @@ export function mountCourt(doc, options = {}) {
       },
     motion: (c) => courtMotion(s.history, c),
     miniature(canvas, mode, { t, playing, smooth, cue, pointed, drawTactics }) {
-      const imageFollow = mode === 'follow' && cue?.board?.screen && visual?.frame.status === 'unmapped'
-      const real = mode === 'real'
+      const analyzing = Boolean(s.job)
+      const motion = playing ? smooth : smoothing()
+      // Pausing at the exact displayed instant should freeze the camera pan
+      // and pose too. A seek, edit or change of annotation needs a fresh view.
       if (
-        !s.history || !visual || visual.decision || t > visual.time ||
-        (visual.frame.status !== 'play' && !imageFollow) ||
-        (real && !currentCourtSample(t))
-      ) {
-        miniCamera = null
-        return null
-      }
-      // Recorded playback can fill gaps from later detections. The broadcast
-      // camera instead animates only observations through the current time.
-      const mini = renderCourt(canvas, s.history, t, {
-        view: !real && t === visual.time ? visual : undefined,
-        analyzing: Boolean(s.job),
+        !playing && motion && !analyzing && mode === 'real' && movingFrame?.time === t && visual?.time === t &&
+        movingFrame.history === s.history && movingFrame.focus === s.player && movingFrame.side === s.side &&
+        movingFrame.point === pointed?.id && movingFrame.drawTactics === drawTactics
+      ) return movingFrame.caption
+      movingFrame = null
+      const settings = courtMiniOptions(s.history, t, visual, {
+        screen: cue?.board?.screen,
+        analyzing,
         camera: mode,
         drawTactics,
-        priorCamera: smooth && miniCamera?.mode === mode ? miniCamera : null,
-        playback: !real,
+        priorCamera: miniCamera,
         playing,
-        smooth,
+        smooth: motion,
         side: s.side,
         focus: s.player,
         trails: true
       })
+      const mini = settings && renderCourt(canvas, s.history, t, settings)
       miniCamera = mini?.chart
       if (!mini) return null
       ringPlayer(canvas, mini, pointed)
       if (mini.chart.screen) return '화면 기준 근접'
-      return mini.frame.ball?.estimated ? '공 위치 추정' : '현재 선수 배치'
+      const caption = mini.frame.ball?.estimated ? '공 위치 추정' : '현재 선수 배치'
+      if (mode === 'real' && playing && smooth && !analyzing)
+        movingFrame = { time: t, history: s.history, focus: s.player, side: s.side, point: pointed?.id, drawTactics, caption }
+      return caption
     },
     image(c,who) {
       if (hasSource() && !s.hideVideo) {
@@ -442,9 +474,12 @@ export function mountCourt(doc, options = {}) {
     const liveTennis = Boolean(!basket && sharing() && s.job && !s.hideVideo)
     watch.update(at, commentary, {
       smooth,
+      courtFrame: visual?.frame,
       pictureReady: !sharing() || !!(s.job?.synced && !$('frozen').hidden),
       liveBall: liveTennis,
-      liveMap: smooth && moving && visual ? cue=>liveCourtMap(cue,visual) : null,
+      liveMap: smooth && moving && visual
+        ? cue => liveCourtMap(cue, observedBall(visual, s.history.frames[visual.index]))
+        : null,
       ballLight: liveTennis ? liveLight : hasSource() && !s.hideVideo && !s.job
         ? (t,playing)=>courtLight(s.history,t,playing,video) : null,
       pauseForChoice: !s.job && !sharing() ? pauseForChoice : null,
@@ -801,7 +836,7 @@ export function mountCourt(doc, options = {}) {
   function show(d, t, team = 'A', scene, workspace) {
     reportBox.close()
     closeDesign(doc)
-    visual = miniCamera = null
+    visual = miniCamera = movingFrame = null
     s.scene = scene
     $('videoCredit').hidden = !scene?.credit
     if (scene?.credit) {

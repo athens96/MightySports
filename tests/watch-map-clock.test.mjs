@@ -6,28 +6,15 @@ import { foot, bb, web, read, moduleAt } from './fixtures.mjs'
 import { createWatch } from '../web/watch.mjs'
 import { watchScene } from '../web/watch-map.mjs'
 import { CourtHistory } from '../web/court-analysis.mjs'
+import { courtMiniOptions, mountCourt } from '../web/court-app.mjs'
+import { perspective } from '../web/court-camera.mjs'
 import { courtWatch } from '../web/court-watch.mjs'
 import { readCourt } from '../web/court-schema.mjs'
 import { renderCourt, viewAt, liveCourtMap } from '../web/court-render.mjs'
 
 const { createCanvas } = createRequire(foot + '/index.mjs')('@napi-rs/canvas')
 
-function mount(test, sport = 'basketball', miniature) {
-  const dom = new JSDOM('<main><article><section></section></article></main>', {
-    pretendToBeVisual: true,
-    url: 'https://test.invalid'
-  })
-  const win = dom.window,
-    doc = win.document
-  let now = 0,
-    serial = 0,
-    reduced = false,
-    reads = 0
-  const pending = new Map()
-  win.performance.now = () => now
-  win.matchMedia = (query) => ({ matches: reduced && query.includes('reduce') })
-  win.requestAnimationFrame = (cb) => (pending.set(++serial, cb), serial)
-  win.cancelAnimationFrame = (id) => pending.delete(id)
+function canvasContexts(win) {
   const canvases = new WeakMap(),
     dots = {}
   win.HTMLCanvasElement.prototype.getContext = function () {
@@ -47,6 +34,25 @@ function mount(test, sport = 'basketball', miniature) {
     }
     return canvases.get(this)
   }
+  return { canvases, dots }
+}
+
+function mount(test, sport = 'basketball', miniature, reduced = false) {
+  const dom = new JSDOM('<main><article><section></section></article></main>', {
+    pretendToBeVisual: true,
+    url: 'https://test.invalid'
+  })
+  const win = dom.window,
+    doc = win.document
+  let now = 0,
+    serial = 0,
+    reads = 0
+  const pending = new Map()
+  win.performance.now = () => now
+  win.matchMedia = (query) => ({ matches: reduced && query.includes('reduce') })
+  win.requestAnimationFrame = (cb) => (pending.set(++serial, cb), serial)
+  win.cancelAnimationFrame = (id) => pending.delete(id)
+  const { canvases, dots } = canvasContexts(win)
   const watch = createWatch({
     doc,
     sport,
@@ -233,6 +239,27 @@ test('재생 도중 동작 줄이기를 켜면 마지막 입력에서 멈춘다'
   assert.equal(ui.pending.size, 0)
 })
 
+for (const sport of ['basketball', 'tennis'])
+  test(sport + ' 입체 관전은 3D로 시작하고 동작 줄이기와 직접 선택을 존중한다', (t) => {
+    for (const reduced of [false, true]) {
+      const ui = mount(t, sport, () => '코트', reduced)
+      const selected = () => ui.doc.querySelector('[data-watch-view][aria-pressed=true]').dataset.watchView
+      ui.update(1)
+      assert.equal(selected(), reduced ? 'flat' : 'tilt')
+      ui.mode('flat')
+      ui.update(2)
+      assert.equal(selected(), 'flat')
+      assert.ok(!ui.doc.getElementById('watchCanvas').hidden)
+      ui.mode('real')
+      ui.watch.leave()
+      ui.watch.enter(false)
+      assert.equal(selected(), 'real')
+    }
+    const fallback = mount(t, sport)
+    fallback.update(1)
+    assert.equal(fallback.doc.getElementById('watchMini').dataset.camera, 'flat')
+  })
+
 for (const sport of ['basketball', 'tennis', 'baseball'])
   test(sport + ' 리얼 3D는 동작 줄이기와 정지 상태를 반영하고 시점 변경 시 해설을 다시 읽지 않는다', (t) => {
     const calls = []
@@ -293,6 +320,67 @@ test('코트의 보간 중에는 새 표본의 전술 표시와 카메라 기준
   assert.equal(shown.drawTactics, undefined)
 })
 
+test('코트에서 같은 해설의 후속 표본이 먼저 와도 표시 시각에 확인된 전술만 보여 준다', () => {
+  let now = 0, tick, shown
+  const win = {
+    performance: { now: () => now },
+    requestAnimationFrame: (fn) => (tick = fn),
+    cancelAnimationFrame: () => {}
+  }
+  const scene = watchScene(win, {}, (_, mode, view) => (shown = view), () => ({ id: 1 }))
+  const old = () => {}, next = () => {}
+  function update(t, at, known, drawTactics) {
+    now = t * 1000
+    const cue = { sport: 'basketball', scene: 1, key: 'pass', t, at, known, board: { time: at, size: [28, 15] } }
+    scene.show('tilt', { cue, t, playing: true, smooth: true, drawTactics })
+  }
+  update(1, 1, 1, old)
+  update(1.2, 1.15, 1.2, next)
+  tick(1250)
+  update(1.25, 1.15, 1.2, next)
+  tick(1350)
+  assert.ok(shown.t >= 1.15 && shown.t < 1.2)
+  assert.equal(shown.drawTactics, old)
+  assert.equal(shown.pointed, null)
+  tick(1450)
+  assert.equal(shown.drawTactics, next)
+  assert.equal(shown.pointed.id, 1)
+})
+
+test('코트의 장면 변경·공백·정지·시점 전환·숨김은 예약된 입체 화면을 취소한다', (t) => {
+  let calls = 0
+  const ui = mount(t, 'basketball', () => {
+    calls++
+    return '코트'
+  })
+  const frame = (t, scene = 1) => ({ t, scene, status: 'play' })
+  for (const stop of [
+    () => ui.update(1.14, { courtFrame: frame(1.14, 2) }, { scene: 2 }),
+    () => ui.update(1.1, { courtFrame: { ...frame(1.1), attack: 'A' } }),
+    () => ui.update(1.2, { courtFrame: frame(0.6) }),
+    () => ui.update(1.2, { courtFrame: frame(1.2) }, { gapped: true }),
+    () => ui.update(0.5),
+    () => ui.update(1.1, { playing: false }),
+    () => ui.update(1.2, { smooth: false }),
+    () => ui.mode('follow'),
+    () => ui.mode('flat'),
+    () => ui.watch.leave()
+  ]) {
+    ui.tick(0)
+    ui.update(1, { courtFrame: frame(1), discontinuity: true })
+    ui.mode('real')
+    ui.tick(100)
+    ui.update(1.1, { courtFrame: frame(1.1) })
+    const [stale] = ui.pending.values()
+    assert.equal(ui.pending.size, 1)
+    stop()
+    const after = calls
+    stale(150)
+    assert.equal(calls, after)
+    assert.equal(ui.pending.size, 0)
+  }
+})
+
 test('축구 킥 예시에서 자동 확대와 3D·근접 시점을 별도 해설 호출 없이 갱신한다', async (t) => {
   const record = JSON.parse(read(foot, 'kick.json'))
   const { empty } = await moduleAt(foot, 'match.mjs')
@@ -338,6 +426,167 @@ test('축구 킥 예시에서 자동 확대와 3D·근접 시점을 별도 해�
   ui.watch.dispose()
   assert.equal(ui.pending.size, 0)
 })
+
+for (const [file, start, count] of [['court-teamtrack.json', 1, 391], ['court-davis.json', 0.1, 301]]) {
+  test(file + ' 관측 직전에는 공을 숨기고 미보정 영상은 화면 기준 근접만 허용한다', () => {
+    const record = readCourt(JSON.parse(read(web, file)))
+    for (const screen of [false, true]) {
+      const frames = screen ? record.frames.map(f => ({ ...f, status: 'unmapped' })) : record.frames
+      const history = new CourtHistory({ ...record, frames })
+      const i = history.frames.findIndex((f, i, rows) => i && f.ball && !rows[i-1].ball && rows[i-1].players.length)
+      assert.ok(i > 0)
+      const at = history.frames[i].t
+      const options = { playing: true, smooth: true, playback: true, camera: screen ? 'follow' : 'real', screen }
+      const before = at - 1e-8
+      const visual = viewAt(history, before, options)
+      const settings = courtMiniOptions(history, before, visual, options)
+      assert.equal(settings.view.frame.ball, null)
+      assert.equal(settings.view.index, i - 1)
+      assert.equal(courtMiniOptions(history, at, visual, options), null)
+      const current = viewAt(history, at, options)
+      assert.ok(courtMiniOptions(history, at, current, options).view.frame.ball)
+      if (screen) for (const camera of ['tilt', 'real'])
+        assert.equal(courtMiniOptions(history, at, current, { ...options, camera }), null)
+    }
+  })
+
+  test(file + ' 실제 관전 앱에서 3D로 시작하고 정지한 리얼 화면의 구도와 공을 유지한다', async (t) => {
+    const data = JSON.parse(read(web, file))
+    const win = new JSDOM(read(web, 'court.html'), { pretendToBeVisual: true, url: 'https://test.invalid' }).window
+    canvasContexts(win)
+    const doc = win.document
+    const get = (id) => doc.getElementById(id)
+    const pending = new Map()
+    let now = 0, serial = 0
+    win.performance.now = () => now
+    win.requestAnimationFrame = (cb) => (pending.set(++serial, cb), serial)
+    win.cancelAnimationFrame = (id) => pending.delete(id)
+    win.HTMLMediaElement.prototype.pause = win.HTMLMediaElement.prototype.load = () => {}
+    const at = data.sport === 'basketball' ? 6.25 : 0.1
+    const app = mountCourt(doc, { sport: data.sport, data, t: at })
+    t.after(() => {
+      app.dispose()
+      win.close()
+    })
+    await app.ready
+    app.watch(true)
+    assert.equal(get('watchMini').dataset.rendering, 'tilt')
+    const level = get('watchLevel') || get('watchHudLevel')
+    level.value = 'off'
+    level.dispatchEvent(new win.Event('change'))
+    doc.querySelector('[data-watch-view=real]').click()
+    assert.equal(get('watchMini').dataset.rendering, 'real')
+    const scene = get('watchScene').getContext('2d').canvas
+    const first = Buffer.from(scene.data())
+    const expected = doc.createElement('canvas')
+    expected.width = scene.width
+    expected.height = scene.height
+    const history = new CourtHistory(readCourt(data))
+    const view = viewAt(history, at, { playing: true, smooth: true, playback: true })
+    assert.ok(view.frame.ball?.aerial)
+    renderCourt(expected, history, at, { view, camera: 'real', playing: false, smooth: true, playback: true })
+    assert.ok(first.equals(expected.getContext('2d').canvas.data()))
+    get('play').click()
+    for (let i = 1; i <= 12; i++) {
+      now = i * 1000 / 60
+      for (const [id, fn] of [...pending]) if (pending.delete(id)) fn(now)
+    }
+    const moving = Buffer.from(scene.data())
+    assert.ok(!first.equals(moving))
+    get('play').click()
+    assert.equal(get('watchMini').dataset.rendering, 'real')
+    assert.ok(moving.equals(scene.data()))
+  })
+
+  test(file + ' 리얼 시점은 재생과 정지에서 같은 높이를 쓰고 공이 없는 순간에는 경로도 비운다', (t) => {
+    const history = new CourtHistory(readCourt(JSON.parse(read(web, file))))
+    const options = { playing: true, playback: true, smooth: true }
+    let aerial = 0, gaps = 0, zoom = 0, priorCamera
+    for (let i = 0; i < history.record.duration * 60; i++) {
+      const time = i / 60
+      const visual = viewAt(history, time, options)
+      const sample = history.frames[visual.index]
+      const settings = courtMiniOptions(history, time, visual, { ...options, camera: 'real', priorCamera })
+      const live = settings?.view
+      if (!live) {
+        priorCamera = null
+        assert.ok(!sample || sample.status !== 'play' || sample.t > time || !(sample.players.length || sample.ball))
+        continue
+      }
+      const chart = perspective(history.record.sport, 684, 444, live, settings)
+      if (priorCamera?.scene === chart.scene) zoom = Math.max(zoom, Math.abs(chart.scale / priorCamera.scale - 1))
+      priorCamera = chart
+      const paused = courtMiniOptions(history, time, viewAt(history, time), {
+        ...options, camera: 'real', playing: false, priorCamera
+      }).view
+      assert.deepEqual(paused.frame.ball, live.frame.ball)
+      if (!sample.ball) {
+        if (visual.frame.ball) gaps++
+        assert.equal(live.frame.ball, null)
+        assert.deepEqual(live.track, [])
+      } else {
+        assert.equal(live.frame.ball, visual.frame.ball)
+        if (live.frame.ball?.aerial) {
+          aerial++
+          assert.ok(Number.isFinite(live.frame.ball.z))
+          const p = chart.project(live.frame.ball, live.frame.ball.z)
+          assert.ok(p.x >= 0 && p.x < 684 && p.y >= 0 && p.y < 444)
+        }
+      }
+    }
+    t.diagnostic(JSON.stringify({ aerial, gaps, zoom }))
+    assert.ok(zoom < 0.04)
+    assert.ok(aerial > 100 && gaps > 0)
+  })
+
+  test(file + ' 15Hz 코트는 해설 사이에도 60Hz로 그리며 다른 주기에도 시각이 역행하지 않는다', (t) => {
+    const history = new CourtHistory(readCourt(JSON.parse(read(web, file))))
+    const options = { playing: true, smooth: true, playback: true }
+    for (const steps of [[4], [15], [10], [4, 8, 3, 7, 6], [1]]) {
+      let visual, shown, next = 0, reads = 0, inputs = 0, changes = 0, prior, pixels
+      const measurePixels = steps.length === 1 && steps[0] === 4
+      const small = createCanvas(134, 87).getContext('2d')
+      const ui = mount(t, history.record.sport, (canvas, mode, state) => {
+        const settings = courtMiniOptions(history, state.t, visual, { ...options, camera: mode, priorCamera: prior })
+        const view = settings?.view
+        assert.ok(view && state.t <= visual.time)
+        shown = view.time
+        if (measurePixels) {
+          const scene = renderCourt(canvas, history, shown, settings)
+          prior = scene.chart
+          small.drawImage(canvas.getContext('2d').canvas, 0, 0, 134, 87)
+        }
+        return '코트'
+      })
+      let previous = -1
+      for (let i = 0; i < count; i++) {
+        ui.tick(i * 1000 / 60)
+        if (i === next) {
+          const time = start + i / 60
+          next += steps[inputs++ % steps.length]
+          visual = viewAt(history, time, options)
+          ui.watch.update(time, (at) => {
+            reads++
+            return courtWatch(history, at, '')
+          }, { ...options, courtFrame: visual.frame, liveMap: (cue) => liveCourtMap(cue, visual) })
+          if (!i) {
+            ui.watch.enter(false)
+            ui.mode('real')
+          }
+        }
+        assert.ok(shown >= previous - 1e-7 && shown <= visual.time)
+        const image = measurePixels && small.canvas.data()
+        if (measurePixels ? !pixels || !image.equals(pixels) : shown > previous + 1e-7) changes++
+        if (measurePixels) pixels = Buffer.from(image)
+        previous = shown
+      }
+      t.diagnostic(JSON.stringify({ steps, inputs, reads, changes, count }))
+      assert.ok(changes >= count - Math.max(...steps) - 3)
+      assert.ok(reads <= inputs)
+      if (measurePixels) assert.equal(reads, Math.ceil(inputs / 2))
+    }
+  })
+}
 
 for (const file of ['court-teamtrack.json', 'court-davis.json'])
   test(file + ' 실제 코트 표본의 시점 전환', (t) => {

@@ -1124,11 +1124,13 @@ export function createWatch({
     if (replayTick) replayClock.reset()
     replayTick = null
   }
+  const court3D = miniature && (sport === 'basketball' || sport === 'tennis') &&
+    !win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   const mini = miniControls($, text, sport, () => {
     radar(null, false)
     updateMap()
     dock()
-  }, sport === 'baseball' && miniature ? 'follow' : 'flat')
+  }, sport === 'baseball' && miniature ? 'follow' : court3D ? 'tilt' : 'flat')
   const tactics = sport === 'soccer' && tacticView($,text,motion,close => {
     if (close) closeSettings(true)
     updateMap()
@@ -2809,7 +2811,7 @@ export function createWatch({
         playing,
         focus,
         smooth: playing && source.options.smooth !== false && !reduced
-      })
+      }, source.options.courtFrame)
     if (!sceneCaption) sceneView.reset()
     // An explicit empty frame from the baseball player supersedes a
     // commentary board which can still belong to the preceding shot.
@@ -2939,8 +2941,11 @@ export function createWatch({
     const jump = source && (t < source.t - 0.0001 || t - source.t > 1.5)
     if (jump || options.discontinuity) { quietUntil = null; clear() }
     const wasPlaying = source?.options.playing
+    const court = options.courtFrame, prior = source?.options.courtFrame
+    const cut = court && (court.status !== prior?.status || court.scene !== prior?.scene || court.attack !== prior?.attack)
     const renderingChanged=source?.options.pictureReady!==options.pictureReady ||
       source?.options.liveBall!==options.liveBall ||source?.options.smooth!==options.smooth ||
+      cut ||
       (active && showMap && options.liveMap && source?.options.sampleAt!==options.sampleAt) ||
       Boolean(source?.options.ballLight)!==Boolean(options.ballLight)
     enableFreeze(!!options.pauseForChoice && options.seekable!==false && !options.live)
