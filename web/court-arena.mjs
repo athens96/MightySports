@@ -50,43 +50,58 @@ function gradient(c, a, b, ...colors) {
 // The layout is fixed in court metres. Group seats by shade once per sport.
 // Each moving view needs just two projections per row, even in the wide shot.
 const terraces = new Map()
-function terraceLayout(sides) {
+function terraceLayout(sides, tennis) {
+  const block = tennis ? 8 : 10
+  const tier = tennis ? 3 : 4
   return sides.map(([x, y, a, d]) => {
     const length = Math.hypot(a - x, d - y)
     const rows = []
     for (let j = 0; j < 12; j++) {
       const pad = j * 0.8
-      const count = Math.round((length + 2 * pad) / 0.82)
+      const count = Math.round((length + 2 * pad) / (tennis ? 0.91 : 0.82))
       const shades = [[], [], [], []]
-      if (j % 4 === 3) shades[0].push(0, 1)
+      if (j % tier === tier - 1) shades[0].push(0, 1)
       else {
         for (let i = 0; i < count; i++) {
-          if (i % 10 === 9) continue
+          if (i % block === block - 1) continue
           const shade = (i * 7 + j * 13 + i * j) % 19
           shades[shade < 2 ? 3 : shade < 5 ? 2 : shade < 13 ? 1 : 0].push((i + 0.1) / count, (i + 0.9) / count)
         }
       }
       rows.push({ pad, z: 1.55 + j * 0.53, shades })
     }
-    const lights = []
+    // Matte windscreen sections for tennis. Leave the basketball bench
+    // and scorers' table in front of a dark wall between the end lights.
+    const panels = []
     const count = Math.round(length / 4)
-    for (let i = 0; i < count; i++) lights.push((i + (i % 3 ? 0.11 : 0.42)) / count, (i + 0.89) / count)
-    return { x, y, a, d, middle: { x: (x + a) / 2, y: (y + d) / 2 }, rows, lights }
+    for (let i = 0; i < count; i++) {
+      if (tennis) panels.push((i + 0.02) / count, (i + 0.98) / count)
+      else if (y !== d || y > 0 || i === 0 || i === count - 1)
+        panels.push((i + (i % 3 ? 0.11 : 0.42)) / count, (i + 0.89) / count)
+    }
+    return { x, y, a, d, middle: { x: (x + a) / 2, y: (y + d) / 2 }, rows, panels }
   })
 }
 
 function stands(ctx, b, sides, borders, tennis) {
-  if (!terraces.has(b.sport)) terraces.set(b.sport, terraceLayout(sides))
+  if (!terraces.has(b.sport)) terraces.set(b.sport, terraceLayout(sides, tennis))
   const centre = b.depth({ x: b.w / 2, y: b.h / 2 })
   const rows = []
   const paint = tennis
-    ? ['#1e474e', '#39656b', '#537d7c', '#718677', '#96e4ce']
+    ? ['#1e474e', '#39656b', '#537d7c', '#718677', '#154a45']
     : ['#202f4d', '#37496d', '#506990', '#916055', '#ffb563']
-  for (const { x, y, a, d, middle, rows: tiers, lights } of terraces.get(b.sport)) {
+  for (const { x, y, a, d, middle, rows: tiers, panels } of terraces.get(b.sport)) {
     // Determine the far stands by orientation, independent of the tracked player.
-    if (b.depth(middle) > centre + 1e-6) continue
     const rim = (z, pad) => [borders(z, pad, x, y), borders(z, pad, a, d)]
     const bottom = rim(0, 0)
+    if (b.depth(middle) > centre + 1e-6) {
+      // On the near side expose just the thickness below the apron.
+      if (Math.min(bottom[0].y, bottom[1].y) <= b.height) {
+        const base = rim(-0.46, 0)
+        shape(ctx, [bottom[0], bottom[1], base[1], base[0]], tennis ? '#103c40' : '#182942')
+      }
+      continue
+    }
     if (Math.max(bottom[0].y, bottom[1].y) < 0) continue
     const rear = rim(8, 10)
     shape(ctx, [bottom[0], bottom[1], rear[1], rear[0]], tennis ? '#112f39' : '#101b32')
@@ -100,9 +115,10 @@ function stands(ctx, b, sides, borders, tennis) {
     const top = rim(1.1, 0)
     shape(ctx, [top[0], top[1], bottom[1], bottom[0]], tennis ? '#083734' : '#162a49')
     shape(ctx, top, null, tennis ? '#488b83' : '#5687aa', b.scale * 0.07)
-    rows.push({ p, q, shades: { 4: lights } })
+    rows.push({ p, q, shades: { 4: panels } })
   }
   if (!rows.length) return
+  const panelWidth = tennis ? 0.56 : 0.15
   for (let k = 0; k < paint.length; k++) {
     ctx.beginPath()
     for (const { p, q, shades } of rows) {
@@ -128,7 +144,7 @@ function stands(ctx, b, sides, borders, tennis) {
       ctx.strokeStyle = '#ff9c3826'
       ctx.stroke()
     }
-    ctx.lineWidth = Math.max(1, b.scale * (k === 4 ? 0.15 : 0.28))
+    ctx.lineWidth = Math.max(1, b.scale * (k === 4 ? panelWidth : 0.28))
     ctx.strokeStyle = paint[k]
     ctx.stroke()
   }
@@ -221,6 +237,107 @@ function surfaceColors(b, tennis) {
   return b.real ? ['#173673', '#3267bf', '#234888'] : ['#185082', '#207cbc', '#18558e']
 }
 
+// One fixed sideline, in court metres. Fade the furniture as the camera
+// crosses behind it so its raised silhouette never sweeps across play.
+function courtside(ctx, b, uv, tennis) {
+  const behind = Math.abs(b.bearing) - 90
+  const fadeDegrees = 14
+  if (behind >= fadeDegrees) return
+  const x = b.w / 2
+  // Keep ladder feet and shadows beyond the 2.9 m and 1.4 m tracking margins.
+  const y = tennis ? -3.8 : -2.26
+  const edge = behind > 0 ? y - 0.7 : y + 1
+  const left = uv(0, edge),
+    right = uv(b.w, edge)
+  if (Math.max(left.y, right.y) < 0) return
+  if (behind > 0) {
+    ctx.save()
+    ctx.globalAlpha *= 1 - behind / fadeDegrees
+  }
+  const pt = (u, v, z = 0) => uv(x + u, y + v, z)
+  const face = (color, ...points) => shape(ctx, points, color)
+  const shadow = (u, r, depth, back = -0.35) =>
+    face('#03152657', pt(u - r, back), pt(u + r, back), pt(u + r + 0.32, depth), pt(u - r + 0.04, depth))
+  // Horizontal slab with a shaded fascia and the end facing the lens.
+  const slab = (u, r, back, front, z, thick, top, trim) => {
+    const a = pt(u - r, back, z),
+      d = pt(u + r, back, z),
+      p = pt(u - r, front, z),
+      q = pt(u + r, front, z)
+    const l = pt(u - r, front, z - thick),
+      h = pt(u + r, front, z - thick)
+    if ((p.x - a.x) * (l.y - p.y) > (p.y - a.y) * (l.x - p.x))
+      face('#102c39', a, p, l, pt(u - r, back, z - thick))
+    if ((q.x - d.x) * (h.y - q.y) < (q.y - d.y) * (h.x - q.x))
+      face('#102c39', d, q, h, pt(u + r, back, z - thick))
+    face(trim, p, q, h, l)
+    face(top, a, d, q, p)
+  }
+  if (tennis) {
+    const frame = b.real ? '#97b5ae' : '#acd1ba'
+    const rail = (a, d, width, color) => shape(ctx, [a, d], null, color, width * a.k)
+    for (const u of [-3.9, 3.9]) {
+      shadow(u, 1.41, 0.63)
+      for (const leg of [u - 1.05, u + 1.05]) rail(pt(leg, 0.18), pt(leg, 0.18, 0.46), 0.17, ink)
+      slab(u, 1.4, -0.45, -0.28, 0.99, 0.54, frame, '#42776f')
+      slab(u, 1.4, -0.3, 0.32, 0.5, 0.15, frame, '#204b50')
+    }
+    shadow(0, 0.71, 0.89, -0.55)
+    // Splayed ladder below the chair, with the rungs aligned to the rails.
+    for (const sign of [-1, 1]) {
+      rail(pt(sign * 0.56, -0.48, 0.52), pt(sign * 0.46, 0.41, 1.36), 0.09, '#336262')
+      rail(pt(sign * 0.58, -0.54), pt(sign * 0.4, -0.26, 2.67), 0.14, '#64928c')
+      rail(pt(sign * 0.62, 0.76), pt(sign * 0.4, 0.29, 1.77), 0.12, frame)
+    }
+    for (const t of [0.2, 0.4, 0.6, 0.8]) {
+      const step = (sign) => pt(sign * (0.62 - t * 0.22), 0.76 - t * 0.47, t * 1.77)
+      rail(step(-1), step(1), 0.11, '#80a9a1')
+    }
+    slab(0, 0.51, -0.42, 0.41, 1.79, 0.21, frame, ink)
+    slab(0, 0.43, -0.41, -0.2, 2.39, 0.6, frame, '#346d67')
+    slab(0, 0.76, -0.6, 0.72, 2.8, 0.16, b.real ? '#84ac99' : '#9bc09d', '#244d4d')
+    face('#214d513f', pt(-0.76, -0.6, 2.8), pt(0.76, -0.6, 2.8), pt(0.76, -0.1, 2.8), pt(-0.76, -0.1, 2.8))
+  } else {
+    const fabric = b.real ? '#54677d' : '#55759a'
+    const cushion = b.real ? '#8390a0' : '#89a5b8'
+    for (const u of [-8, 8]) {
+      shadow(u, 3.56, 0.76)
+      slab(u, 3.5, -0.17, 0.41, 0.45, 0.35, cushion, '#112641')
+    }
+    // Draw the individual padded backs in one path for both bench rows.
+    const line = (p) => ctx.lineTo(p.x, p.y)
+    ctx.beginPath()
+    for (const u of [-8, 8]) {
+      for (let i = 0; i < 10; i++) {
+        const a = u - 3.46 + i * 0.7
+        const p = pt(a, -0.12, 0.45)
+        ctx.moveTo(p.x, p.y)
+        line(pt(a, -0.26, 0.98))
+        line(pt(a + 0.11, -0.28, 1.1))
+        line(pt(a + 0.5, -0.28, 1.1))
+        line(pt(a + 0.61, -0.26, 0.98))
+        line(pt(a + 0.61, -0.12, 0.45))
+        ctx.closePath()
+      }
+    }
+    ctx.fillStyle = fabric
+    ctx.fill()
+    shadow(0, 3.12, 0.85)
+    slab(0, 3.05, -0.07, 0.64, 0.88, 0.82, '#52637b', '#324c69')
+    for (const u of [-1, 1]) shape(ctx, [pt(u, 0.64, 0.1), pt(u, 0.64, 0.87)], null, '#182f48', b.scale * 0.07)
+    slab(0, 3.12, -0.13, 0.73, 0.98, 0.15, cushion, '#b67a4a')
+    for (const u of [-1.65, 0, 1.65])
+      face(
+        '#142638',
+        pt(u - 0.36, 0.21, 0.98),
+        pt(u + 0.36, 0.21, 0.98),
+        pt(u + 0.36, 0.35, 1.4),
+        pt(u - 0.36, 0.35, 1.4)
+      )
+  }
+  if (behind > 0) ctx.restore()
+}
+
 function surface(ctx, b) {
   const { w, h, scale, project } = b
   const tennis = b.sport === 'tennis'
@@ -293,7 +410,10 @@ function surface(ctx, b) {
         )
   )
   const big = rect(-mx + 0.28, -my + 0.27, w + mx - 0.28, h + my - 0.27)
-  shape(ctx, big, null, '#c0eee75c', scale * 0.04, true)
+  if (b.playback) {
+    shape(ctx, big, null, '#03152837', scale * 0.36, true)
+    courtside(ctx, b, uv, tennis)
+  } else shape(ctx, big, null, '#c0eee75c', scale * 0.04, true)
   if (!tennis) shape(ctx, rect(-0.31, -0.31, w + 0.31, h + 0.31), b.playback ? '#e7a255' : '#f0c68e')
   const court = rect(0, 0, w, h)
   shape(ctx, court, gradient(ctx, uv(-3, 3), court[2], ...surfaceColors(b, tennis)))
