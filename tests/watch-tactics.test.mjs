@@ -26,16 +26,32 @@ function interval() {
   return r
 }
 
-function viewer(test, record, reduced = false, motion) {
+function viewer(test, record, reduced = false, motion, render) {
   const { window } = new JSDOM('<article><section></section></article>', {
     pretendToBeVisual: true,
     url: 'https://test.invalid'
   })
   const doc = window.document
   window.matchMedia = () => ({ matches: reduced })
+  let now = 0,
+    serial = 0,
+    reads = 0
+  const pending = new Map()
+  window.performance.now = () => now
+  window.requestAnimationFrame = (cb) => (pending.set(++serial, cb), serial)
+  window.cancelAnimationFrame = (id) => pending.delete(id)
+  function tick(ms) {
+    now = ms
+    for (const [id, cb] of [...pending]) if (pending.delete(id)) cb(ms)
+  }
   const contexts = new WeakMap()
   window.HTMLCanvasElement.prototype.getContext = function () {
-    if (!contexts.has(this)) contexts.set(this, createCanvas(this.width, this.height).getContext('2d'))
+    if (!contexts.has(this)) {
+      const ctx = createCanvas(this.width, this.height).getContext('2d')
+      contexts.set(this, ctx)
+      const draw = ctx.drawImage.bind(ctx)
+      ctx.drawImage = (other, ...args) => draw(contexts.get(other)?.canvas ?? other, ...args)
+    }
     return contexts.get(this)
   }
   const views = []
@@ -50,22 +66,34 @@ function viewer(test, record, reduced = false, motion) {
     },
     miniature(canvas, mode, view) {
       views.push({ ...view, mode })
-      return view.cue.board && '위치 추정'
+      return render ? render(canvas, mode, view) : view.cue.board && '위치 추정'
     }
   })
   const reader = soccerReader(),
     edits = empty()
   const update = (t, options = {}, data = record) =>
-    watch.update(t, (time) => reader(data, edits, time), { playing: true, smooth: false, ...options })
+    watch.update(t, (time) => (++reads, reader(data, edits, time)), { playing: true, smooth: false, ...options })
   const $ = (id) => doc.getElementById('watch' + id)
   const pixels = () => $('Canvas').getContext('2d').canvas.toBuffer('image/png')
-  update(19)
+  update(render ? 17.5 : 19)
   watch.enter(false)
   test.after(() => {
     watch.dispose()
     window.close()
   })
-  return { update, $, pixels, views, watch }
+  return {
+    update,
+    $,
+    pixels,
+    views,
+    watch,
+    tick,
+    pending,
+    window,
+    get reads() {
+      return reads
+    }
+  }
 }
 
 test('에버턴 예시에서 패스가 확정될 때만 연결하고 제안 경로·관측 공백을 제외한다', () => {
@@ -431,4 +459,153 @@ test('짧은 패스도 화살표를 남기고 원과 선은 투영 길이에 맞
   ink(ctx, (x, y) => [x * 4, y * 4], 20)
   assert.ok(Math.max(...radii) <= 4)
   assert.ok(Math.max(...widths) < 4)
+})
+
+const { watchPitch } = await moduleAt(foot, 'pitch.mjs')
+
+function slowReplay(t, mode, manual = false, reduced = false) {
+  const record = interval(),
+    ed = empty()
+  const ui = viewer(
+    t,
+    record,
+    reduced,
+    (cue) => soccerMotion(record, ed, cue),
+    (canvas, camera, view) => watchPitch(canvas, record, ed, camera, view)
+  )
+  const camera = (name) =>
+    ui
+      .$('Views')
+      .querySelector('[data-watch-view="' + name + '"]')
+      .click()
+  camera(mode)
+  if (manual) ui.$('ReviewPreference').click()
+  function frame(i, options = {}) {
+    const time = 29 + i / 60
+    const reads = ui.reads
+    ui.tick(time * 1000)
+    assert.equal(ui.reads, reads)
+    if (i % 15 === 0) ui.update(time, { smooth: true, ...options })
+    assert.ok(ui.pending.size <= 1)
+  }
+  for (let i = -675; i <= 0; i += 15) frame(i)
+  if (manual) {
+    ui.$('Settings').click()
+    ui.$('ReviewManual').click()
+  }
+  assert.match(ui.$('TacticTime').textContent, /앞선 작전/)
+  function pixels() {
+    const canvas = ui.$('Scene').hidden ? ui.$('Canvas') : ui.$('Scene')
+    const ctx = canvas.getContext('2d')
+    return Buffer.from(ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer)
+  }
+  return { ui, frame, pixels, camera, record }
+}
+
+for (const mode of ['flat', 'tilt', 'real'])
+  test('250ms 간격 축구 복기 보간 · ' + mode, (t) => {
+    const { ui, frame, pixels } = slowReplay(t, mode, mode === 'real')
+    let first,
+      changes = 0
+    const reads = ui.reads
+    for (let i = 1; i <= 192; i++) {
+      frame(i)
+      if (i < 13) continue
+      const image = pixels()
+      if (first && !first.equals(image)) changes++
+      first = image
+    }
+    t.diagnostic(mode + ' ' + changes + '/179')
+    assert.ok(changes >= 165)
+    assert.equal(ui.reads - reads, 12)
+    assert.equal(ui.$('Mini').dataset.rendering, mode)
+    if (mode !== 'flat') {
+      const replay = ui.views.filter((v) => v.replay)
+      assert.ok(replay.length > 165)
+      assert.ok(
+        replay.every((v, i) => v.smooth && v.t >= 17.3333 && v.t <= 19.6667 && (!i || v.t >= replay[i - 1].t))
+      )
+    }
+    ui.update(33)
+    assert.ok(ui.$('Tactic').hidden)
+    assert.equal(ui.pending.size, 0)
+  })
+
+test('중단 중 시점 전환과 빠른 갱신도 하나의 복기 시계만 사용한다', (t) => {
+  const { ui, frame, camera } = slowReplay(t, 'tilt')
+  frame(15)
+  const stale = [...ui.pending.values()][0]
+  const reads = ui.reads
+  for (let i = 0; i < 5; i++) {
+    ui.watch.refreshMini()
+    ui.update(29.25, { smooth: true })
+    assert.equal(ui.pending.size, 1)
+  }
+  assert.equal(ui.reads, reads)
+  camera('real')
+  assert.equal(ui.pending.size, 0)
+  const count = ui.views.length
+  stale(29400)
+  assert.equal(ui.views.length, count)
+  for (const [i, mode] of ['real', 'follow', 'flat', 'tilt'].entries()) {
+    if (i) camera(mode)
+    frame(30 + 15 * i)
+    assert.equal(ui.$('Mini').dataset.rendering, mode)
+    assert.equal(ui.pending.size, 1)
+    assert.match(ui.$('TacticTime').textContent, /앞선 작전/)
+  }
+  const before = ui.reads
+  for (let i = 1; i <= 30; i++) {
+    const time = 30.25 + i / 60
+    ui.tick(time * 1000)
+    ui.update(time, { smooth: true, sampleAt: Math.floor(time * 6) / 6, liveMap: () => null })
+    assert.ok(ui.pending.size <= 1)
+  }
+  assert.ok(ui.reads - before < 12)
+})
+
+test('복기 중단 뒤 남아 있던 콜백이 현재 화면을 덮지 못한다', (t) => {
+  for (const stop of [
+    (ui) => ui.update(29.25, { playing: false }),
+    (ui) => ui.$('ReviewPlay').click(),
+    (ui) => ui.$('ReviewAuto').click(),
+    (ui) => ui.$('MapToggle').click(),
+    (ui) => ui.update(29.5, { discontinuity: true }),
+    (ui) => ui.update(29.5, {}, interval()),
+    (ui, record) => {
+      record.frames.find((f) => f.t === 29.5).scene++
+      ui.update(29.5)
+    },
+    (ui, record) => {
+      Object.assign(
+        record.frames.find((f) => f.t === 29.5),
+        { period: '후반', clock: '39:59', clockAt: 29.5 }
+      )
+      ui.update(29.5)
+    },
+    (ui) => ui.update(29.5, { endLabel: '분석 구간 끝' }),
+    (ui) => {
+      const doc = ui.window.document
+      Object.defineProperty(doc, 'hidden', { value: true })
+      doc.dispatchEvent(new ui.window.Event('visibilitychange'))
+    },
+    (ui) => ui.watch.reset(true),
+    (ui) => ui.watch.dispose()
+  ]) {
+    const { ui, frame, pixels, record } = slowReplay(t, 'real')
+    frame(15)
+    const stale = [...ui.pending.values()][0]
+    stop(ui, record)
+    assert.equal(ui.pending.size, 0, String(stop))
+    const image = pixels(),
+      calls = ui.views.length
+    stale(29400)
+    assert.equal(ui.views.length, calls)
+    assert.ok(pixels().equals(image))
+  }
+  const { ui, frame, pixels } = slowReplay(t, 'tilt', false, true)
+  const still = pixels()
+  frame(15)
+  assert.equal(ui.pending.size, 0)
+  assert.ok(still.equals(pixels()))
 })

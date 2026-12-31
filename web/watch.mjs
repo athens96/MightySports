@@ -7,7 +7,8 @@ import { broadcastWait, lacking, plainCaption, plainPhase, pointedPlayer, rowNam
 import { layoutPanel, watchLayout } from './watch-layout.mjs'
 import { watchNotes } from './watch-notes.mjs'
 import { voicePanel } from './watch-voice.mjs'
-import { frameGap, tweenWatchMap, soccerTactic, tacticInk, tacticArea, watchScene, watchRadar, followPointed, labelOverlap, motionBoard, questionBoard, sameField, deskComparison, deskPlayers, comparisonArea, comparisonStart, routeOverlay } from './watch-map.mjs'
+import { miniClock } from './watch-motion.mjs'
+import { drawWatchMap, frameGap, tweenWatchMap, soccerTactic, tacticInk, tacticArea, watchScene, watchRadar, followPointed, labelOverlap, motionBoard, questionBoard, sameField, deskComparison, deskPlayers, comparisonArea, comparisonStart, routeOverlay } from './watch-map.mjs'
 
 const svg = (path) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`
 const stand = svg('M2 13h5l3-9 4 16 3-10 2 3h3')
@@ -910,8 +911,8 @@ function tacticClip(cue, play, motion) {
 
 function replayFrame(clip, progress) {
   const {play, still, rows} = clip
-  if (!rows || progress>=1) return {still,drawTactics:tacticInk(play,progress)}
-  const time = rows[0].t + (rows.at(-1).t-rows[0].t)*progress
+  if (!rows) return {still,drawTactics:tacticInk(play,progress)}
+  const time = Math.min(rows.at(-1).t,rows[0].t + (rows.at(-1).t-rows[0].t)*progress)
   const index = rows.findLastIndex(f=>f.t<=time)
   const a = rows[index], b = rows[index+1]
   const board = !b || time===a.t ? a.board : tweenWatchMap(a,b,(time-a.t)/(b.t-a.t),.34)
@@ -948,7 +949,7 @@ function tacticView($, text, motion, refresh) {
     $('Tactic').hidden = $('ReviewTools').hidden = true
     $('ReviewManual').disabled = true
   }
-  function present(cue, enabled, playing, reduced) {
+  function present(cue, enabled, playing) {
     const safe = enabled && !cue.gapped && !cue.delayed && !cue.leadIn && cue.scene != null
     const stop = safe && cue.wait && !cue.board && (!cue.obscured || cue.idle==='outside') && cue.reviewBreak
     const field = safe && !cue.wait && !cue.obscured && !cue.inconclusive && cue.board?.players?.length &&
@@ -985,9 +986,7 @@ function tacticView($, text, motion, refresh) {
     text('TacticNote', play?.note)
     if (!play) return {}
     $('Tactic').dataset.kind = play.wall ? 'wall' : play.passes.length ? 'pass' : 'run'
-    if (!replay) return {drawTactics:tacticInk(play)}
-    const progress = reduced || replay.paused ? 1 : Math.min(1,(cue.t-replay.t)/3.4)
-    return replayFrame(replay.clip,progress)
+    return replay ? {replay} : {drawTactics:tacticInk(play)}
   }
   return {present, clear, get reviewing() {return !!replay}}
 }
@@ -1119,6 +1118,12 @@ export function createWatch({
   const pointing = () => (pointed?.shown ? pointed : null)
   const radar = watchRadar(win, $('Canvas'), () => mini.camera === 'follow', pointing, () => mini.automatic)
   const sceneView = watchScene(win, $('Scene'), miniature, pointing)
+  const replayClock = sport === 'soccer' && miniClock(win,$('Mini'))
+  let replayTick
+  function stopReplay() {
+    if (replayTick) replayClock.reset()
+    replayTick = null
+  }
   const mini = miniControls($, text, sport, () => {
     radar(null, false)
     updateMap()
@@ -1469,6 +1474,7 @@ export function createWatch({
   doc.addEventListener('keydown', onKey)
   function dispose() {
     disposed=true
+    stopReplay()
     if (tactics) tactics.clear()
     audio.dispose()
     shared.dispose()
@@ -2167,6 +2173,7 @@ export function createWatch({
     if(Number.isFinite(source?.options.startTime) && source.options.seekable!==false)seek?.(source.options.startTime)
   })
   function clear() {
+    stopReplay()
     if (tactics) tactics.clear()
     clearConversation()
     audio.resetEvidence()
@@ -2694,6 +2701,39 @@ export function createWatch({
     const named=from && pointedPlayer(lines,story ? {...from,playStory:story} : from,sport)
     pointed=followPointed(named,from,cue,pointed)
   }
+  // Drive both cameras from one received interval. Only the mini pitch
+  // is redrawn between source ticks, never commentary or the media clock.
+  function showReplay(replay, time, mode, playing, reduced) {
+    const {clip,t,paused} = replay
+    const moving = playing && !paused && !reduced
+    const previous = replayTick
+    if (previous?.replay !== replay) {
+      stopReplay()
+      lastMap = null
+      sceneView.reset()
+      radar(null,false)
+      $('Map').classList.remove('sv-current-map','sv-image-view','sv-recent-map','sv-cue-map')
+      displayDirection('MapDirection',null)
+      $('Canvas').setAttribute('aria-label','앞선 작전 · '+instant(clip.play.at))
+    }
+    const same = previous?.replay === replay && previous.mode === mode && previous.reduced === reduced
+    if (same && previous.time === time && previous.moving === moving) return
+    const delta = same && moving && previous.moving ? time-previous.time : 0
+    replayTick = {replay,time,mode,moving,reduced}
+    replayClock.present(time, delta, fraction => {
+      const elapsed = time - delta*(1-fraction) - t
+      const progress = reduced || paused ? 1 : Math.min(1,Math.max(0,elapsed/3.4))
+      const {still,drawTactics} = reduced || paused
+        ? {still:clip.still, drawTactics:tacticInk(clip.play)}
+        : replayFrame(clip,progress)
+      const caption = mode !== 'flat' && miniature && sceneView.show(mode, {
+        t:still.t, cue:still, playing:moving, smooth:moving && !!clip.rows, focus, drawTactics, replay:true
+      })
+      mini.display(true,true,'',caption ? mode : '')
+      if (!caption) drawWatchMap($('Canvas'),{...still,drawTactics},{area:still.tacticArea})
+      mapCaption(!caption && still.tacticArea.scale ? '앞선 위치 추정 · 확대' : '앞선 위치 추정')
+    })
+  }
   function updateMap() {
     const cue = current || {}
     const playing = Boolean(source?.options.playing && !source.options.endLabel && !doc.hidden && !suspended)
@@ -2749,24 +2789,11 @@ export function createWatch({
     // queue. A pitch or a run can be visible before a call is confirmed.
     const mode = mini.camera
     const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const {still,drawTactics} = tactics ? tactics.present(cue,
+    const {replay,drawTactics} = tactics ? tactics.present(cue,
       visible && source && !suspended && !anchor && !hold && !doc.hidden && !source.options.endLabel &&
-      !logOpen && !whyOpen && level !== 'off' && cue.t <= source.t, playing, reduced) : {}
-    if (still) {
-      lastMap = null
-      sceneView.reset()
-      const caption = mode !== 'flat' && miniature && sceneView.show(mode, {
-        t:still.t, cue:still, playing:false, smooth:false, focus, drawTactics, replay:true
-      })
-      mini.display(true,true,'',caption ? mode : '')
-      map.classList.remove('sv-current-map','sv-image-view','sv-recent-map','sv-cue-map')
-      displayDirection('MapDirection',null)
-      radar(null,false)
-      if (!caption) radar({...still,drawTactics},false,true)
-      $('Canvas').setAttribute('aria-label','앞선 작전 · '+instant(still.t))
-      mapCaption(!caption && still.tacticArea.scale ? '앞선 위치 추정 · 확대' : '앞선 위치 추정')
-      return
-    }
+      !logOpen && !whyOpen && level !== 'off' && cue.t <= source.t, playing) : {}
+    if (replay) return showReplay(replay,cue.t,mode,playing,reduced)
+    stopReplay()
     const sceneCaption =
       visible &&
       !suspended &&
@@ -2926,7 +2953,8 @@ export function createWatch({
     // Keep both, without running the analysis at the display refresh rate.
     if (
       !options.force &&
-      !current?.reviewBreak && !tactics?.reviewing &&
+      (t === lastTime || (!current?.reviewBreak && !tactics?.reviewing) ||
+        (options.liveMap && Number.isFinite(options.sampleAt))) &&
       !endChanged &&
       !renderingChanged &&
       wasPlaying === options.playing &&

@@ -830,6 +830,8 @@ export function watchScene(win,canvas,miniature,pointing) {
       displayed=time
       return miniature(canvas,mode,{...view,t:time,pointed:view.replay ? null : pointing()})
     }
+    // Replay frames are already paced by the shared 2D/3D replay clock.
+    if (view.replay) return draw(t)
     // Baseball receives a separate delayed stream from LiveScene, including
     // new frames while the scoreboard clock stands still.
     if(!smooth || cue.sport==='baseball' || !cue.board || cue.obscured || cue.gapped ||
