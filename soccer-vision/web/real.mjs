@@ -21,40 +21,71 @@ export function broadcastCamera(w, h, { ball, players, pointed, owner }, previou
   x = clamp(weight ? x / weight : (previous?.x ?? 52.5), 5, 100)
   y = clamp(weight ? y / weight : (previous?.y ?? 34), 7, 61)
   let span = target ? clamp(24 + (key ? Math.hypot(key[7] - x, key[8] - y) : 0), 24, 40) : 42
-  // In a crowded penalty area show the mouth of the goal and the line
-  // of defenders together. This is a crop only, not a set-piece verdict.
-  const end = target && target[0] < 52.5 ? 0 : 105
-  const insideBox = rows.filter((a) => Math.abs(a[7] - end) < 21 && Math.abs(a[8] - 34) < 17)
-  if (!route && target && Math.abs(target[0] - end) < 32 && insideBox.length >= 5) {
-    const sign = end ? -1 : 1
-    const distance = clamp((target[0] - end) * sign, 15, 32)
-    x = end + sign * (distance * 0.5 + 0.8)
-    y = (34 + target[1]) * 0.5
-    span = clamp(distance * 1.18 + 8 + Math.abs(34 - target[1]) * 0.23, 29, 52)
+  // Keep the goal in the crop for a group in the box, even after the
+  // ball has passed it. The posts are geometry, never tracking samples.
+  const goal = [0, 105].find((end) => {
+    const near = (x, y) => Math.abs(x - end) <= 22 && Math.abs(y - 34) <= 19
+    return (
+      route?.filter(([u, v]) => near(u, v)).length >= 2 ||
+      (target && Math.abs(target[0] - end) < 32 && rows.filter((a) => near(a[7], a[8])).length >= 5)
+    )
+  })
+  let setup
+  let anchors = route
+  if (goal != null) {
+    // Preserve the original owner's framing through a short release. Use
+    // only their current track and discard it on a cut or disappearance.
+    const prior = previous?.setup
+    const retained = prior?.goal === goal && prior.remaining > dt && rows.find((a) => a[0] === prior.id)
+    const current = rows.find((a) => a[0] === owner)
+    if (retained || current) {
+      setup =
+        retained && current !== retained
+          ? { ...prior, remaining: prior.remaining - dt }
+          : { goal, id: current[0], remaining: 1.15 }
+    }
+    anchors = [...(route ?? []), [goal, 30.34], [goal, 37.66]]
+    if (target) anchors.push(target)
+    if (setup) anchors.push((retained || current).slice(7))
   }
-  if (route) {
-    const xs = route.map((a) => a[0]),
-      ys = route.map((a) => a[1])
+  if (anchors) {
+    const xs = anchors.map((a) => a[0]),
+      ys = anchors.map((a) => a[1])
     x = (Math.min(...xs) + Math.max(...xs)) / 2
     y = (Math.min(...ys) + Math.max(...ys)) / 2
     const yaw = (52.5 - x) * 0.006
-    span = 26
-    for (const [u, v] of route) {
+    if (goal != null) {
+      const back = goal === 0 ? -2.3 : 107.3
+      anchors.push([back, 30.34], [back, 37.66])
+    }
+    span = goal == null ? 26 : 30
+    for (const [u, v] of anchors) {
       const right = (u - x) * Math.cos(yaw) + (v - y) * Math.sin(yaw)
       const depth = (v - y) * Math.cos(yaw) - (u - x) * Math.sin(yaw)
-      span = Math.max(span, (Math.max(Math.abs(right) / 0.41, Math.abs(depth) / 0.47) * 84) / (84 - 0.88 * depth))
+      span = Math.max(span, (Math.max(Math.abs(right) / 0.4, Math.abs(depth) / 0.46) * 84) / (84 - 0.88 * depth))
     }
   }
   if (previous) {
-    const pan = -Math.expm1(-dt / 0.19)
+    // Bound travel and zoom in fractions of the visible width per second.
+    const distance = Math.hypot(x - previous.x, y - previous.y)
+    const pan = Math.min(-Math.expm1(-dt / 0.19), (previous.span * 0.85 * dt) / Math.max(0.001, distance))
     x = previous.x + (x - previous.x) * pan
     y = previous.y + (y - previous.y) * pan
-    span = previous.span + (span - previous.span) * -Math.expm1(-dt / 0.4)
+    const zoom = Math.log(span / previous.span) * -Math.expm1(-dt / 0.4)
+    span = previous.span * Math.exp(clamp(zoom, -dt * 0.9, dt * 0.9))
   }
-  // Keep fast switches of play inside the safe area even during the pan.
-  if (ball && !route) {
-    x = clamp(x, ball[0] - span * 0.365, ball[0] + span * 0.365)
-    y = clamp(y, ball[1] - span * 0.32, ball[1] + span * 0.32)
+  // Fit the visible ball after smoothing, in lens space. Scale only the
+  // offset that would carry it outside the inset, not the whole viewport.
+  for (let i = 0; ball && i < 3; i++) {
+    const yaw = (52.5 - x) * 0.006
+    const dx = ball[0] - x,
+      dy = ball[1] - y
+    const side = dx * Math.cos(yaw) + dy * Math.sin(yaw)
+    const depth = dy * Math.cos(yaw) - dx * Math.sin(yaw)
+    const limit = Math.max(Math.abs(side) / 0.41, Math.abs(depth) / 0.47) / span + (0.88 * depth) / 84
+    if (limit <= 1) break
+    x = ball[0] - dx / limit
+    y = ball[1] - dy / limit
   }
   const yaw = (52.5 - x) * 0.006
   const c = Math.cos(yaw),
@@ -76,7 +107,7 @@ export function broadcastCamera(w, h, { ball, players, pointed, owner }, previou
     headings.set(id, angle)
     return angle
   }
-  project.framing = { x, y, span, headings }
+  project.framing = { x, y, span, headings, setup }
   return project
 }
 

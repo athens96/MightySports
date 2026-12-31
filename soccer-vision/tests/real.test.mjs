@@ -7,6 +7,7 @@ import { empty } from '../web/match.mjs'
 import { broadcastCamera } from '../web/real.mjs'
 import { drawPitch, watchPitch } from '../web/pitch.mjs'
 import { soccerReader } from '../web/commentary.mjs'
+import { liveWall } from '../web/tactics.mjs'
 import { miniControls, miniMarkup } from '../../web/watch-mini.mjs'
 
 const example = () => JSON.parse(readFileSync(new URL('../web/kick.json', import.meta.url)))
@@ -241,4 +242,79 @@ test('공 쪽으로 돌아설 때 짧은 회전 방향을 택하고 멈춘 시�
   assert.ok(turning > 0 && turning < 0.2)
   assert.equal(lens(b, 0).facing(8, Math.PI), turning)
   assert.equal(lens().facing(8, Math.PI), Math.PI)
+})
+
+test('프리킥 60Hz 연속 재생에서 수비벽을 그릴 때도 양쪽 기둥, 키커와 공을 놓치지 않는다', () => {
+  const r = example(),
+    e = empty(),
+    c = canvas(),
+    read = soccerReader()
+  let frames = 0,
+    lastPost
+  for (let tick = 144; tick <= 234; tick++) {
+    const t = tick / 60,
+      cue = read(r, e, t)
+    const wall = liveWall(r, e, t)?.wall
+    const frame = r.frames.findLast((f) => f.t <= t)
+    const drawTactics = (ctx, project) => {
+      if (!wall) return
+      frames++
+      assert.equal(wall.points.length, 3)
+      const kicker = frame.p.find((p) => p[0] === wall.taker)
+      const points = [[0, 30.34, 2.44], [0, 37.66], [-2.3, 30.34], kicker.slice(7), ...wall.points]
+      if (cue.board?.ball) points.push(cue.board.ball)
+      for (const q of points) {
+        const [x, y] = project(...q)
+        assert.ok(x >= 12 && x <= 330 && y >= 12 && y <= 210, t + 's ' + q + ' → ' + [x, y])
+      }
+      const post = project(0, 34)[0]
+      if (lastPost != null) assert.ok(Math.abs(post - lastPost) < 3, t + 's')
+      lastPost = post
+    }
+    drawTactics.anchors = wall?.points
+    watchPitch(c, r, e, 'real', { t, cue, smooth: true, drawTactics })
+  }
+  assert.ok(frames >= 68)
+})
+
+test('갑자기 먼 전술 지점이 들어와도 카메라는 서서히 이동하고 빠른 공은 화면 안에 남는다', () => {
+  const aim = (previous, ball, route) =>
+    broadcastCamera(342, 222, { players: [], ball }, previous?.framing, 1 / 60, route)
+  let camera = aim(
+    null,
+    [24, 31],
+    [
+      [24, 31],
+      [30, 33]
+    ]
+  )
+  for (let i = 0; i < 60; i++) {
+    const prior = camera
+    camera = aim(
+      prior,
+      [24, 31],
+      [
+        [24, 31],
+        [101, 66]
+      ]
+    )
+    const [x, y, k] = camera(24, 31)
+    const [a, b, zoom] = prior(24, 31)
+    assert.ok(Math.hypot(a - x, b - y) < 8)
+    assert.ok(Math.abs(k / zoom - 1) < 0.03)
+    assert.ok(x >= 12 && x <= 330 && y >= 12 && y <= 210)
+  }
+  for (const ball of [
+    [103, 65],
+    [4, 2],
+    [105, 0],
+    [0, 68]
+  ]) {
+    camera = aim(camera, ball, [
+      [44, 28],
+      [56, 30]
+    ])
+    const [x, y] = camera(...ball)
+    assert.ok(x >= 12 && x <= 330 && y >= 12 && y <= 210)
+  }
 })
