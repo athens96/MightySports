@@ -12,6 +12,7 @@ import package
 WATCH_MODULES = {
     "web/watch-plays.mjs",
     "web/court-poses.mjs",
+    "web/court-tennis-display.mjs",
     "baseball-vision/broadcast/public/park-pose.mjs",
     "baseball-vision/broadcast/public/park-uniform.mjs",
 }

@@ -233,6 +233,7 @@ REQUIRED = MEDIA | WATCH_CLIENTS | WATCH_CHECKS | {
             "summary",
             "stabilize",
             "tennis",
+            "tennis-display",
         )
     ),
     "tools/court-report.mjs",

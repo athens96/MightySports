@@ -220,6 +220,7 @@ def test_workspace_local_documents_and_import_graph(request_local, path):
             "/studio/court-hoops.mjs",
             "/studio/court-poses.mjs",
             "/studio/court-tennis.mjs",
+            "/studio/court-tennis-display.mjs",
             "/studio/court.css",
         } <= seen
         for img in ("/studio/hoops.svg", "/studio/racket.svg"):
