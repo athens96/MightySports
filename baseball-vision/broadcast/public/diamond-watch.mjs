@@ -15,6 +15,13 @@ const ready = e => Math.max(e.ms, e.confirmed ?? 0, motionEnd(e))
 const has = (e, signal) => e.signals?.includes(signal)
 const opposite = side => side === 'away' ? 'home' : side === 'home' ? 'away' : ''
 
+// Compare in seconds so an exact ms/1000 survives the round trip, while a
+// playback clock even one floating-point step earlier uses the prior sample.
+function sourceMillis(t) {
+  const ms = Math.round(t * 1000)
+  return ms / 1000 > t ? ms - 1 : ms
+}
+
 function field(card, ms, attack, minRange=44, smooth=false) {
   return sceneBoard(card,ms,attack,replayScene(card.events,ms,{smooth}),minRange)
 }
@@ -80,7 +87,7 @@ function plateObservation(c,events,scene,ms) {
 
 function playMotion(cue, actions, index, {smooth=false}={}) {
   if (!cue.tracked?.length) return []
-  const until = Math.floor((cue.captured ?? cue.t)*1000+1e-5)
+  const until = sourceMillis(Math.min(cue.captured ?? cue.t, cue.t ?? cue.captured))
   const events = actions.filter(e=>cue.tracked.includes(e.id) && ready(e)<=until &&
     e.review!=='reject' && !index.blocked(e))
   if(!events.length) return []
@@ -514,7 +521,7 @@ export function diamondWatch(record) {
     return !card || card.start<=repeated.time
   }
   function readCue(t,focus,timeline) {
-    const ms=Math.floor(t * 1000 + 1e-5)
+    const ms=sourceMillis(t)
     const at=index.at(ms)
     const stop=latest(index.stops,'start',ms)
     const c={ t, at:t, start:t, sport:'baseball', sides, side:focus || at.side || '',
@@ -544,7 +551,7 @@ export function diamondWatch(record) {
       if(value.wait && index.spanAt(ms)?.kind==='active')value.soft=true
     }
     if (!value.wait && value.priority<3 && at.side) {
-      const when=index.at(Math.round(value.at*1000))
+      const when=index.at(sourceMillis(value.at))
       const duel=when.side===at.side && plateDuel(when)
       if(duel)value.duel=duel
     }
@@ -558,7 +565,7 @@ export function diamondWatch(record) {
   function read(t,focus) {
     const c=readCue(t,focus,play)
     if(!c.currentPitch)return c
-    const pitch=priorDelivery(record,actions,index,c,Math.floor(t*1000+1e-5))
+    const pitch=priorDelivery(record,actions,index,c,sourceMillis(t))
     if(!pitch)return c
     for(const smooth of [false,true]) {
       const frame=read.frame(t,smooth)
@@ -577,14 +584,14 @@ export function diamondWatch(record) {
   // Only the original commentary path determines what can be said about a play.
   const tracked = actions.filter((e) => e.review !== 'reject' && e.kind !== 'repeat' && !e.preview)
   read.frame = (t, smooth, live) => {
-    const ms = Math.floor(t * 1000 + 1e-5)
+    const ms = sourceMillis(t)
     const stop = latest(index.stops, 'start', ms)
     if (stop && ms < stop.end) return null
     // A null live sample is a real gap. A recorded replay omits the argument.
     // Allow the short display delay and the independent scoreboard sampling
     // interval, but never bridge a break or keep an old detection indefinitely.
     if (live !== undefined) {
-      if (!live || !Number.isFinite(live.ms) || Math.abs(ms - live.ms) > 3 * displayDelay) return null
+      if (!live || !Number.isFinite(live.ms) || live.ms > ms || ms - live.ms > 3 * displayDelay) return null
       return stop && live.ms < stop.end ? null : live
     }
     if (repeating(ms, stop)) return null

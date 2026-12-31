@@ -47,7 +47,12 @@ test('승부 예제 첫 시각에 과거의 관측과 현재 타석을 분리하
     assert.ok(motion.length > 8 && motion.every(f => f.t <= prior.at))
     assert.deepEqual(motion.at(-1).board.trail, prior.board.trail)
     assert.doesNotThrow(() => JSON.stringify(cue))
-    closed(read(t - .001))
+    for (const before of [t - .001, t - 1e-8, t - 1e-12]) {
+      const pending = read(before)
+      closed(pending)
+      assert.equal(pending.currentPitch, undefined)
+    }
+    assert.equal(read(t + 1e-8).reviewBreak, cue.reviewBreak)
     assert.equal(read(t + 4.5).reviewBreak, cue.reviewBreak)
     closed(read(t + 4.501))
     assert.deepEqual(read(t, 'home'), cue)
