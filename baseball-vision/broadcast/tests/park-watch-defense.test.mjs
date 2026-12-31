@@ -106,3 +106,27 @@ test('주루가 계속되면 근접 구도를 되찾고 새 샷에서 1루 구�
   assert.deepEqual(shot.marks[1], [220, 174])
   assert.ok(shot.image.equals(draw(canvas(180), 'follow', first, 96.65).image))
 })
+
+test('외야수가 들어오기 전에도 관측 중심을 따라가며 기존 선수의 화면 이동을 줄인다', () => {
+  for (const [index, times, limit] of [
+    [6, [96.9, 97.033, 97.083, 97.18, 97.3, 97.417, 97.433], 18],
+    [11, [72.783, 72.8, 73, 73.2, 73.3, 73.433, 73.5, 73.583, 73.6], 25]
+  ]) {
+    const reader = clip(index)
+    for (const mode of ['follow', 'real']) {
+      const c = canvas()
+      const views = times.map((t) => draw(c, mode, reader, t))
+      const before = reader.frame(times.at(-2), true)
+      const after = reader.frame(times.at(-1), true)
+      const common = after.people.filter((p) => before.people.some((q) => q.id === p.id))
+      assert.ok(common.length && common.length < after.people.length)
+      for (const p of common) {
+        // Project the same observed point twice to isolate camera motion.
+        const [x, y] = views.at(-2).ground(p.x, p.z)
+        const [u, v] = views.at(-1).ground(p.x, p.z)
+        const shift = Math.hypot((u - x) * c.width / 440, (v - y) * c.height / 300)
+        assert.ok(shift < limit, 'clip' + index + ' ' + mode + ' ' + shift)
+      }
+    }
+  }
+})

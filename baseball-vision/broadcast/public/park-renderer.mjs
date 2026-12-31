@@ -812,8 +812,13 @@ function insideFrame(project, actors, real) {
 // Only the lens survives, never an old point or a prediction of its return.
 function fieldTarget(park, lens, actors, ms, real) {
   const previous = park.target
+  // Follow a displaced group without waiting for the zoom hold to expire.
+  // Measure the new centre in the old view so small grid shifts stay quiet.
+  const [x, y] = previous(lens.ox, 0, lens.focus)
+  const pan = lens.angle === previous.lens.angle && lens.scale <= previous.lens.scale * 1.1 &&
+    Math.hypot(x - lens.cx, y - lens.cy) > H / 5
   // Give a missing fielder 400 ms of playback time to return.
-  if (lens.scale >= previous.lens.scale && insideFrame(previous, actors, real)) {
+  if (!pan && lens.scale >= previous.lens.scale && insideFrame(previous, actors, real)) {
     park.reframeAt ??= ms + 400
     if (ms < park.reframeAt) return previous
   }
