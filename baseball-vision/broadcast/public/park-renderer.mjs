@@ -45,12 +45,17 @@ function perspective(lens) {
   return project
 }
 
+const cameraWeight = (elapsed) => Math.exp(-elapsed / 110)
+
 export function approachCamera(current, goal, elapsed) {
   if (!current || current === goal || elapsed < 0 || elapsed > 250) return goal
   if (!elapsed) return current
+  return interpolateCamera(current, goal, cameraWeight(elapsed))
+}
+
+function interpolateCamera(current, goal, w) {
   const p = current.lens,
     q = goal.lens
-  const w = Math.exp(-elapsed / 110)
   const lens = {}
   let remaining = 0
   for (const key of Object.keys(q)) {
@@ -709,12 +714,8 @@ const openPlate = {
   real: { angle: 196, elev: 17, scale: 25, focus: 8, cy: 181 }
 }
 
-// Use only the visible sample for framing. Never pan ahead to the end of a
-// route. Fixed shots keep the turf cache useful during a pitch or a close play.
-function watchLens(mode, scene, actors, side, relative) {
-  const real = mode === 'real'
-  const wide = mode === 'tilt'
-  const plate =
+function atPlate(actors) {
+  return (
     actors.every((p) => Math.abs(p.x) <= 6 && p.z >= -5 && p.z <= 21) &&
     actors.some(
       (p) =>
@@ -722,6 +723,14 @@ function watchLens(mode, scene, actors, side, relative) {
         p.fromBatter ||
         (!p.role && p.layout !== 'diamond' && p.layout !== 'relative')
     )
+  )
+}
+
+// Use only the visible sample for framing. Never pan ahead to the end of a
+// route. Fixed shots keep the turf cache useful during a pitch or a close play.
+function watchLens(mode, scene, actors, side, relative, plate) {
+  const real = mode === 'real'
+  const wide = mode === 'tilt'
   if (plate) {
     const opening = side === 0 ? openPlate[mode] : undefined
     const angle = opening?.angle ?? (real ? 180 + 27 * side : (wide ? 26 : 58) * side)
@@ -775,8 +784,8 @@ function watchLens(mode, scene, actors, side, relative) {
 
 // Account for elevated balls and edge-of-frame runners. Quantise the
 // correction to avoid a small zoom on every sample of the same flight.
-function framedLens(mode, scene, actors, side, relative) {
-  const lens = watchLens(mode, scene, actors, side, relative)
+function framedLens(mode, scene, actors, side, relative, plate) {
+  const lens = watchLens(mode, scene, actors, side, relative, plate)
   const project = perspective(lens)
   let fit = 1
   for (const p of actors) {
@@ -790,6 +799,50 @@ function framedLens(mode, scene, actors, side, relative) {
   }
   if (fit < 1) lens.scale *= Math.max(0.1, Math.floor(fit * 10) / 10)
   return lens
+}
+
+function insideFrame(project, actors, real) {
+  return actors.every((p) => {
+    const [x, y, k] = project(p.x, p.y, p.z)
+    return x >= 18 && x <= W - 18 && y >= (p.role ? watchSize(k, real) + 5 : 13) && y <= H - 18
+  })
+}
+
+// Keep the last wider composition through short gaps in field tracking.
+// Only the lens survives, never an old point or a prediction of its return.
+function fieldTarget(park, lens, actors, ms, real) {
+  const previous = park.target
+  // Give a missing fielder 400 ms of playback time to return.
+  if (lens.scale >= previous.lens.scale && insideFrame(previous, actors, real)) {
+    park.reframeAt ??= ms + 400
+    if (ms < park.reframeAt) return previous
+  }
+  park.reframeAt = undefined
+  return perspective(lens)
+}
+
+// Advance just far enough along the camera move to include a newly
+// detected player or ball. The final framing is the safe fallback.
+function fieldTransition(current, target, elapsed, actors, real) {
+  if (current === target) return target
+  // A wide-to-base change can span several doublings. Ease back in at
+  // most one doubling per 200 ms, without delaying a necessary zoom out.
+  const zoom = Math.log2(target.lens.scale / current.lens.scale)
+  const weight = Math.max(cameraWeight(elapsed), zoom > 0 ? 1 - elapsed / (200 * zoom) : 0)
+  const next = elapsed ? interpolateCamera(current, target, weight) : current
+  if (next === target || insideFrame(next, actors, real)) return next
+  let safe = target
+  // Six bisections bound the excess move to 1/64 of the remaining path.
+  let lo = 0, hi = 1
+  for (let i = 0; i < 6; i++) {
+    const w = (lo + hi) / 2
+    const candidate = interpolateCamera(next, target, w)
+    if (insideFrame(candidate, actors, real)) {
+      safe = candidate
+      lo = w
+    } else hi = w
+  }
+  return safe
 }
 
 function watchSample(frame) {
@@ -985,13 +1038,24 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
   // A frame without shot provenance cannot establish the opening side.
   // The hitter still uses the current observation for stance and motion.
   const side = uncalibrated ? 1 : reference?.side ?? 0
-  const lens = flat ? null : framedLens(mode, field, actors, side, uncalibrated)
-  const changed = mode !== park.mode || (lens && Object.keys(lens).some((k) => lens[k] !== park.target.lens[k]))
-  if (changed) park.target = flat ? flatPark() : perspective(lens)
-  let next = continuing && side === park.side && (elapsed || !changed)
-    ? approachCamera(park.project, park.target, elapsed)
-    : park.target
+  const plate = !flat && atPlate(actors)
+  const lens = flat ? null : framedLens(mode, field, actors, side, uncalibrated, plate)
+  const sameLens = (other) => other && Object.keys(lens).every((k) => lens[k] === other[k])
+  // During a hold the observed framing can differ from the retained target.
+  const move = continuing && side === park.side && (elapsed > 0 || sameLens(park.request))
+  const defense = move && !uncalibrated && !plate && !park.plate
+  const changed = mode !== park.mode || (!flat && !sameLens(park.target.lens))
+  if (defense && changed) {
+    park.target = fieldTarget(park, lens, actors, scene.ms, mode === 'real')
+  } else {
+    park.reframeAt = undefined
+    if (changed) park.target = flat ? flatPark() : perspective(lens)
+  }
+  let next = park.target
+  if (defense) next = fieldTransition(park.project, park.target, elapsed, actors, mode === 'real')
+  else if (move) next = approachCamera(park.project, park.target, elapsed)
   if (
+    !defense &&
     next !== park.target &&
     actors.some((p) => {
       const [x, y] = next(p.x, p.y, p.z)
@@ -1007,7 +1071,7 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
     park.project = next
   }
   Object.assign(park, {
-    mode, smooth, side, uncalibrated, ms: scene.ms, shot: scene.shot, key: reference?.key,
+    mode, smooth, side, uncalibrated, plate, request: lens, ms: scene.ms, shot: scene.shot, key: reference?.key,
     playback: options.playback
   })
   ctx.drawImage(park.floor, 0, 0)
