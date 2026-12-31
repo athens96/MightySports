@@ -1,8 +1,9 @@
-import { visibleEvents } from './observations.mjs'
+import { considered, visibleEvents } from './observations.mjs'
+import { observedTactic } from '../../../web/watch-plays.mjs'
 import { baseballTimeline } from './tactics.mjs'
 import { motionEnd } from './pitcher-tail.mjs'
 import { bases, displayDelay, replayScene } from './park-scene.mjs'
-import { indexReport, hardStops, latest } from './time-index.mjs'
+import { indexReport, hardStops, latest, upper } from './time-index.mjs'
 import { occupied } from './lineup.mjs'
 import { pitchSequence, explainPitches } from './watch-pitches.mjs'
 
@@ -424,6 +425,70 @@ function watchTrack(points) {
   return points
 }
 
+// The lamps can go blank while the new count settles. The score overlay,
+// batter and batting side must remain continuous even across that interval.
+function samePitchWindow(record,index,pitch,row,count,ms) {
+  const {spans,counts,graphics=[]}=record
+  const first=upper(spans,'start',pitch.startMs)-1
+  const start=spans[first]
+  const change=counts[count]
+  // For replay the entire confirmation, not just first sight of the lamps,
+  // must fit the seven-second pitch-to-count window used by pitchBattle.
+  if(start?.countIndex!==count-1 || change.confirmed-pitch.ms>7000 ||
+     ready(pitch)>=change.confirmed)return false
+  for(let i=first;i<spans.length && spans[i].start<=ms;i++) {
+    const s=spans[i]
+    if(s.kind!=='active' || s.event!==start.event || (i>first && spans[i-1].end!==s.start))return false
+    if(s.countIndex==null) {
+      if(s.start<change.at || s.start>=change.confirmed)return false
+    } else if(s.countIndex!==(s.start>=change.confirmed ? count : count-1))return false
+  }
+  const before=index.at(pitch.ms)
+  const consistent=t=>{
+    const r=index.at(t)
+    return !r.final && r.batter===row.batter && r.side===before.side && r.bases===before.bases &&
+      (!r.pitcher || r.pitcher===row.pitcher) &&
+      (r.pitchTally==null || r.pitchTally===row.tally || r.pitchTally===row.tally+1)
+  }
+  if(!consistent(pitch.startMs) || !consistent(ms))return false
+  for(const g of graphics) {
+    if(g.confirmed>ms)continue
+    if(g.confirmed>pitch.startMs && !consistent(g.confirmed))return false
+    if(g.end>pitch.startMs && g.end<=ms && !consistent(g.end))return false
+  }
+  return true
+}
+
+function priorDelivery(record,actions,index,c,ms) {
+  const row=c.currentPitch
+  if(record.practice || !c.plate || c.wait || c.board || row.id==null)return
+  const release=Math.round(row.at*1000)
+  const count=index.spanAt(ms).countIndex
+  const previous=record.counts[count-1], change=record.counts[count]
+  let pitch
+  for(const e of actions) {
+    // A lead-in is visible before its description or result is confirmed.
+    // Never resume this break once another action has begun, even on seek.
+    const start=e.startMs??e.ms
+    if(start>ms)continue
+    if(start>=change.at)return
+    if(e.id===row.id) {
+      if(pitch || e.kind!=='pitch' || !considered(e) || e.preview || e.hold ||
+         !Number.isFinite(e.confirmed) || e.confirmed<release || e.ms!==release)return
+      pitch=e
+      continue
+    }
+    if(e.ms<previous.confirmed)continue
+    if(['pitch','repeat','finish'].includes(e.kind))return
+    if(e.ms<release && ready(e)<release)continue
+    // A completed return or isolated flight can precede the count caption.
+    if(e.review==='reject' || e.preview || e.hold || ready(e)>=change.at ||
+       !['return','flight','swing'].includes(e.kind) ||
+       ((e.kind==='swing' || e.related!=null) && e.related!==row.id))return
+  }
+  if(pitch && samePitchWindow(record,index,pitch,row,count,ms))return pitch
+}
+
 export function diamondWatch(record) {
   const { teams = {}, actions:source = [], spans = [], ...rest } = record
   const actions=source.map(e=>{
@@ -448,7 +513,7 @@ export function diamondWatch(record) {
     }
     return !card || card.start<=repeated.time
   }
-  function read(t,focus) {
+  function readCue(t,focus,timeline) {
     const ms=Math.floor(t * 1000 + 1e-5)
     const at=index.at(ms)
     const stop=latest(index.stops,'start',ms)
@@ -462,7 +527,7 @@ export function diamondWatch(record) {
     if (c.state) c.facts.push(c.state)
     if (at.batter) c.facts.push('타석 자막 · ' + at.batter)
     const defence=!!(focus && at.side && focus!==at.side)
-    const card=play(ms)
+    const card=timeline(ms)
     if(repeating(ms,stop,card))
       return {...c,wait:'반복 화면 의심'}
     c.situation = c.state
@@ -488,6 +553,25 @@ export function diamondWatch(record) {
       value.facts.push('실제 타격 영상에 가상 선수·카운트·결과를 입힌 연습 자료입니다.')
     }
     return value
+  }
+  let past
+  function read(t,focus) {
+    const c=readCue(t,focus,play)
+    if(!c.currentPitch)return c
+    const pitch=priorDelivery(record,actions,index,c,Math.floor(t*1000+1e-5))
+    if(!pitch)return c
+    for(const smooth of [false,true]) {
+      const frame=read.frame(t,smooth)
+      if(!frame || frame.people.length || frame.ball.length)return c
+    }
+    // Independent timeline and no recursive review lookup. A seek or a new
+    // count must never inherit a previous board or the live cue's evidence.
+    past ??= baseballTimeline(actions,spans)
+    const prior=readCue(ready(pitch)/1000,focus,past)
+    if(prior.t!==prior.at || prior.scene!==c.scene || prior.plate!==c.plate ||
+       !prior.tracked?.includes(pitch.id) || !['pitch','swing'].includes(prior.playEvidence?.kind) ||
+       !observedTactic(prior))return c
+    return {...c,priorPlay:prior,reviewBreak:'pitch/'+pitch.id}
   }
   // The camera may show positions already observed before a play's result is known.
   // Only the original commentary path determines what can be said about a play.
