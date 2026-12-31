@@ -944,10 +944,11 @@ function previousPitch(cue) {
 // Keep just the last verified action in this continuous source interval.
 // A count change can independently attest to a previous pitch on first entry.
 function observedReviews(motion) {
-  let saved, last, lastStop, since, armed, ink, signature
+  const pitchDelay = 1.1
+  let saved, last, lastStop, since, armed, pitchSince, ink, signature
   const consumed = new Set()
   function reset(newSource = false) {
-    saved = last = lastStop = armed = ink = signature = null
+    saved = last = lastStop = armed = pitchSince = ink = signature = null
     if (newSource) consumed.clear()
   }
   function present(cue, enabled, playing, reduced, recorded, auto, replay) {
@@ -967,7 +968,7 @@ function observedReviews(motion) {
     const field = safe && !cue.wait && b?.players?.some(p=>!p.estimated && !p.obscured) &&
       !b.screen && !b.relative && !b.gapped && !b.obscured && !b.ballEstimated &&
       b.time <= cue.t && cue.t-b.time <= .34 && (baseball || b.ball || play)
-    const gapLimit = stop && stop === lastStop ? 1.5 : .45
+    const gapLimit = stop && stop === lastStop && pitchSince == null ? 1.5 : .45
     const cut = last && (cue.scene !== last.scene || cue.period !== last.period ||
       cue.revision !== last.revision || cue.plate !== last.plate || cue.t < last.t ||
       cue.t-last.t > gapLimit || (b && last.board && b.segment !== last.board.segment))
@@ -982,6 +983,7 @@ function observedReviews(motion) {
     // Changing a verdict or replacing the evidence invalidates the pixels.
     const id = play && JSON.stringify([source.key,source.known,source.board.segment,recorded,stop,play])
     if (id !== signature) {
+      pitchSince = null
       signature = id
       since = cue.t
       ink = play && tacticInk(play,1,undefined,true)
@@ -993,9 +995,8 @@ function observedReviews(motion) {
     }
     if (!recorded || (saved && cue.t-saved.still.t > 12) ||
         (baseball && !play && cue.key !== last?.key)) saved = null
-    if (stop && lastStop !== stop) {
-      const onset = pitch ? cue.currentPitch.known : cue.reviewAt
-      armed = !consumed.has(stop) && auto && !reduced && cue.t-onset <= .35
+    if (rest && lastStop !== stop) {
+      armed = !consumed.has(stop) && auto && !reduced && cue.t-cue.reviewAt <= .35
     }
     last = cue
     lastStop = stop
@@ -1009,7 +1010,17 @@ function observedReviews(motion) {
     // The first media tick can already carry the next call. Resume the
     // action selected while paused, keeping the new observation separate.
     if (replay?.paused && playing) replay = stop ? null : {...available,clip:replay.clip}
-    const start = stop && armed && auto && playing && !reduced && available && !replay
+    // Consume the first playing sample even while waiting. A seek, pause,
+    // manual replay or change of evidence cannot re-arm this same pitch.
+    const eligible = stop && auto && playing && !reduced && available && !replay
+    if (!pitch || !eligible) pitchSince = null
+    else if (!consumed.has(stop) && cue.t-cue.currentPitch.known <= .35) pitchSince = cue.t
+    const start = eligible && (pitch ? pitchSince != null && cue.t >= pitchSince + pitchDelay : armed)
+    if (start && pitch) {
+      // Keep the full route and final hold inside the original four seconds.
+      available.duration -= cue.t - pitchSince
+      pitchSince = null
+    }
     if (stop && (playing || reduced || !auto)) {
       consumed.add(stop)
       armed = false

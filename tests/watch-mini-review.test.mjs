@@ -187,6 +187,81 @@ function pitch(test, transform = (rows) => rows) {
   return { ...ui, cue, priorPlay }
 }
 
+function startPitchReview(ui, at = 5) {
+  for (const dt of [0, 0.3, 0.6, 0.9, 1.099]) {
+    ui.update(ui.cue(at + dt))
+    assert.ok(!ui.reviewing() && !ui.$('ReviewManual').disabled)
+  }
+  ui.update(ui.cue(at + 1.1))
+  assert.ok(ui.reviewing())
+}
+
+test('MS-51 · 원본의 재생 시각만 세고 늦게 본 만큼 기다리며 같은 투구는 한 번만 연다', (test) => {
+  const ui = pitch(test)
+  ui.update(ui.cue(5), false)
+  ui.tick(5000)
+  ui.update(ui.cue(5.2), false)
+  startPitchReview(ui, 5.25)
+  ui.$('ReviewPlay').click()
+  for (let i = 0; i <= 20; i++) {
+    ui.update(ui.cue(5 + i / 10))
+    assert.ok(!ui.reviewing())
+  }
+})
+
+test('MS-51 · 연속 관전 중단이나 설정 변경 뒤에는 같은 구간을 자동으로 열지 않는다', (test) => {
+  for (const action of ['seek', 'pause', 'back', 'gap', 'manual', 'auto', 'smooth', 'obscured', 'period']) {
+    const ui = pitch(test)
+    ui.update(ui.cue(5))
+    ui.update(ui.cue(5.3))
+    if (action === 'seek') ui.watch.resetMiniReview()
+    if (action === 'pause') ui.update(ui.cue(5.3), false)
+    if (action === 'back') ui.update(ui.cue(5.2))
+    if (action === 'manual') {
+      ui.$('ReviewManual').click()
+      assert.ok(ui.reviewing())
+      ui.$('ReviewManual').click()
+    }
+    if (action === 'auto') {
+      ui.$('ReviewPreference').click()
+      ui.$('ReviewPreference').click()
+    }
+    if (action === 'smooth') ui.update(ui.cue(5.3), true, { smooth: false })
+    if (action === 'obscured') ui.update({ ...ui.cue(5.3), obscured: true })
+    if (action === 'period') ui.update({ ...ui.cue(5.3), period: 2 })
+    for (let i = action === 'gap' ? 11 : 4; i <= 25; i++) {
+      ui.update(ui.cue(5 + i / 10))
+      assert.ok(!ui.reviewing() && !ui.$('ReviewManual').disabled, action)
+    }
+  }
+})
+
+test('MS-51 · 대표 승부에서 투구 전부터 확인 시점까지 재생하고 마지막 경로를 유지한다', async (test) => {
+  const g = await game()
+  const read = diamondWatch({ ...g, actions: g.analysis.vision.events })
+  for (const at of [484.25, 498.25, 4625.25, 4667.5]) {
+    const ui = viewer(test, 'baseball', read.motion, read)
+    const prior = read(at).priorPlay
+    const [release, arrival] = prior.playEvidence.times
+    for (let i = 0; i <= 32; i++) {
+      ui.update(read(at + i / 8))
+      ui.tick((i + 1) * 125)
+      assert.equal(ui.reviewing(), i >= 9 && i < 32)
+      if (i >= 28 && i < 32) assert.equal(ui.frames.at(-1).t, prior.t)
+    }
+    const frames = ui.frames.filter((f) => f.replay)
+    assert.ok(frames[0].t < release && frames.some((f) => f.t > release && f.t < arrival))
+    const ctx = createCanvas(150, 97).getContext('2d')
+    for (const frame of frames) {
+      assert.ok(frame.t <= prior.t && frame.cue.board.time <= prior.t)
+      const points = []
+      frame.drawTactics(ctx, (x, y) => (points.push([x, y]), [x, y]), frame.t)
+      if (frame.t <= release) assert.equal(points.length, 0)
+      if (frame.t >= arrival) assert.equal(points.length, prior.playEvidence.pass.length)
+    }
+  }
+})
+
 test('투구는 원본 시각을 유지하고 작은 네 시점에서 정지·연속 복기한 뒤 4초에 복귀한다', (test) => {
   const ui = pitch(test)
   ui.update(ui.cue(5), false)
@@ -204,9 +279,9 @@ test('투구는 원본 시각을 유지하고 작은 네 시점에서 정지·�
   assert.equal(images.size, 4)
   ui.mode('follow')
   ui.$('ReviewPlay').click()
-  ui.update(ui.cue(5))
+  startPitchReview(ui)
   const first = ui.pixels()
-  for (let i = 1; i <= 39; i++) {
+  for (let i = 12; i <= 39; i++) {
     ui.update(ui.cue(5 + i / 10))
     assert.ok(ui.reviewing())
     assert.ok(ui.frames.at(-1).t <= ui.priorPlay.t)
@@ -229,9 +304,8 @@ test('중단 키가 사라지거나 타석·화면·재생 설정이 달라지�
     { board: { players: [] } }
   ]) {
     const ui = pitch(test)
-    ui.update(ui.cue(5))
-    assert.ok(ui.reviewing())
-    ui.update({ ...ui.cue(5.02), ...change })
+    startPitchReview(ui)
+    ui.update({ ...ui.cue(6.12), ...change })
     assert.ok(!ui.reviewing() && ui.$('ReviewManual').disabled)
   }
   const ui = pitch(test)
@@ -259,12 +333,20 @@ test('생중계·구간 혼합은 과거 연결 금지, 늦은 진입과 동작 
   })
   mixed.update(mixed.cue(5))
   assert.ok(!mixed.reviewing() && mixed.$('ReviewManual').disabled)
-  const late = pitch(test)
-  late.update(late.cue(5.7))
-  assert.ok(!late.reviewing() && !late.$('ReviewManual').disabled)
+  for (const paused of [false, true]) {
+    const late = pitch(test)
+    if (paused) late.update(late.cue(5), false)
+    for (let i = 7; i <= 20; i++) {
+      late.update(late.cue(5 + i / 10))
+      assert.ok(!late.reviewing() && !late.$('ReviewManual').disabled)
+    }
+  }
   const reduced = pitch(test)
   reduced.reduce()
-  reduced.update(reduced.cue(5))
+  for (let i = 0; i <= 13; i++) {
+    reduced.update(reduced.cue(5 + i / 10))
+    assert.ok(!reduced.reviewing())
+  }
   assert.ok(!reduced.reviewing() && !reduced.$('ReviewManual').disabled)
 })
 
@@ -300,14 +382,14 @@ test('짧은 투구는 문장 없이 저장하고 정지하면 시각과 홈 기
 test('미니 경기장을 가리거나 원본을 바꾸면 복기와 예약된 프레임을 닫는다', (test) => {
   for (const action of ['MapToggle', 'Clean', 'History', 'Leave', 'seek', 'end', 'revision', 'live']) {
     const ui = pitch(test)
-    ui.update(ui.cue(5))
+    startPitchReview(ui)
     ui.tick(100)
-    ui.update(ui.cue(5.1))
+    ui.update(ui.cue(6.2))
     assert.ok(ui.reviewing())
     if (action === 'seek') ui.watch.resetMiniReview()
-    else if (action === 'end') ui.update(ui.cue(5.2), false, { endLabel: '종료' })
-    else if (action === 'revision') ui.update({ ...ui.cue(5.2), revision: 2 })
-    else if (action === 'live') ui.update(ui.cue(5.2), true, { live: true })
+    else if (action === 'end') ui.update(ui.cue(6.3), false, { endLabel: '종료' })
+    else if (action === 'revision') ui.update({ ...ui.cue(6.3), revision: 2 })
+    else if (action === 'live') ui.update(ui.cue(6.3), true, { live: true })
     else ui.$(action).click()
     const count = ui.frames.length
     ui.tick(200)
@@ -407,10 +489,16 @@ test('MS-48 · 다음 투구 준비가 시작되는 순간 자동 복기와 남�
     for (let i = 0; start + i / 10 < t - 0.001; i++) {
       ui.tick(i * 100)
       ui.update(read(start + i / 10))
-      assert.ok(ui.reviewing())
+      assert.equal(ui.reviewing(), i >= 11)
+      assert.ok(!ui.$('ReviewManual').disabled)
     }
     ui.update(before)
-    assert.ok(ui.reviewing())
+    assert.equal(ui.reviewing(), next === 12)
+    if (next === 286) {
+      assert.ok(!ui.frames.some((v) => v.replay))
+      ui.$('ReviewPlay').click()
+      assert.ok(ui.reviewing())
+    }
     ui.update(read(t))
     assert.ok(!ui.reviewing() && ui.$('ReviewManual').disabled)
     const n = ui.frames.length
