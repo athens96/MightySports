@@ -3023,7 +3023,10 @@ export function createWatch({
     const cropped = !sceneCaption && mode === 'follow' && !!shownBoard?.screen
     const fallback = !sceneCaption && !cropped && mode !== 'flat'
     mini.display(visible, !!(sceneCaption || shownBoard), cue.wait, sceneCaption ? mode : '', cropped, placement.status)
-    if (prior && !$('MiniWait').hidden) text('MiniState','앞선 작전 · '+instant(prior.at)+' · '+prior.title)
+    if (prior && !$('MiniWait').hidden) {
+      const training = (sport === 'basketball' || sport === 'tennis') && cue.wait === '훈련 휴식' && cue.reviewBreak?.startsWith('rest/')
+      text('MiniState', (training ? cue.wait + ' · ' : '') + '앞선 작전 · ' + instant(prior.at) + ' · ' + prior.title)
+    }
     const reviewingGoal = !!(sceneCaption && cue.leadIn)
     map.classList.toggle('sv-current-map', reviewingGoal)
     map.classList.toggle('sv-image-view', cropped || fallback || keepPitch)

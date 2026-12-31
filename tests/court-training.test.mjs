@@ -166,6 +166,13 @@ test('MS-46 · 단축 주소와 기록 필드로 훈련 휴식을 만들지 않�
   }
 })
 
+function checkRest($, title) {
+  assert.ok(!$('watchMiniWait').hidden && !$('watchReviewManual').disabled)
+  const state = $('watchMiniState').textContent
+  assert.match(state, /^훈련 휴식 · 앞선 작전 · 00:(04\.9|10\.3) · /)
+  assert.match(state, title)
+}
+
 test('MS-46 · 감속·수동 복기·중단·동작 최소화에서도 자동 복기 조건을 지킨다', async t => {
   for (const reduced of [false, true]) {
     const { $, until, reviewing, seek } = await open(t, parseRoute(links[0].hash), reduced)
@@ -181,6 +188,11 @@ test('MS-46 · 감속·수동 복기·중단·동작 최소화에서도 자동 �
     $('play').click()
     until(7.5)
     assert.ok(!reviewing())
+    checkRest($, /킥아웃/)
+    if (reduced) {
+      $('watchReviewManual').click()
+      assert.ok(reviewing())
+    }
     if (!reduced) {
       $('watchReviewAuto').click()
       until(7.7)
@@ -199,7 +211,8 @@ test('MS-46 · 감속·수동 복기·중단·동작 최소화에서도 자동 �
 test('MS-46 · 체험판의 세 훈련은 첫 장면부터 다시 열면 새로 복기한다', async t => {
   const { w, get } = view(t, await watchTour())
   const { $, until, reviewing, seek } = player(w)
-  assert.equal(w.document.querySelectorAll('[data-tour]').length, 17)
+  const ids = drills.map(([id]) => id)
+  assert.deepEqual([...w.document.querySelectorAll('[data-tour]')].map(el => el.dataset.tour).filter(id => ids.includes(id)), ids)
   for (const [id, , , at, , title] of drills) {
     get('[data-tour="' + id + '"]').click()
     await new Promise(resolve => w.setTimeout(resolve, 0))
@@ -210,6 +223,7 @@ test('MS-46 · 체험판의 세 훈련은 첫 장면부터 다시 열면 새로 
     $('play').click()
     until(at + .2)
     assert.ok(!reviewing())
+    checkRest($, title)
     seek(at + 1)
     assert.ok(!reviewing() && $('watchReviewManual').disabled)
     $('tourAgain').click()
