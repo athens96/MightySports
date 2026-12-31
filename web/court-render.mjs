@@ -1458,7 +1458,10 @@ export function renderCourt(canvas, history, t, options = {}) {
       options.drawTactics(ctx, (x, y) => {
         const p = c.place({ x, y })
         return [p.x, p.y]
-      }, view.time, { court: watching && options.playback })
+      }, view.time, {
+        court: watching && options.playback,
+        tennisReplay: sport === 'tennis' && options.replay && options.playing && options.smooth !== false
+      })
       ctx.restore()
     }
     // The commentary ring belongs on the floor, behind the rigs, equipment and ball.

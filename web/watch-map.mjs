@@ -760,7 +760,7 @@ export function soccerTactic(c) {
 // The moving stroke is a diagram of the recorded route, not a ball estimate.
 export function tacticInk(play, progress = 1, replayTime, compact = false) {
   if (!play) return
-  function draw(ctx, project, time, { park = false, court = false } = {}) {
+  function draw(ctx, project, time, { park = false, court = false, tennisReplay = false } = {}) {
     if (!(time >= (replayTime ?? draw.known ?? play.at))) return
     const ratio = Math.abs(ctx.getTransform?.()?.a) || 1
     const logicalWidth = (ctx.canvas?.width || 456) / ratio
@@ -787,6 +787,7 @@ export function tacticInk(play, progress = 1, replayTime, compact = false) {
       const size = compact ? Math.min(1.4*unit, span/19) : Math.min(unit, span/25)
       let width = compact ? Math.max(1,Math.min(3.5*unit,span*.14)) : Math.max(.65, Math.min(2.25*unit, span*.095))
       let edge = Math.min(width,(compact ? 3.4 : 1.6)*unit)
+      let startRadius = span > 24*unit ? 2*size : 0
       if (court && compact && kind !== 'line') {
         // At 108px a short route can be thinner than a single pixel under
         // the shoes. Cap the stroke by its span and taper back on long runs.
@@ -794,6 +795,16 @@ export function tacticInk(play, progress = 1, replayTime, compact = false) {
         const short = Math.min(span * .28, pixel * 1.3, (14 * pixel - span) / 5)
         width = Math.max(width, short)
         edge = Math.max(edge, short * .85)
+        // A shot can include the receiver's run. Only highlight a standalone move.
+        if (tennisReplay && kind === 'run' && !play.passes.length && replayTime != null && part < 1) {
+          // The first step can fit under a shoe. Enlarge the existing start
+          // mark, easing back over the second half and on spans of 12–16px.
+          const emphasis = Math.max(0, Math.min(1, 2 * (1 - part), (16 - span / pixel) / 4))
+          const stroke = Math.min(pixel, span * .28)
+          startRadius += emphasis * Math.max(0, Math.min(1.5 * pixel, span * .25) - startRadius)
+          width += emphasis * Math.max(0, stroke - width)
+          edge += emphasis * Math.max(0, stroke - edge)
+        }
       }
       ctx.beginPath()
       ctx.moveTo(x,y)
@@ -804,9 +815,9 @@ export function tacticInk(play, progress = 1, replayTime, compact = false) {
         ctx.lineTo(a[0]+(b[0]-a[0])*(end-n),a[1]+(b[1]-a[1])*(end-n))
       }
       if (kind !== 'line' && end > 0) {
-        if (span > 24*unit) {
-          ctx.moveTo(x+2*size,y)
-          ctx.arc(x,y,2*size,0,2*Math.PI)
+        if (startRadius > 0) {
+          ctx.moveTo(x+startRadius,y)
+          ctx.arc(x,y,startRadius,0,2*Math.PI)
           if (part>=1) {
             ctx.moveTo(u+4*size,v)
             ctx.arc(u,v,4*size,0,2*Math.PI)
