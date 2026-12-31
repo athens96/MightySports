@@ -2,6 +2,7 @@
 
 import json
 import re
+import runpy
 import sys
 from io import BytesIO
 from pathlib import Path
@@ -34,7 +35,12 @@ KICK = studio.soccer.WEB / "kick.mp4"
 
 
 @pytest.fixture
-def request_local(tmp_path):
+def request_local(tmp_path, request, monkeypatch):
+    handler = getattr(request, "param", studio.Studio)
+    if handler == "baseball":
+        monkeypatch.setattr(sys, "path", sys.path.copy())
+        script = studio.BASEBALL.parent / "scripts" / "serve_broadcast.py"
+        handler = runpy.run_path(str(script))["Handler"]
     server = SimpleNamespace(
         server_port=8790,
         store=studio.soccer.Store(tmp_path),
@@ -53,7 +59,7 @@ def request_local(tmp_path):
         connection = Buffer(
             f"{method} {path} HTTP/1.1\r\n{lines}\r\n\r\n".encode() + data
         )
-        studio.Studio(connection, ("127.0.0.1", 44500), server)
+        handler(connection, ("127.0.0.1", 44500), server)
         headers, payload = connection.output.getvalue().split(b"\r\n\r\n", 1)
         return int(headers.split()[1]), headers, payload
 
@@ -120,25 +126,30 @@ def test_speech_setup_checks_pins_and_preserves_cache_on_invalid_download(monkey
     assert not list(tmp_path.glob("*.part"))
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/",
-        "/baseball/?studio=1&input=screen",
-        "/soccer/?studio=1",
-        "/studio/court.html?sport=basketball",
-        "/studio/court.html?sport=tennis",
-    ],
-)
-def test_workspace_local_documents_and_import_graph(request_local, path):
-    status, headers, body = request_local(path)
+@pytest.mark.parametrize("request_local", [studio.Studio, studio.soccer.Local, "baseball"], indirect=True)
+def test_watch_plays_assets(request_local):
+    for prefix in ("/web/", "/sports-vision/web/"):
+        status, headers, body = request_local(prefix + "watch-plays.mjs")
+        assert status == 200
+        assert body == (studio.WEB / "watch-plays.mjs").read_bytes()
+        assert b"Content-Type: text/javascript; charset=utf-8" in headers
+        assert b"X-Content-Type-Options: nosniff" in headers
+        assert b"Cache-Control: no-store" in headers
+        assert b"frame-ancestors 'none'" in headers
+        assert b"camera=(), microphone=()" in headers
+        assert request_local(prefix + "court-poses.mjs")[0] == 404
+        assert request_local(prefix + "../package.py")[0] == 404
+
+
+@pytest.mark.parametrize("request_local", [studio.soccer.Local, "baseball"], indirect=True)
+def test_standalone_import_graph(request_local):
+    status, _, body = request_local("/")
     assert status == 200
-    assert b"text/html" in headers
-    assert (
-        b"frame-ancestors 'self'" if path != "/" else b"frame-ancestors 'none'"
-    ) in headers
-    assert (b"wasm-unsafe-eval" in headers) == path.startswith("/baseball/")
-    assert b"camera=(), microphone=()" in headers
+    seen = _import_graph(request_local, "/", body)
+    assert "/web/watch.mjs" in seen
+
+
+def _import_graph(request_local, path, body):
     pending = [
         urljoin(path, p)
         for p in re.findall(r'(?:src|href)="([^"]+)"', body.decode())
@@ -164,12 +175,40 @@ def test_workspace_local_documents_and_import_graph(request_local, path):
                 assert resolved.netloc == "127.0.0.1:8790"
                 pending.append(resolved.path)
     assert len(seen) >= 5
+    return seen
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/",
+        "/baseball/?studio=1&input=screen",
+        "/soccer/?studio=1",
+        "/studio/court.html?sport=basketball",
+        "/studio/court.html?sport=tennis",
+    ],
+)
+def test_workspace_local_documents_and_import_graph(request_local, path):
+    status, headers, body = request_local(path)
+    assert status == 200
+    assert b"text/html" in headers
+    assert (
+        b"frame-ancestors 'self'" if path != "/" else b"frame-ancestors 'none'"
+    ) in headers
+    assert (b"wasm-unsafe-eval" in headers) == path.startswith("/baseball/")
+    assert b"camera=(), microphone=()" in headers
+    seen = _import_graph(request_local, path, body)
     if path.startswith(("/baseball/", "/soccer/", "/studio/court.html")):
         for shared in ("watch.mjs", "watch-choice.mjs", "watch-repeat.mjs", "watch-map.mjs", "watch-mini.mjs", "watch-layout.mjs", "watch-motion.mjs", "watch-notes.mjs", "watch-response.mjs", "watch-capture.mjs", "watch.css"):
             assert any(p.endswith("/" + shared) for p in seen), shared
     if path.startswith("/baseball/"):
         assert "/baseball/analysis-ui.mjs" in seen and "/baseball/live.mjs" in seen
-        assert "/baseball/park-motion.mjs" in seen
+        assert {
+            "/baseball/park-motion.mjs",
+            "/baseball/park-pose.mjs",
+            "/baseball/park-uniform.mjs",
+            "/web/watch-plays.mjs",
+        } <= seen
     elif path.startswith("/soccer/"):
         assert "/pose.mjs" in seen and "/match.mjs" in seen
         assert "/real.mjs" in seen
@@ -179,6 +218,7 @@ def test_workspace_local_documents_and_import_graph(request_local, path):
             "/studio/court-input.mjs",
             "/studio/court-capture.mjs",
             "/studio/court-hoops.mjs",
+            "/studio/court-poses.mjs",
             "/studio/court-tennis.mjs",
             "/studio/court.css",
         } <= seen

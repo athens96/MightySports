@@ -38,7 +38,7 @@ ASSETS = {
         prefix + name: (WATCH / name, "text/css; charset=utf-8" if name.endswith(".css") else "text/javascript; charset=utf-8")
         for prefix in ("/sports-vision/web/", "/web/")
         for name in (
-            "watch.mjs", "watch-choice.mjs", "watch-repeat.mjs", "watch-map.mjs", "watch-mini.mjs", "watch-lines.mjs", "watch-layout.mjs", "watch-motion.mjs", "watch-notes.mjs",
+            "watch.mjs", "watch-choice.mjs", "watch-repeat.mjs", "watch-map.mjs", "watch-mini.mjs", "watch-lines.mjs", "watch-plays.mjs", "watch-layout.mjs", "watch-motion.mjs", "watch-notes.mjs",
             "watch-response.mjs", "watch-capture.mjs", "watch-voice.mjs", "voice-track.mjs", "voice-input.mjs", "voice-pcm.mjs", "watch.css",
         )
     },

@@ -4,13 +4,34 @@ import posixpath
 import re
 from zipfile import ZipFile
 
+import pytest
+
 import package
+
+
+WATCH_MODULES = {
+    "web/watch-plays.mjs",
+    "web/court-poses.mjs",
+    "baseball-vision/broadcast/public/park-pose.mjs",
+    "baseball-vision/broadcast/public/park-uniform.mjs",
+}
+
+
+@pytest.mark.parametrize("missing", sorted(WATCH_MODULES))
+def test_missing_watch_module_blocks_build(tmp_path, monkeypatch, missing):
+    entries = dict(package.members())
+    del entries[missing]
+    monkeypatch.setattr(package, "members", lambda: entries.items())
+    dest = tmp_path / "watch.zip"
+    with pytest.raises(SystemExit, match=re.escape(missing)):
+        package.build(dest)
+    assert not dest.exists()
 
 
 def test_watch_in_portable_folder(tmp_path):
     dest = tmp_path / "watch.zip"
     package.build(dest)
-    expected = {
+    expected = WATCH_MODULES | {
         "tools/watch-book.mjs", "tools/watch-book-ui.mjs", "tools/watch-book.css", "tools/watch-book.html", "tools/watch-audit.mjs",
         "speech_assets.py", "tools/voice_example.py", "web/watch-voice.mjs", "web/voice-track.mjs",
         "web/voice-input.mjs", "web/voice-worker.mjs", "web/voice-tap.mjs", "web/voice-engine.mjs", "web/voice-pcm.mjs",
@@ -106,7 +127,6 @@ def test_spectator_extras_do_not_follow_links(tmp_path):
             path.symlink_to(tmp_path / "WATCH_RESULTS.md")
         else:
             path.write_text("test")
-    import pytest
     with pytest.raises(ValueError, match="Watch-Validation"):
         package.watch_extras(tmp_path)
 
