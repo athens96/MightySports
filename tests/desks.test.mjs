@@ -1,6 +1,7 @@
 // No network or browser profile. Evaluate the production ES modules against
 // three DOM documents. Only browser platform APIs and media decoding are stubbed.
 import { test } from 'node:test'
+import { webcrypto } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { resolve } from 'node:path'
@@ -405,6 +406,61 @@ test('첫 화면부터 영상과 기록을 전달하며 화면 공유 권한은 
   assert.equal(f.document.getElementById('home').textContent, '갈라타사라이')
   await f.pitchlog.open({ view: 'record', file: media(foot, 'demo.json') })
   assert.equal(f.document.getElementById('home').textContent, '에버턴')
+})
+
+test('축구 기록은 같은 크기와 수정 시각이어도 내용별로 정정을 복원한다', async (t) => {
+  const { documents, act, get } = await studio(t, '#soccer/new')
+  await act(() => documents[0]?.pitchlog && !get('keep').disabled)
+  const win = documents[0]
+  Object.defineProperty(win.crypto, 'subtle', { configurable: true, value: webcrypto.subtle })
+  const doc = win.document
+  const file = (team, name, lastModified = 123) => {
+    const match = JSON.parse(read(foot, 'kick.json'))
+    match.settings.home = team
+    return new File([JSON.stringify(match)], name, { type: 'application/json', lastModified })
+  }
+  const a = file('Team A', 'first.json')
+  const b = file('Team B', 'second.json')
+  assert.equal(a.size, b.size)
+  const open = async (source, team) => {
+    await win.pitchlog.open({ view: 'record', file: source })
+    assert.equal(doc.getElementById('home').textContent, team)
+    const exported = JSON.parse(await win.pitchlog.snapshot().text())
+    assert.equal(exported.edits.teams?.[0] ?? exported.settings.home, team)
+    return exported.edits
+  }
+  const rename = async (team) => {
+    doc.getElementById('rename').click()
+    doc.querySelector('#editor [name=home]').value = team
+    doc.getElementById('editor').dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }))
+    await act(() => doc.getElementById('home').textContent === team)
+  }
+  const edits = await open(a, 'Team A')
+  await rename('Local A')
+  await open(b, 'Team B')
+  await rename('Local B')
+  await open(file('Team A', 'copy.json', 999), 'Local A')
+  await open(b, 'Local B')
+
+  // A legacy size/time key cannot prove that an edit belongs to a particular file.
+  const old = 'pitchlog.1.file-' + a.size + '-' + a.lastModified
+  win.localStorage.setItem(old, JSON.stringify({ ...edits, teams: ['Old', 'Away'] }))
+  await open(file('Team C', 'third.json'), 'Team C')
+  assert.ok(win.localStorage.getItem(old))
+  Object.defineProperty(win.crypto, 'subtle', { value: undefined })
+  await open(b, 'Team B')
+  await rename('Changed offline')
+  await open(a, 'Team A')
+  Object.defineProperty(win.crypto, 'subtle', { value: webcrypto.subtle })
+  Object.defineProperty(win, 'localStorage', {
+    get() {
+      throw new Error('저장소 접근 제한')
+    }
+  })
+  await open(b, 'Team B')
+  await rename('Not stored')
+  assert.match(doc.getElementById('notice').textContent, /임시 저장이 불가능/)
+  assert.equal(JSON.parse(await win.pitchlog.snapshot().text()).edits.teams[0], 'Not stored')
 })
 
 test('진행 중인 분석을 다른 파일 선택으로 중단하지 않는다', async () => {

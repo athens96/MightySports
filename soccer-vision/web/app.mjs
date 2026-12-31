@@ -248,15 +248,19 @@ dialog.addEventListener('close', () => {
 })
 function save(message = '') {
   if (!record) return
+  let stored = false
   try {
-    localStorage.setItem('pitchlog.1.' + key, JSON.stringify(edits))
-  } catch {
-    notice('브라우저 임시 저장이 불가능합니다. JSON을 내려받아 기록을 보관하세요.')
-  }
+    if (key) {
+      localStorage.setItem('pitchlog.1.' + key, JSON.stringify(edits))
+      stored = true
+    }
+  } catch {}
+  if (!stored) notice('브라우저 임시 저장이 불가능합니다. JSON을 내려받아 기록을 보관하세요.')
   refresh()
   if (message) toast(message)
 }
 function saved(r, k) {
+  if (!k) return r.edits || empty()
   try {
     const ed = JSON.parse(localStorage.getItem('pitchlog.1.' + k))
     if (ed) return validate({ ...r, edits: ed }).edits
@@ -2279,6 +2283,25 @@ $('fileJSON').addEventListener('change', async (ev) => {
   ev.target.value = ''
   await importRecord(file)
 })
+// Hash every byte in fixed-size blocks so a large match does not need a second full copy.
+// Size/time keys from older releases have no proof of ownership. Leave them untouched.
+async function recordKey(file) {
+  try {
+    if (!file.size || !crypto.subtle) return ''
+    const block = 8 * 1024 ** 2
+    const hashes = new Uint8Array(32 * Math.ceil(file.size / block))
+    for (let offset = 0; offset < file.size; offset += block) {
+      const bytes = await file.slice(offset, offset + block).arrayBuffer()
+      const digest = await crypto.subtle.digest('SHA-256', bytes)
+      hashes.set(new Uint8Array(digest), 32 * (offset / block))
+    }
+    const id = new Uint8Array(await crypto.subtle.digest('SHA-256', hashes))
+    return 'file-v2-' + Array.from(id, (n) => n.toString(16).padStart(2, '0')).join('')
+  } catch {
+    // An unavailable file or Web Crypto must not select another match's local edits.
+    return ''
+  }
+}
 async function importRecord(file, strict = false) {
   close()
   try {
@@ -2292,7 +2315,7 @@ async function importRecord(file, strict = false) {
         'https://commons.wikimedia.org/wiki/File:37._Haftan%C4%B1n_En_%C4%B0yi_Gol%C3%BC_(2021-22_S%C3%BCper_Lig)_-_Mario_Balotelli_(Adana_Demirspor).webm' &&
       Math.abs(r.info.duration - 7.2) < 0.04
     const url = exampleFootage ? sampleURL('demo') : freeKickFootage ? sampleURL('kick') : ''
-    setRecord(r, 'file-' + file.size + '-' + file.lastModified, url, file.name, undefined, true)
+    setRecord(r, await recordKey(file), url, file.name, undefined, true)
   } catch (err) {
     if(strict)throw Error('기록을 열지 못했습니다. ' + err.message)
     notice('기록을 열지 못했습니다. ' + err.message)
