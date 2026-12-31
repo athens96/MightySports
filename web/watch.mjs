@@ -1002,7 +1002,15 @@ function observedReviews(motion) {
     if (!recorded || (saved && cue.t-saved.still.t > 12) ||
         (baseball && !play && cue.key !== last?.key)) saved = null
     if (rest && lastStop !== stop) {
-      armed = !consumed.has(stop) && auto && !reduced && cue.t-cue.reviewAt <= .35
+      const timely = !consumed.has(stop) && !reduced && cue.t-cue.reviewAt <= .35
+      armed = timely && auto && !saved?.shown
+      // Carry only the very same verified clip into training rest. Keep its
+      // clock and lens intact. An automatic slot can hold the final frame
+      // without stretching the run or reopening a dismissed review.
+      if (timely && playing && replay && !replay.paused && replay.clip === saved) {
+        replay.stop = stop
+        if (auto) replay.holdUntil = cue.reviewAt + 4
+      }
     }
     last = cue
     lastStop = stop
@@ -1010,7 +1018,8 @@ function observedReviews(motion) {
     // finish before a possession change can invalidate the source picture.
     const duration = baseball || stop ? 4 : cue.sport === 'basketball' ? 2.2 : 2.4
     const available = saved && {clip:saved,t:cue.t,scene:cue.scene,stop,paused:!playing,reduced,duration}
-    if (replay && (!available || cut || replaced || scrubbed || replay.stop !== stop || cue.t-replay.t >= replay.duration ||
+    if (replay && (!available || cut || replaced || scrubbed || replay.stop !== stop ||
+        (replay.holdUntil != null ? cue.t >= replay.holdUntil : cue.t-replay.t >= replay.duration) ||
         cue.t < replay.t || reduced !== replay.reduced ||
         stop && replay.clip !== saved)) replay = null
     // paused marks a summary opened on a stopped source. A running clip

@@ -151,6 +151,103 @@ test('농구는 명시된 훈련 휴식만 자동으로 복기하며 원본 복�
   assert.ok(!ui.reviewing() && ui.$('ReviewManual').disabled)
 })
 
+for (const [sport, match, start, rest] of [
+  ['basketball', 'singles', 4.95, 7.15],
+  ['tennis', 'singles', 10.35, 10.9],
+  ['tennis', 'doubles', 10.35, 10.9]
+]) {
+  test('MS-61 · ' + sport + ' ' + match + ' 수동 복기는 휴식 경계에서 되감지 않고 4초 안에 닫힌다', (test) => {
+    const h = new CourtHistory(courtDemo(sport, match, { miniGame: true }))
+    const ui = viewer(test, sport, (c) => courtMotion(h, c))
+    const show = (t, playing = true) => ui.update(courtWatch(h, t), playing)
+    show(start)
+    ui.mode('follow')
+    ui.$('ReviewManual').click()
+    const first = ui.frames.at(-1)
+    assert.ok(first.replay && first.reviewCamera)
+    for (let i = 1; start + i / 24 < rest; i++) show(start + i / 24)
+    const before = ui.frames.at(-1)
+    assert.ok(before.t > first.t)
+    show(rest)
+    const boundary = ui.frames.at(-1)
+    assert.ok(ui.reviewing() && boundary.t >= before.t)
+    assert.equal(boundary.reviewCamera, first.reviewCamera)
+    show(rest, false)
+    ui.tick(500)
+    show(rest)
+    assert.equal(ui.frames.at(-1), boundary)
+    ui.mode('real')
+    assert.equal(ui.frames.at(-1).t, boundary.t)
+    for (const dt of [0.2, 1.4, 2.5, 3.99]) {
+      show(rest + dt)
+      assert.ok(ui.reviewing() && ui.frames.at(-1).t >= boundary.t)
+    }
+    assert.equal(ui.frames.at(-1).t, courtWatch(h, start).at)
+    show(rest + 4)
+    assert.ok(!ui.reviewing())
+  })
+}
+
+test('MS-61 · 먼저 닫은 같은 작전은 수동으로만 다시 열고 다음 훈련은 자동으로 연다', (test) => {
+  const h = new CourtHistory(courtDemo('basketball', 'singles', { miniGame: true }))
+  const ui = viewer(test, 'basketball', (c) => courtMotion(h, c))
+  const show = (t) => ui.update(courtWatch(h, t))
+  show(6.8)
+  ui.$('ReviewManual').click()
+  show(6.95)
+  assert.ok(ui.reviewing())
+  ui.$('ReviewPlay').click()
+  show(7.16)
+  assert.ok(!ui.reviewing() && !ui.$('ReviewManual').disabled)
+  ui.$('ReviewManual').click()
+  assert.ok(ui.reviewing())
+  ui.$('ReviewPlay').click()
+  show(7.3)
+  assert.ok(!ui.reviewing())
+  ui.watch.reset(true)
+  show(6.8)
+  show(7.16)
+  assert.ok(ui.reviewing())
+})
+
+test('MS-61 · 자동 끔은 수동 재생 시간만 허용하고 동작 줄이기 전환은 즉시 닫는다', (test) => {
+  const h = new CourtHistory(courtDemo('tennis', 'doubles', { miniGame: true }))
+  for (const reduced of [false, true]) {
+    const ui = viewer(test, 'tennis', (c) => courtMotion(h, c))
+    const show = (t) => ui.update(courtWatch(h, t))
+    show(10.35)
+    if (!reduced) ui.$('ReviewAuto').click()
+    ui.$('ReviewManual').click()
+    show(10.7)
+    assert.ok(ui.reviewing())
+    if (reduced) ui.reduce()
+    show(10.9)
+    assert.equal(ui.reviewing(), !reduced)
+    show(12)
+    assert.equal(ui.reviewing(), !reduced)
+    show(12.76)
+    assert.ok(!ui.reviewing())
+  }
+})
+
+test('MS-61 · 단식과 복식에서 9.3초 크로스를 보던 중 확인된 10.3초 새 작전은 별개다', (test) => {
+  for (const match of ['singles', 'doubles']) {
+    const h = new CourtHistory(courtDemo('tennis', match, { miniGame: true }))
+    const ui = viewer(test, 'tennis', (c) => courtMotion(h, c))
+    const show = (t) => ui.update(courtWatch(h, t))
+    show(9.75)
+    ui.$('ReviewManual').click()
+    show(10.1)
+    show(10.4)
+    show(10.8)
+    assert.match(ui.$('TacticTime').textContent, /00:09\.3/)
+    const old = ui.frames.at(-1).reviewCamera
+    show(10.9)
+    assert.match(ui.$('TacticTime').textContent, /00:10\.3/)
+    assert.notEqual(ui.frames.at(-1).reviewCamera, old)
+  }
+})
+
 // Simulate the independent count confirmation, preserving the exact earlier
 // delivery and motion evidence from the example reader.
 function pitch(test, transform = (rows) => rows) {
