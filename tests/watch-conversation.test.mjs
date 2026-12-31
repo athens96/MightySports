@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 import { createWatch } from '../web/watch.mjs'
+import { foot, moduleAt, read } from './fixtures.mjs'
 import { voiceLines } from '../web/voice-track.mjs'
 
 const css = readFileSync(new URL('../web/watch.css', import.meta.url), 'utf8')
@@ -20,8 +21,9 @@ function room(t) {
   const watch = createWatch({ doc, player, stage, sport: 'soccer', seek() {} })
   const $ = (id) => doc.getElementById('watch' + id)
   function visible(node) {
+    if (node.closest('[hidden]')) return false
     for (let el = node; el; el = el.parentElement) {
-      if (el.hidden || window.getComputedStyle(el).display === 'none') return false
+      if (window.getComputedStyle(el).display === 'none') return false
     }
     return true
   }
@@ -187,4 +189,98 @@ test('좁은 화면에서 이전 한 문장만 남기고 최신 문장은 대기
   assert.equal(held.fontWeight, current.fontWeight)
   assert.equal(held.whiteSpace, 'pre-wrap')
   assert.notEqual(held.overflow, 'hidden')
+})
+
+test('축구 데모 전 프레임에서 순간 관측은 이력에 넣지 않고 확정 해설은 제때 보여준다', async (t) => {
+  const { watch, $, window, visible, lines } = room(t)
+  window.HTMLCanvasElement.prototype.getContext = () => null
+  const record = JSON.parse(read(foot, 'demo.json'))
+  const reader = (await moduleAt(foot, 'commentary.mjs')).soccerReader()
+  const edits = (await moduleAt(foot, 'match.mjs')).empty()
+  const changes = []
+  let previous, scene, cue
+  const opts = { playing: true, smooth: true, live: true, seekable: false }
+  const sample = (time) => (cue = reader(record, edits, time, ''))
+  const card = $('Conversation')
+  let history = []
+  for (const { t: at } of record.frames) {
+    watch.update(at, sample, opts)
+    if (!watch.active) await watch.enter(false)
+    if (scene !== cue.scene) {
+      scene = cue.scene
+      previous = undefined
+      history = []
+    }
+    const shown = [...card.querySelectorAll('.sv-latest')].filter(visible)
+    if (!shown.length && !previous && !cue.playStory) continue
+    assert.equal(shown.length, 1, String(at))
+    const latest = shown[0]
+    const line = latest.textContent
+    assert.ok(line && !line.includes('기다리는 중'), String(at))
+    if (previous !== line) {
+      changes.push(at)
+      if (previous) history = [...history.filter((text) => text !== line), previous].slice(-2)
+      previous = line
+      assert.deepEqual(lines(), [...history, line], String(at))
+      const style = window.getComputedStyle(latest)
+      assert.equal(style.fontWeight, '700')
+      assert.equal(style.marginBottom, '0px')
+    }
+    assert.deepEqual(
+      [...card.querySelectorAll('#watchPastLines .sv-prior')].map((p) => p.textContent),
+      history,
+      String(at)
+    )
+    if (at >= 33.3333 && at <= 33.8333) {
+      assert.match(line, /수비는 바짝/)
+      assert.equal($('BriefLine').getAttribute('aria-live'), 'off')
+      assert.ok(!visible($('BriefLine')))
+    }
+    if (at === 34) assert.match(line, /받아 줄 동료/)
+    if (at === 35 || at === 9 || (cue.key?.startsWith('goal/') && cue.priority === 3 && changes.at(-1) === at))
+      assert.equal(latest, $('Comment'))
+  }
+  assert.deepEqual(
+    changes.filter((at) => at >= 33.3333 && at <= 35),
+    [34, 35]
+  )
+  assert.deepEqual(
+    changes.filter((at) => at >= 8.6667 && at <= 9),
+    [8.6667, 9]
+  )
+  assert.deepEqual(
+    changes.filter((at) => at >= 54.3333 && at <= 55.3333),
+    [54.3333, 55.3333]
+  )
+  for (const at of [13.3333, 38.3333, 55.3333, 67.3333]) assert.ok(changes.includes(at), String(at))
+})
+
+test('대형 후보 확인 중에도 세부 정보와 정지, 탐색, 득점은 즉시 반영한다', async (t) => {
+  const { watch, step, $, lines, visible } = room(t)
+  const shape = (time, lead, opts) =>
+    step(
+      time,
+      lead,
+      {
+        priority: 0,
+        passive: true,
+        inconclusive: true,
+        playStory: { shape: true, side: 'H', title: lead, lead, ids: [2, 4] }
+      },
+      opts
+    )
+  step(1, '첫 해설')
+  await watch.enter(false)
+  shape(1.2, '임시 대형')
+  assert.deepEqual(lines(), ['첫 해설'])
+  $('More').click()
+  assert.ok(visible($('BriefLine')))
+  assert.equal($('BriefLine').textContent, '임시 대형')
+  $('More').click()
+  shape(1.3, '멈춘 시각', { playing: false })
+  assert.equal(lines().at(-1), '멈춘 시각')
+  shape(1.4, '선택한 시각', { discontinuity: true })
+  assert.deepEqual(lines(), ['선택한 시각'])
+  step(1.5, '득점!')
+  assert.deepEqual(lines(), ['선택한 시각', '득점!'])
 })

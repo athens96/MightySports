@@ -2254,7 +2254,7 @@ export function createWatch({
   // Keep only rendered words, never a second set of actionable cues or player anchors.
   const pastLines = $('PastLines')
   const conversationCard = $('Conversation')
-  let conversation = [], waiting = false
+  let conversation = [], waiting = false, candidate
   function voiceOnTop() {
     return conversationCard.classList.contains('sv-captioned') && !hud.classList.contains('sv-more-commentary')
   }
@@ -2262,9 +2262,48 @@ export function createWatch({
     if (conversation.length) pastLines.replaceChildren()
     conversation = []
     waiting = false
+    candidate = null
     conversationCard.classList.remove('sv-has-lines')
     $('Brief').classList.remove('sv-fallback')
   }
+  function revises(last, words, key) {
+    return last && words && (words === last.words ||
+      (!/[.!?]$/.test(last.words) && words.startsWith(last.words)) ||
+      (key && last.key === key && (last.words.startsWith(words) || phrase(words) === phrase(last.words))))
+  }
+
+  // The shape and possession readers can alternate on consecutive frames.
+  // Confirm only their low-priority replacements in the default live view.
+  // Keep a timestamp, never a queue or a set of stale player references.
+  function briefReading(cue, opts) {
+    const read = held?.read
+    const last = conversation.at(-1)
+    const story = held?.cue.playStory
+    if (sport !== 'soccer' || !active || view || !last || !opts.playing ||
+        opts.discontinuity || hud.classList.contains('sv-more-commentary') ||
+        (cue.scene != null && cue.scene !== last.scene) || (cue.period != null && cue.period !== last.period) ||
+        priority(cue) >= 2 || (held && priority(held.cue) >= 2) || story?.attempt || story?.result ||
+        story?.threat || story?.motion) {
+      candidate = null
+      return read
+    }
+    // Count observations even while the other reader holds its previous
+    // shape or rests. A held frame alone cannot confirm a new candidate.
+    const observed = tacticRead(cue, sport)
+    // The follow-up question may change while the same movement continues.
+    const lead = observed?.now.split(/[.!?]/, 1)[0]
+    if (!observed) candidate = null
+    else if (candidate?.lead !== lead || candidate.side !== observed.side || candidate.title !== observed.title)
+      candidate = { lead, side: observed.side, title: observed.title, since: cue.t }
+    if (!read || revises(last, read.now.trim().replace(/\s+/g, ' '), held.cue.key)) return read
+    // At six observations per second this takes three samples for a shape
+    // and two for a play. Leave at least a second between ordinary changes.
+    const confirm = priority(cue) === 0 ? .25 : .15
+    if (!candidate || observed.now !== read.now || observed.side !== read.side ||
+        cue.t - candidate.since < confirm || cue.t - last.shown < 1) return null
+    return read
+  }
+
   function chat(cue, opts) {
     conversationCard.hidden = !active || bare || level === 'off' || doc.hidden || !!suspended ||
       !!opts.endLabel || !!cue.obscured || !!cue.reviewPeriod || !current
@@ -2294,10 +2333,7 @@ export function createWatch({
     const line = speech || (reading && !fallback) ? target.textContent.trim() : ''
     const words = line.replace(/\s+/g, ' ')
     const key = speech ? view.cue.key : held?.cue.key
-    const sameEvent = key && last?.key === key
-    const correction = last && words && (words === last.words ||
-      (!/[.!?]$/.test(last.words) && words.startsWith(last.words)) ||
-      (sameEvent && (last.words.startsWith(words) || phrase(words) === phrase(last.words))))
+    const correction = revises(last, words, key)
     const fresh = line && !correction
     if (fresh) audio.releaseGap()
     const captioned = voiceOnTop()
@@ -2307,7 +2343,7 @@ export function createWatch({
       conversation = conversation.filter(item => !item.covered && item.words !== words).slice(-2)
       conversation.push({
         line, words, key, covered: captioned, scene: cue.scene ?? last?.scene, period: cue.period ?? last?.period,
-        event: speech && view.identity, fallback: speech && held?.read?.now
+        shown: correction ? last.shown : cue.t, event: speech && view.identity, fallback: speech && held?.read?.now
       })
     }
     if (conversation.length && !captioned) conversation.at(-1).covered = false
@@ -2482,6 +2518,9 @@ export function createWatch({
     text('Score', Array.isArray(cue.score) ? cue.score.join(' : ') : cue.score || (sides.length > 1 ? 'vs' : ''))
     wrapUp(opts)
     $('Speech').hidden = !view || bare || (active && !$('Wrapup').hidden)
+    const reading = briefReading(cue, opts)
+    if (!reading && $('BriefLine').getAttribute('aria-live') !== 'off')
+      $('BriefLine').setAttribute('aria-live', 'off')
     liveBrief(
       $,
       text,
@@ -2490,7 +2529,7 @@ export function createWatch({
       sport,
       level,
       opts.endLabel,
-      { read: held?.read || null, status: placement.status }
+      { read: reading || null, status: placement.status }
     )
     const idleBrief = !$('Brief').hidden && $('BriefNowName').hidden
     $('Brief').classList.toggle('sv-idle', idleBrief)
@@ -2506,7 +2545,7 @@ export function createWatch({
     $('Past').hidden = !previous
     const live = conversationCard.hidden || voiceOnTop() ? 'off' : 'polite'
     for (const id of ['Comment', 'BriefLine']) {
-      const mode = id === 'BriefLine' && ($('BriefNowName').hidden || $('Brief').classList.contains('sv-fallback')) ? 'off' : live
+      const mode = id === 'BriefLine' && (!reading || $('BriefNowName').hidden || $('Brief').classList.contains('sv-fallback')) ? 'off' : live
       if ($(id).getAttribute('aria-live') !== mode) $(id).setAttribute('aria-live',mode)
     }
     const canJump = c => seek && Number.isFinite(c?.start) && c.start<source?.t && opts.seekable!==false
@@ -2515,19 +2554,20 @@ export function createWatch({
     $('Return').hidden = bare || !follow || !opts.canReturn
     const idle=fadeTools && opts.playing && !whyOpen && !logOpen && !kits.visible && !settingsOpen() && !placement.open && win.performance.now()-lastIntent>=4200
     hud.classList.toggle('sv-quiet-tools', Boolean(idle))
-    point(cue)
+    point(cue, reading)
     updateMap()
     dock()
   }
   // Read who the words on screen are about from the picture they belong to. The
   // row about where to look next comes first in both kinds of card.
-  function point(cue) {
+  function point(cue, reading) {
+    if (conversationCard.hidden || voiceOnTop()) { pointed = null; return }
     const words=(...ids)=>ids.filter(id=>!$(id).hidden).map(id=>$(id).textContent)
     let from,lines
     if(active && !bare && !$('Speech').hidden && !view.cue.delayed && !view.archive) {
       from=view.cue
       lines=words('NextLine','Comment',...(hud.classList.contains('sv-more-commentary') ? ['Angle'] : []),'NowLine')
-    } else if(active && !$('Brief').hidden && held?.read) {
+    } else if(active && !$('Brief').hidden && reading && !$('Brief').classList.contains('sv-fallback')) {
       from=held.read.timed && context ? context.frame : held.cue
       lines=words('BriefAngle','BriefLine')
     }
