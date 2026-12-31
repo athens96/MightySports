@@ -74,7 +74,12 @@ export async function* decode(
     'pipe:1'
   )
   const child = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'inherit'] })
-  const done = once(child, 'close')
+  // A missing executable can emit 'error' before stdout finishes. Observe
+  // it immediately, including when the consumer cancels the frame stream.
+  const done = once(child, 'close').then(
+    ([code]) => ({ code }),
+    (error) => ({ error })
+  )
   let offset = 0,
     frames = 0
   try {
@@ -91,7 +96,8 @@ export async function* decode(
         }
       }
     }
-    const [code] = await done
+    const { code, error } = await done
+    if (error) throw error
     if (code !== 0 || !frames || offset) throw new Error('녹화 파일의 영상 프레임을 읽지 못했습니다.')
   } finally {
     if (child.exitCode == null) child.kill()

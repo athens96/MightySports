@@ -27,7 +27,11 @@ def recorded_example(sport, dest):
     if sport == "baseball":
         shutil.copyfile(BASEBALL.parent / "docs/broadcast/practice.json", game)
         with (dest / "report.html").open("wb") as target:
-            subprocess.run(["node", BASEBALL / "export-report.mjs", game], check=True, stdout=target)
+            subprocess.run(
+                ["node", BASEBALL / "export-report.mjs", game],
+                check=True,
+                stdout=target,
+            )
         data = json.loads(game.read_text(encoding="utf-8"))
         return {
             "title": data["teams"]["away"] + " vs " + data["teams"]["home"],
@@ -403,13 +407,19 @@ def main(argv):
     dest.mkdir(parents=True)
     print("경기 폴더 ·", dest, flush=True)
     if opts.example and not is_court:
-        sample = SOCCER / "web/kick.mp4" if opts.sport == "soccer" else BASEBALL / "public/practice.mp4"
+        sample = (
+            SOCCER / "web/kick.mp4"
+            if opts.sport == "soccer"
+            else BASEBALL / "public/practice.mp4"
+        )
     else:
         sample = None
     if sample is not None and not sample.is_file():
         meta = recorded_example(opts.sport, dest)
     else:
-        analyze = court if is_court else baseball if opts.sport == "baseball" else soccer
+        analyze = (
+            court if is_court else baseball if opts.sport == "baseball" else soccer
+        )
         meta = analyze(opts, dest)
     if not is_court:
         command(

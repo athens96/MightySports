@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 // Run the real command with isolated input and output, even when the checkout has both videos.
-function fixture(t) {
+function fixture(t, env = process.env) {
   const root = mkdtempSync(join(tmpdir(), 'practice-output-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const tests = join(root, 'tests')
@@ -35,6 +35,7 @@ function fixture(t) {
   function run(...args) {
     const p = spawnSync(process.execPath, ['tests/make-practice.mjs', ...args], {
       cwd: root,
+      env,
       encoding: 'utf8',
       timeout: 15000
     })
@@ -70,6 +71,17 @@ test('실습 원본이 없으면 기존 영상이 보존되고 새 영상도 생
   assert.notEqual(run().status, 0)
   assert.ok(original.equals(readFileSync(target)))
   assert.deepEqual(readdirSync(clips), ['practice.mp4'])
+})
+
+test('인코더 실행 파일이 없어도 기존 영상만 남기고 임시 폴더를 정리한다', (t) => {
+  const { clips, source, target, run } = fixture(t, { ...process.env, PATH: '' })
+  const original = video(target)
+  copyFileSync(target, source)
+  const p = run()
+  assert.notEqual(p.status, 0)
+  assert.match(p.stderr, /ffmpeg/)
+  assert.ok(original.equals(readFileSync(target)))
+  assert.deepEqual(readdirSync(clips).sort(), ['batting.mp4', 'practice.mp4'])
 })
 
 test('일부만 읽히는 손상 영상은 교체하지 않고 정상 입력은 끝까지 저장한다', (t) => {
