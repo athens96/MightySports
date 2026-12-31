@@ -15,7 +15,10 @@ const has = (e, signal) => e.signals?.includes(signal)
 const opposite = side => side === 'away' ? 'home' : side === 'home' ? 'away' : ''
 
 function field(card, ms, attack, minRange=44, smooth=false) {
-  const scene = replayScene(card.events, ms, {smooth})
+  return sceneBoard(card,ms,attack,replayScene(card.events,ms,{smooth}),minRange)
+}
+
+function sceneBoard(card,ms,attack,scene,minRange=44) {
   if (!scene.people.length && !scene.ball.length) return null
   const range = Math.max(minRange,...scene.people.map(p=>p.z+5),...scene.people.map(p=>Math.abs(p.x)+5))
   const xy = (x,z) => [range+x,range-z]
@@ -42,6 +45,36 @@ function field(card, ms, attack, minRange=44, smooth=false) {
     relative:scene.people.some(p=>p.layout==='relative'),
     diamond:bases.map(([x,z])=>xy(x,z)), foul:[xy(-range,range), xy(0,0), xy(range,range)]
   }
+}
+
+// Use the exact reconstruction shown by field. The pitch is a diagram:
+// neither its depth nor a bat/ball intersection is measured in metres.
+function plateObservation(c,events,scene,ms) {
+  const board=c.board
+  if(!board || board.relative || events.some(e=>e.preview || e.review==='reject' || ready(e)>ms))return
+  const sample={sport:c.sport,scene:c.scene,key:c.key,known:c.at,segment:board.segment}
+  const current=e=>e.startMs>=board.segment && ready(e)===Math.round(c.at*1000)
+  const valid=(points,e)=>points.length>=2 && points.every((p,i)=>!p.estimated && !p.cut && !p.obscured &&
+    p.ms>=e.startMs && p.ms<=e.endMs && p.ms<=ms && Number.isFinite(p.x) && Number.isFinite(p.y) &&
+    (!i || (p.ms>points[i-1].ms && p.ms-points[i-1].ms<=200)))
+  const run=events.find(e=>e.kind==='run' && has(e,'batterRun') && current(e))
+  if(run) {
+    if(!events.some(e=>['swing','contact','bunt'].includes(e.kind) && e.related===run.related &&
+      e.startMs>=board.segment && e.ms<=run.ms))return
+    const batter=scene.people.find(p=>p.fromBatter && p.running && !p.estimated && p.layout==='plate')
+    if(!batter || !valid(run.player,run) || !valid(batter.path,run) ||
+       !batter.path.every(p=>p.layout===batter.layout && run.player.some(q=>q.ms===p.ms)))return
+    const range=board.size[0]/2
+    return {...sample,kind:'departure',moves:[batter.path.map(p=>[range+p.x,range-p.z])]}
+  }
+  const pitch=events.find(e=>e.kind==='pitch' && e.startMs>=board.segment && ['mound','plate'].includes(e.view))
+  if(!pitch || !valid(pitch.ball,pitch) || events.some(e=>e!==pitch && e.ball.length) ||
+     scene.ball.length!==pitch.ball.length || !scene.ball.every((p,i)=>p.ms===pitch.ball[i].ms && !p.estimated))return
+  const swing=events.find(e=>e.kind==='swing' && e.related===pitch.id && current(e) &&
+    e.ms>=pitch.ms && has(e,'swingArc') && valid(e.player,e))
+  if(!swing && !current(pitch))return
+  return {...sample,kind:swing?'swing':'pitch',pass:board.trail.map(p=>[...p]),
+    times:[scene.ball[0].ms/1000,scene.ball.at(-1).ms/1000]}
 }
 
 function playMotion(cue, actions, index, {smooth=false}={}) {
@@ -183,7 +216,10 @@ function describe(c,card,ms,reading,defence) {
   if (card.insight) c.facts.push(card.insight)
   c.tracked = list.map(e=>e.id)
   c.attack = reading.side
-  c.board = field(card, ms, reading.side)
+  const scene=replayScene(list,ms)
+  c.board = sceneBoard(card,ms,reading.side,scene)
+  const playEvidence=plateObservation(c,list,scene,ms)
+  if(playEvidence)c.playEvidence=playEvidence
   const dot = list.flatMap(e=>e.ball || []).filter(p=>p.ms<=ms && ms-p.ms<220).sort((a,b)=>b.ms-a.ms)[0]
   if (dot) c.point = [dot.x/960,dot.y/540]
   c.mapLabel = c.board?.relative ? '카메라 기준 추정 위치' : '동작 위치 추정'

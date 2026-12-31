@@ -1,5 +1,5 @@
 import { courtShapes, currentFrame, isTennisDetection } from './court-schema.mjs'
-import { connected, dist, located, meter, nearest, one, percent, team, onScreen, imagePoint, screenTrail } from './court-math.mjs'
+import { connected, dist, located, meter, movement, nearest, one, percent, team, onScreen, imagePoint, screenTrail } from './court-math.mjs'
 import { basketContext, optionReason } from './court-hoops.mjs'
 import { tennisContext, tennisShape, phasesTennis, recoveryTarget, contactPosition } from './court-tennis.mjs'
 
@@ -824,6 +824,107 @@ function screenView(history,index,base,focus) {
   return c
 }
 
+// Sample actual positions, including the endpoints. A disappearing player
+// invalidates their run even when the two contacts remain readable.
+const observedPosition=p=>located(p) && !p.estimated && !p.obscured && !p.unstable
+function playerRun(rows,id,side,basket=false) {
+  const track=[]
+  for(const [i,f] of rows.entries()) {
+    const p=one(f,id), last=track.at(-1)
+    if(!observedPosition(p) || p.side!==side || (basket && !inBasketCourt(p)) ||
+       (last && movement(last,p,f.t-rows[i-1].t)==null))return
+    track.push(p)
+  }
+  if(track.length<2 || dist(track[0],track.at(-1))<1)return
+  const n=Math.min(5,track.length-1)
+  return Array.from({length:n+1},(_,i)=>point(track[Math.round(i*(track.length-1)/n)]))
+}
+
+function courtObservation(c,history,index,recent) {
+  const e=recent.find(a=>a.key===c.key && a.known===c.at)
+  if(!e || !rival(e.side) || e.gap || c.wait)return
+  const {frames,basketball}=history
+  // A newer exchange that failed the commentary evidence gate must not
+  // leave the previous arrow pointing in the wrong direction.
+  for(let n=afterEvents(history.events,c.t)-1;n>=0 && history.events[n].known>e.known;n--) {
+    const next=history.events[n]
+    if(next.scene===e.scene && (next.exchange || next.kind==='gap' || next.kind==='pass'))return
+  }
+  const sample={sport:c.sport,scene:e.scene,key:e.key,known:e.known,kind:e.kind,confirmed:confirmed(e)}
+  const interval=(start,end)=>{
+    const i=currentFrame(frames,start), j=currentFrame(frames,end)
+    if(!(start<end && end<=e.known) || frames[i]?.t!==start || frames[j]?.t!==end)return
+    for(let k=i;k<=index;k++){
+      const f=frames[k]
+      if(f.status!=='play' || f.scene!==e.scene || f.obscured || f.gapped || (k>i &&
+          (!connected(frames[k-1],f) || f.t-frames[k-1].t>.26)))return
+      if(basketball && !observedPosition(f.ball))return
+    }
+    return frames.slice(i,j+1)
+  }
+  if(basketball)return basketObservation(sample,e,recent,interval)
+  return tennisObservation(sample,e,recent,interval,c.board)
+}
+
+function basketObservation(sample,e,recent,interval) {
+  if(['screen','roll','pop','drive'].includes(e.kind)) {
+    const rows=interval(e.t,e.known)
+    if(!rows)return
+    const owner=playerRun(rows,e.id,e.side,true)
+    if(!owner)return
+    if(e.kind==='drive')return {...sample,moves:[owner]}
+    if(e.kind==='screen') {
+      for(const f of rows) {
+        const p=one(f,e.to)
+        if(!observedPosition(p) || !inBasketCourt(p) || p.side!==e.side)return
+      }
+      return {...sample,moves:[owner]}
+    }
+    const partner=playerRun(rows,e.to,e.side,true)
+    if(partner)return {...sample,moves:[owner,partner]}
+    return
+  }
+  // A break can span several owners. Only the matching delivery is a pass.
+  if(e.pass || e.kind==='break') {
+    const delivery=recent.find(a=>a.kind==='pass' && a.pass && !a.gap &&
+      a.known===e.known && a.side===e.side && (e.kind==='break' ? a.to===e.to :
+        a.pass.release===e.pass.release && a.pass.received===e.pass.received &&
+        a.pass.from===e.pass.from && a.pass.to===e.pass.to))
+    if(!delivery)return
+    const {release,received,from,to}=delivery.pass
+    const rows=interval(release,received)
+    if(!rows)return
+    const a=one(rows[0],from), b=one(rows.at(-1),to)
+    if(from===to || !inBasketCourt(a) || !inBasketCourt(b) || a.side!==e.side || b.side!==e.side ||
+       !observedPosition(a) || !observedPosition(b))return
+    const carry=e.kind==='kickout' && interval(e.t,release)
+    const move=carry ? playerRun(carry,from,e.side,true) : playerRun(rows,to,e.side,true)
+    return {...sample,confirmed:sample.confirmed && confirmed(delivery),
+      pass:[point(a),point(b)],times:[release,received],moves:move?[move]:[]}
+  }
+}
+
+function tennisObservation(sample,e,recent,interval,board) {
+  const poach=e.kind==='poach'
+  const route=poach ? recent.find(a=>a.exchange && a.known===e.known && a.t===e.t &&
+    a.id===e.to && a.to===e.id) : e
+  const x=route?.exchange
+  if(!x?.usable || !x.observed || x.scene!==e.scene || !(x.gap<=.35 && x.coverage>=.5))return
+  const rows=interval(x.sent,x.received)
+  if(!rows)return
+  const a=one(rows[0],x.from), b=one(rows.at(-1),x.to)
+  if(!observedPosition(a) || !observedPosition(b) || a.side!==x.side || b.side!==rival(x.side) ||
+     (a.x-board.size[0]/2)*(b.x-board.size[0]/2)>=0)return
+  if(route.path?.length!==2 || dist(a,route.path[0])!==0 || dist(b,route.path[1])!==0)return
+  const move=playerRun(rows,x.to,b.side)
+  if(poach) {
+    if(move && board.limit===2)return {...sample,moves:[move]}
+    return
+  }
+  return {...sample,kind:x.phase==='serve'?'serve':e.kind,
+    pass:[point(a),point(b)],times:[x.sent,x.received],moves:move?[move]:[]}
+}
+
 export function courtWatch(history, t, focus, checked = false) {
   const { record, basketball: basket } = history
   let index = currentFrame(history.frames, t)
@@ -886,6 +987,8 @@ export function courtWatch(history, t, focus, checked = false) {
   }
   const result = basket ? basketball(c,now,recent,history) : tennis(c,now,recent,config.match,history,index,focus,checked)
   if (result.wait && !result.soft) return { ...base,wait:result.wait }
+  const playEvidence=courtObservation(result,history,index,recent)
+  if(playEvidence)result.playEvidence=playEvidence
   if (result.board?.option) result.mapLabel = result.optionLabel || '점선 · 제안 경로'
   if (result.board) result.facts.push('관측 선수 ' + result.board.players.length + '명')
   return result
