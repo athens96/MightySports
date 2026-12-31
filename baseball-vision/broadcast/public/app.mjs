@@ -1709,7 +1709,9 @@ if (window.parent !== window && params.get('studio') === '1') {
       if (running || editing || busy || stream) throw Error('진행 중인 야구 분석이나 화면 공유를 먼저 마치세요.')
       desk.close(false)
       get('watchAtStart').checked=!!watchWhenReady
-      const selection = Number.isFinite(t) ? { scope: 'all', known: Math.round(t * 1000) } : null
+      // A shared replay tick includes all revisions known by that instant.
+      // Use the same time seek as the collection desk, including between ticks.
+      const selection = Number.isFinite(t) ? { scope: 'all', at: t.toFixed(3) } : null
       if (view === 'new' && file) {
         await load('file', file)
         foldSettings()

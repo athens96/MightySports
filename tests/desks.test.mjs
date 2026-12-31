@@ -9,7 +9,7 @@ import { createRequire } from 'node:module'
 import { JSDOM, VirtualConsole } from 'jsdom'
 import { IDBFactory } from 'fake-indexeddb'
 import { setTimeout as delay } from 'node:timers/promises'
-import { web, foot, bb, read, media, snapshot } from './fixtures.mjs'
+import { web, foot, bb, read, media, snapshot, dataFile, game } from './fixtures.mjs'
 import { workspaces } from '../web/desks.mjs'
 import { decode } from '../tools/compare.mjs'
 import { bb as baseballAssets, foot as soccerAssets } from '../tools/sources.mjs'
@@ -486,6 +486,40 @@ test('진행 중인 분석을 다른 파일 선택으로 중단하지 않는다'
   assert.equal(opens, 0)
   assert.equal(desks.active.size, 1)
   dom.window.close()
+})
+
+test('야구 복기에서 같은 밀리초의 정정을 모두 반영하고 앞 단계도 직접 열 수 있다', async (t) => {
+  const { root, click, get, act, documents } = await studio(t)
+  const find = (sel) => root.document.querySelector(sel)
+  const picker = get('json')
+  Object.defineProperty(picker, 'files', { value: [dataFile(await game('marineros'))], configurable: true })
+  picker.dispatchEvent(new root.Event('change'))
+  await act(() => find('.input-actions button'))
+  click('.input-actions button')
+  await act(() => get('records').childElementCount === 5)
+  click('.entry:first-child .see')
+  await act(() => find('.replay-stamp'))
+  const at = find('.simulation input')
+  at.value = '848.25'
+  at.dispatchEvent(new root.Event('input'))
+  assert.match(find('.replay-numbers').textContent, /검토 타석\s*4|4\s*검토 타석/)
+  click('.go-to')
+  await act(() => documents[0]?.document.getElementById('analysisPanel')?.hidden === false && !get('keep').disabled)
+  const detail = (id) => documents[0].document.getElementById(id)
+  assert.match(detail('collectTotals').textContent, /직접 기록 4타석/)
+  const cursor = detail('collectCursor')
+  const time = detail('collectTime').textContent
+  cursor.value = Number(cursor.value) - 1
+  cursor.dispatchEvent(new documents[0].Event('input'))
+  assert.equal(detail('collectTime').textContent, time)
+  assert.match(detail('collectTotals').textContent, /직접 기록 3타석/)
+  detail('collectAt').value = '848.249'
+  detail('collectGo').click()
+  assert.notEqual(detail('collectTime').textContent, time)
+  assert.match(detail('collectTotals').textContent, /직접 기록 3타석/)
+  detail('collectAt').value = '848.250'
+  detail('collectGo').click()
+  assert.match(detail('collectTotals').textContent, /직접 기록 4타석/)
 })
 
 test('보관함 재생에서 실측 접촉 시점을 상세 화면으로 전달한다', async (t) => {

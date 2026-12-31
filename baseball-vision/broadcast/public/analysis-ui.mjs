@@ -923,7 +923,7 @@ export function createAnalysis({
     if (imported.game)
       choices.push(['import', imported.game.away + '–' + imported.game.home + ' · 불러온 기록'])
     options('compareGame', choices)
-    if (selection?.known != null && !next.game) open('import', 'capture', selection)
+    if ((selection?.known != null || selection?.at != null) && !next.game) open('import', 'capture', selection)
     else open('import', 'timeline')
     updated?.()
   }
