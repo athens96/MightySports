@@ -292,11 +292,18 @@ export function paintPark(c, project, watch = false) {
     if (watch) n = Math.ceil(n / (broadcast && n < 700 ? 2 : 8))
     for (const tone of ['#281b1821', '#fffed525']) {
       c.fillStyle = tone
+      // Submit one clipped path per tone on the moving field. Overlapping
+      // flecks of the same tone share coverage, so keep analysis unbatched.
+      if (watch) c.beginPath()
       for (let i = 0; i < n; i++) {
         const [x, y, k] = project(x1 + (x2 - x1) * random(), 0, z1 + (z2 - z1) * random())
         if (x < 0 || x > W || y < 0 || y > H || k <= 0) continue
-        c.fillRect(x, y, Math.min(1.5, Math.max(0.46, k * 0.105)), Math.min(0.63, Math.max(0.21, k * 0.032)))
+        const w = Math.min(1.5, Math.max(0.46, k * 0.105))
+        const h = Math.min(0.63, Math.max(0.21, k * 0.032))
+        if (watch) c.rect(x, y, w, h)
+        else c.fillRect(x, y, w, h)
       }
+      if (watch) c.fill()
     }
   }
   const circle = (x, z, r) =>
@@ -327,6 +334,12 @@ export function paintPark(c, project, watch = false) {
   c.save()
   c.clip()
   for (let i = -200; i < 140; i += 21) {
+    // Grass stays inside |x| - z <= 17. The two stripes start at i + 20.
+    // Keep both if their outer corners straddle the camera plane, where
+    // projection can fold a stripe back into the grass clip.
+    if (watch && i >= 0 && [-1, 1].every(side =>
+      project(side * (i + 10.5), 0, -20)[3] > 0 && project(side * (i + 150.5), 0, 120)[3] > 0
+    )) continue
     floor(
       [
         [i, -20],
@@ -496,9 +509,11 @@ export function paintPark(c, project, watch = false) {
   const rim = arc(0)
   for (let i = 1; i < rim.length; i++) {
     const section = [rim[i - 1], rim[i]]
+    const panel = [...level(section), ...level(section, 3.9).reverse()]
+    if (watch && outsidePark(panel)) continue
     path(
       c,
-      [...level(section), ...level(section, 3.9).reverse()],
+      panel,
       i % 4 === 0 ? '#165759' : '#10464c',
       '#0a4145',
       0.7
