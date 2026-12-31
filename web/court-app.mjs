@@ -180,11 +180,15 @@ export function mountCourt(doc, options = {}) {
     overlay()
   }
   let miniCamera, movingFrame
+  function resetMini() {
+    miniCamera = movingFrame = null
+  }
   const watch = createWatch({
     doc,
     sport,
     player: $('theatre').parentElement,
     stage: $('theatre'),
+    changed: resetMini,
     onDetectionChange: updateDetection,
     capture: () =>
       sharing() &&
@@ -196,17 +200,11 @@ export function mountCourt(doc, options = {}) {
         health: s.job.health
       },
     motion: (c) => courtMotion(s.history, c),
-    miniature(canvas, mode, { t, playing, smooth, cue, pointed, drawTactics }) {
+    miniature(canvas, mode, { t, playing, smooth, cue, pointed, drawTactics, replay, focus }) {
       const analyzing = Boolean(s.job)
       const motion = playing ? smooth : smoothing()
-      // Pausing at the exact displayed instant should freeze the camera pan
-      // and pose too. A seek, edit or change of annotation needs a fresh view.
-      if (
-        !playing && motion && !analyzing && mode === 'real' && movingFrame?.time === t && visual?.time === t &&
-        movingFrame.history === s.history && movingFrame.focus === s.player && movingFrame.side === s.side &&
-        movingFrame.point === pointed?.id && movingFrame.drawTactics === drawTactics
-      ) return movingFrame.caption
-      movingFrame = null
+      const continuous = motion && !replay && !doc.hidden
+      if (canvas.hidden || !continuous) resetMini()
       const settings = courtMiniOptions(s.history, t, visual, {
         screen: cue?.board?.screen,
         analyzing,
@@ -219,14 +217,34 @@ export function mountCourt(doc, options = {}) {
         focus: s.player,
         trails: true
       })
-      const mini = settings && renderCourt(canvas, s.history, t, settings)
-      miniCamera = mini?.chart
+      if (!settings) {
+        resetMini()
+        return null
+      }
+      // Keep the pixels already on this canvas, including the moving pose,
+      // trails and pan. Always validate the current observation before reuse.
+      const canFreeze = continuous && !analyzing &&
+        visual.time === t && ['tilt', 'follow', 'real'].includes(mode)
+      const sample = s.history.frames[settings.view.index]
+      if (
+        canFreeze && !playing && movingFrame?.time === t && movingFrame.mode === mode &&
+        movingFrame.width === canvas.width && movingFrame.height === canvas.height &&
+        movingFrame.history === s.history && movingFrame.sample === sample &&
+        movingFrame.player === s.player && movingFrame.side === s.side && movingFrame.focus === focus &&
+        movingFrame.point === pointed?.id && movingFrame.drawTactics === drawTactics
+      ) return movingFrame.caption
+      movingFrame = null
+      const mini = renderCourt(canvas, s.history, t, settings)
+      miniCamera = continuous ? mini?.chart : null
       if (!mini) return null
       ringPlayer(canvas, mini, pointed)
       if (mini.chart.screen) return '화면 기준 근접'
       const caption = mini.frame.ball?.estimated ? '공 위치 추정' : '현재 선수 배치'
-      if (mode === 'real' && playing && smooth && !analyzing)
-        movingFrame = { time: t, history: s.history, focus: s.player, side: s.side, point: pointed?.id, drawTactics, caption }
+      if (canFreeze && playing)
+        movingFrame = {
+          time: t, mode, width: canvas.width, height: canvas.height, history: s.history, sample,
+          player: s.player, side: s.side, focus, point: pointed?.id, drawTactics, caption
+        }
       return caption
     },
     image(c,who) {
@@ -582,6 +600,7 @@ export function mountCourt(doc, options = {}) {
   }
   function goto(t, keep = false) {
     if (s.job) return
+    resetMini()
     pause()
     if (!keep) clearPick()
     s.time = clamp(t, s.start, end())
@@ -659,6 +678,7 @@ export function mountCourt(doc, options = {}) {
   }
   function rebuild(key) {
     pause()
+    resetMini()
     watch.reset()
     s.history = new CourtHistory(s.history.record)
     s.pick = null

@@ -450,14 +450,15 @@ for (const [file, start, count] of [['court-teamtrack.json', 1, 391], ['court-da
     }
   })
 
-  test(file + ' 실제 관전 앱에서 3D로 시작하고 정지한 리얼 화면의 구도와 공을 유지한다', async (t) => {
+  test(file + ' 실제 관전 앱에서 3D로 시작하고 정지한 세 시점의 구도와 공을 유지한다', async (t) => {
     const data = JSON.parse(read(web, file))
     const win = new JSDOM(read(web, 'court.html'), { pretendToBeVisual: true, url: 'https://test.invalid' }).window
     canvasContexts(win)
     const doc = win.document
     const get = (id) => doc.getElementById(id)
     const pending = new Map()
-    let now = 0, serial = 0
+    let now = 0, serial = 0, reduced = false
+    win.matchMedia = (query) => ({ matches: reduced && query.includes('reduce') })
     win.performance.now = () => now
     win.requestAnimationFrame = (cb) => (pending.set(++serial, cb), serial)
     win.cancelAnimationFrame = (id) => pending.delete(id)
@@ -474,28 +475,76 @@ for (const [file, start, count] of [['court-teamtrack.json', 1, 391], ['court-da
     const level = get('watchLevel') || get('watchHudLevel')
     level.value = 'off'
     level.dispatchEvent(new win.Event('change'))
-    doc.querySelector('[data-watch-view=real]').click()
-    assert.equal(get('watchMini').dataset.rendering, 'real')
+    const mode = (camera) => doc.querySelector('[data-watch-view=' + camera + ']').click()
+    const seek = (time) => {
+      get('timebar').value = time
+      get('timebar').dispatchEvent(new win.Event('input'))
+    }
     const scene = get('watchScene').getContext('2d').canvas
-    const first = Buffer.from(scene.data())
     const expected = doc.createElement('canvas')
     expected.width = scene.width
     expected.height = scene.height
     const history = new CourtHistory(readCourt(data))
     const view = viewAt(history, at, { playing: true, smooth: true, playback: true })
     assert.ok(view.frame.ball?.aerial)
-    renderCourt(expected, history, at, { view, camera: 'real', playing: false, smooth: true, playback: true })
-    assert.ok(first.equals(expected.getContext('2d').canvas.data()))
-    get('play').click()
-    for (let i = 1; i <= 12; i++) {
-      now = i * 1000 / 60
-      for (const [id, fn] of [...pending]) if (pending.delete(id)) fn(now)
+    function advance() {
+      get('play').click()
+      for (let i = 0; i < 12; i++) {
+        now += 1000 / 60
+        for (const [id, fn] of [...pending]) if (pending.delete(id)) fn(now)
+      }
+      return Buffer.from(scene.data())
     }
-    const moving = Buffer.from(scene.data())
-    assert.ok(!first.equals(moving))
+    for (const camera of ['tilt', 'follow', 'real']) {
+      seek(at)
+      mode(camera)
+      const first = Buffer.from(scene.data())
+      renderCourt(expected, history, at, { view, camera, playing: false, smooth: true, playback: true })
+      assert.ok(first.equals(expected.getContext('2d').canvas.data()), camera + ' initial')
+      const moving = advance()
+      assert.ok(!first.equals(moving))
+      get('play').click()
+      assert.equal(get('watchMini').dataset.rendering, camera)
+      assert.ok(moving.equals(scene.data()), camera + ' pause')
+      assert.equal(pending.size, 0)
+      win.dispatchEvent(new win.Event('resize'))
+      assert.ok(moving.equals(scene.data()), camera + ' paused layout')
+
+      // Leaving the scene must invalidate both the picture and its camera.
+      if (camera === 'tilt') {
+        app.watch(false)
+        app.watch(true)
+      } else if (camera === 'follow') {
+        mode('flat')
+        mode(camera)
+      } else {
+        const stopped = get('timebar').value
+        seek(at)
+        seek(stopped)
+      }
+      const fresh = Buffer.from(scene.data())
+      assert.ok(!moving.equals(fresh), camera + ' invalidation')
+      const other = camera === 'follow' ? 'tilt' : 'follow'
+      mode(other)
+      assert.ok(!fresh.equals(scene.data()), camera + ' switch')
+      mode(camera)
+      assert.ok(fresh.equals(scene.data()), camera + ' return')
+      seek(at)
+      assert.ok(first.equals(scene.data()), camera + ' seek')
+    }
+
+    mode('follow')
+    const beforeHide = advance()
     get('play').click()
-    assert.equal(get('watchMini').dataset.rendering, 'real')
-    assert.ok(moving.equals(scene.data()))
+    get('watchMapToggle').click()
+    assert.ok(get('watchScene').hidden)
+    get('watchMapToggle').click()
+    assert.ok(!beforeHide.equals(scene.data()))
+    const beforeReduce = advance()
+    reduced = true
+    get('play').click()
+    assert.ok(!beforeReduce.equals(scene.data()))
+    assert.equal(pending.size, 0)
   })
 
   test(file + ' 리얼 시점은 재생과 정지에서 같은 높이를 쓰고 공이 없는 순간에는 경로도 비운다', (t) => {
