@@ -3321,16 +3321,99 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 #watchReviewManual:disabled {opacity:.55;}
 #watchReviewPreference {min-width:60px;}
 
-/* Keep the court and plate clear. The annotation grows below the canvas. */
-[data-watch-sport]:not([data-watch-sport=soccer]) #watchTactic {
-  text-wrap:balance;
-  padding:3px 1px;
-  border-top:1px solid #b4e3ea33;
+/* Observed plays grow away from the view controls. Only the field, view
+   selector and one source line determine the mini's bottom anchor. */
+#watchConversation[tabindex]:focus-visible {outline:2px solid #ffdf88;outline-offset:-2px;}
+#watchMini:has(.sv-play-panel) {--sv-source-row:18px;}
+#watchMini:has(.sv-play-panel) #watchMapCaption {
+  display:block;
+  height:var(--sv-source-row);
+  padding:0;
 }
-[data-watch-sport]:not([data-watch-sport=soccer]) #watchTacticName {display:block;}
-@media (prefers-reduced-motion:no-preference) {
-  [data-watch-sport]:not([data-watch-sport=soccer]) #watchTactic:not([hidden]) {
-    animation:sv-tactic-enter .16s ease-out;
+#watchMini:has(.sv-play-panel) #watchMap:has(#watchMapCaption[hidden]) {padding-bottom:var(--sv-source-row);}
+#watchMini:has(.sv-play-panel) #watchMiniWait {
+  margin-bottom:var(--sv-source-row);
+  container:watch-wait / inline-size;
+  min-height:0;
+  grid-template-rows:minmax(0,1fr);
+}
+#watchMini:has(.sv-play-panel) #watchMiniState {font-size:clamp(11px,8cqw,15px);line-height:1.25;padding:3px 4px;}
+#watchBroadcast .sv-placed #watchMini:has(.sv-play-panel) {overflow:visible;}
+#watchMini .sv-play-panel {
+  position:absolute;
+  bottom:calc(100% + 4px);
+  left:-1px;
+  width:calc(100% + 2px);
+  padding:4px;
+  border-radius:10px;
+  background:rgba(6,25,32,.95);
+  container: watch-play / inline-size;
+}
+.sv-play-panel:not(:has(> :not([hidden]))) {display:none;}
+.sv-play-panel #watchTactic {
+  font-size:clamp(11px,6cqw,14px);
+  line-height:1.3;
+  text-wrap:balance;
+  padding:0;
+}
+.sv-play-panel #watchTacticName {display:block;}
+.sv-play-panel #watchTacticTime:empty {display:none;}
+.sv-play-panel #watchTacticTime:not(:empty) {letter-spacing:-.03em;}
+#watchBroadcast .sv-play-panel #watchReviewTools button {font-size:clamp(11px,6cqw,14px);}
+.sv-play-panel #watchTactic[hidden] + #watchReviewTools {margin-top:0;}
+@container watch-play (min-width:160px) {
+  .sv-play-panel #watchTactic {display:flex;flex-wrap:wrap;justify-content:center;column-gap:5px;}
+  .sv-play-panel #watchTacticTime:not(:empty) {margin:0;padding-inline:3px;}
+  .sv-play-panel #watchTacticNote {width:100%;}
+}
+@container svHud (max-width:740px) and (min-height:451px) {
+  #watchBroadcast .sv-hud-bottom:not(.sv-placed):has(.sv-play-panel) {flex-direction:column;}
+  #watchBroadcast .sv-hud-bottom:not(.sv-placed):has(#watchMini:not([hidden]) .sv-play-panel) #watchConversation {
+    max-height:min(var(--sv-speech-room,100cqh),max(78px,calc(100cqh - 280px)));
+  }
+  .sv-hud-bottom:not(.sv-placed) #watchMini .sv-play-panel {
+    left:auto;
+    right:calc(100% + 9px);
+    bottom:0;
+    width:var(--sv-play-width,42cqw);
   }
 }
-@keyframes sv-tactic-enter {from {opacity:0;} to {opacity:1;}}
+@container svHud (max-height:300px) {
+  #watchBroadcast:has(.sv-play-panel) .sv-hud-top {flex-wrap:nowrap;min-height:30px;}
+  #watchBroadcast:has(.sv-play-panel) .sv-strip {min-width:50px;}
+  #watchBroadcast:has(.sv-play-panel) .sv-status-line {order:0;flex:0 1 auto;gap:3px;}
+  #watchBroadcast:has(.sv-play-panel) #watchNow {padding-inline:4px;}
+  #watchBroadcast:has(.sv-play-panel) #watchConversation {padding:4px;--sv-caption-size:max(14px,calc(15px * var(--sv-text-scale,1)));}
+  #watchMini:has(.sv-play-panel) #watchViews {padding:0 0 3px;}
+  #watchMini:has(.sv-play-panel) {--sv-source-row:15px;}
+}
+/* The playback deck can leave only 117px of a 180px landscape stage.
+   Keep all four camera targets beside the map, outside its pixels. */
+@container svHud (max-height:165px) {
+  #watchBroadcast:has(.sv-play-panel) .sv-hud-top {top:2px;--watchPad:4px;}
+  #watchBroadcast:has(.sv-play-panel) .sv-hud-bottom.sv-placed {bottom:2px;--watchPad:4px;}
+  #watchBroadcast .sv-placed #watchMini:has(.sv-play-panel) {
+    display:grid;
+    width:min(var(--sv-field-max),max(132px,calc(var(--sv-base-width) * var(--sv-mini-scale))));
+    grid-template-columns:49px minmax(0,1fr);
+    column-gap:3px;
+    padding:2px;
+    --sv-source-row:20px;
+  }
+  #watchBroadcast .sv-placed #watchMini:has(.sv-play-panel) #watchViews {
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    padding:0;
+  }
+  #watchBroadcast .sv-placed #watchMini:has(.sv-play-panel) #watchMapCaption {
+    white-space:normal;
+    font-size:10px;
+    line-height:10px;
+  }
+  #watchMini .sv-play-panel {padding:2px;}
+  .sv-play-panel #watchTactic {font-size:10px;line-height:1.2;}
+  #watchBroadcast .sv-play-panel #watchReviewTools button {min-height:24px;font-size:11px;}
+  #watchBroadcast:has(.sv-play-panel) #watchConversation {padding:2px;--sv-caption-size:max(13px,calc(13px * var(--sv-text-scale,1)));}
+  #watchBroadcast:has(.sv-play-panel) #watchConversation .sv-latest {line-height:1.2;}
+  #watchMini:has(.sv-play-panel) #watchMiniState {font-size:10px;line-height:1.1;padding:1px;}
+}

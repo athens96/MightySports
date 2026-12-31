@@ -5,6 +5,10 @@ const sizes = { min: 65, max: 160 }
 const limit = 75
 const gap = 10
 const minCommentHeight = 130
+// At 108px the longest play takes a title, two lines, a replay time
+// and one row of controls. Keep room for a short scrollable comment too.
+const playRoom = 108
+const shortComment = 72
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n))
 const valid = (n, lo, hi) => Number.isFinite(n) && n >= lo && n <= hi
 
@@ -105,12 +109,22 @@ export function separate(first, second, width, height) {
 
 // Either stack the cards with enough room to read a comment, or leave
 // enough width for a scrollable column. Use whichever allows a larger pitch.
-export function fieldLimit(width, height, extras, withText) {
+export function fieldLimit(width, height, extras, withText, stackRoom = minCommentHeight) {
   const fit = (space) => Math.floor(((space - extras) * 456) / 296)
   const beside = Math.min(fit(height), width - 170 - gap)
-  const stacked = fit(height - minCommentHeight - gap)
+  const stacked = fit(height - stackRoom - gap)
   const cap = withText ? Math.max(stacked, beside) : fit(height)
   return Math.min(width, Math.max(108, cap))
+}
+
+// Field height is the map's inner width × 296/456, plus padding,
+// controls and a source line. Match the three HUD breakpoints in CSS.
+function fieldExtras(width, height, observed) {
+  if (!observed) return width <= 740 ? 50 : height <= 450 ? 72 : 90
+  // The 2×2 view selector and padding use 58px of the card's width.
+  if (height <= 165) return 26 - (58 * 296) / 456
+  if (height <= 300) return 48
+  return height <= 450 ? 54 : 60
 }
 
 function setStyle(element, key, value) {
@@ -130,7 +144,7 @@ function position(el, anchor, width, height) {
   return { el, w, h, x, y }
 }
 
-export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocus, onStatus }) {
+export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen, returnFocus, onStatus }) {
   const doc = hud.ownerDocument,
     win = doc.defaultView
   const button = $('Layout'),
@@ -323,29 +337,56 @@ export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocu
   function arrange(available, avoid) {
     hint()
     for (const key of ['text', 'mini']) if (!avoidsBall(key)) raised.delete(key)
-    if (!available || hidden() || !custom()) {
+    const field = mini.hidden ? null : mini
+    const observed = !!(field && playPanel)
+    const compact = observed && hud.clientHeight > 0 && hud.clientHeight <= 370
+    // A short commentary column can scroll before the first source
+    // button. Make the text itself reachable by keyboard in this layout.
+    if (playPanel && texts[0].hasAttribute('tabindex') !== compact) {
+      if (compact) texts[0].tabIndex = 0
+      else texts[0].removeAttribute('tabindex')
+    }
+    if (!available || hidden() || (!custom() && !compact)) {
       suspend()
+      if (playPanel?.hasAttribute('style')) playPanel.removeAttribute('style')
+      // Keep the full-width commentary immediately above the field in
+      // portrait. The attached play uses the free side of the same row.
+      if (available && observed && hud.clientWidth <= 740 && hud.clientHeight > 450) {
+        const room = hud.clientHeight - upper.offsetTop - upper.offsetHeight - field.offsetHeight
+        setStyle(lower, '--sv-speech-room', Math.max(60, room - lower.offsetLeft - 2 * gap) + 'px')
+        setStyle(lower, '--sv-play-width', Math.min(245, lower.offsetWidth - field.offsetWidth - gap) + 'px')
+      }
       return false
     }
     const speech = textCard()
-    const field = mini.hidden ? null : mini
-    const inset = upper.offsetTop + upper.offsetHeight + 10
+    const inset = upper.offsetTop + upper.offsetHeight + (compact ? 4 : 10)
     setStyle(lower, '--sv-inset', inset + 'px')
     if (!lower.classList.contains('sv-placed')) lower.classList.add('sv-placed')
     const width = lower.offsetWidth,
       height = lower.offsetHeight
     if (!width || !height) return true
 
-    // Reserve room for the view buttons, caption and pitch. On short screens
-    // put long commentary in a scrollable column alongside the field.
-    const extras = hud.clientWidth <= 740 ? 50 : hud.clientHeight <= 450 ? 72 : 90
-    setStyle(lower, '--sv-field-max', fieldLimit(width, height, extras, !!speech) + 'px')
+    const extras = fieldExtras(hud.clientWidth, hud.clientHeight, observed)
+    const stackRoom = observed ? playRoom + shortComment : minCommentHeight
+    const maxField = fieldLimit(width, height, extras, !!speech || observed, stackRoom)
+    setStyle(lower, '--sv-field-max', maxField + 'px')
     const fieldBox = position(field, state.mini.anchor || [1, 1], width, height)
-    const beside = fieldBox && height - fieldBox.h - gap < minCommentHeight
+    // When even a short replay would cross the top controls, share the
+    // commentary column instead. Choose the column before measuring the
+    // text so line wrapping cannot flip the choice on the next resize.
+    const side = observed && height - fieldBox.h < playRoom
+    let panelHeight = 0
+    if (observed) {
+      setStyle(playPanel, 'width', side ? Math.min(245, width - fieldBox.w - gap) + 'px' : '')
+      const measured = playPanel.offsetHeight
+      if (measured) panelHeight = measured + 4
+    }
+    const beside = fieldBox && height - fieldBox.h - gap < stackRoom
     setStyle(lower, '--sv-text-max', (beside ? Math.max(1, width - fieldBox.w - gap) : width) + 'px')
     const stacked = fieldBox && speech && speech.offsetWidth + fieldBox.w + gap > width
-    setStyle(lower, '--sv-text-height', (stacked ? Math.max(1, height - fieldBox.h - gap) : height) + 'px')
-    const textBox = position(speech, state.text.anchor || [0, 1], width, height)
+    const textHeight = height - (side || stacked ? panelHeight : 0)
+    setStyle(lower, '--sv-text-height', Math.max(1, textHeight - (stacked ? fieldBox.h + gap : 0)) + 'px')
+    const textBox = position(speech, state.text.anchor || [0, 1], width, textHeight)
     const pair = { text: textBox, mini: fieldBox }
     const primary = state.mini.anchor && (!state.text.anchor || state.front === 'mini') ? 'mini' : 'text'
     for (const [key, box] of Object.entries(pair)) {
@@ -355,7 +396,29 @@ export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocu
         box.y = 0
       } else raised.delete(key)
     }
-    separate(pair[primary], pair[primary === 'text' ? 'mini' : 'text'], width, height)
+    // Include the annotation in collision checks without changing the
+    // stored court anchor. Top-pinned courts read downwards.
+    const below = panelHeight && !side && fieldBox.y < (height - fieldBox.h) / 2
+    if (panelHeight && !side) {
+      fieldBox.h += panelHeight
+      fieldBox.y = clamp(fieldBox.y - (below ? 0 : panelHeight), 0, height - fieldBox.h)
+    }
+    separate(pair[primary], pair[primary === 'text' ? 'mini' : 'text'], width, side ? 0 : height)
+    if (panelHeight) {
+      if (side) {
+        const room = playPanel.offsetWidth + gap
+        const left = textBox ? textBox.x < fieldBox.x : fieldBox.x >= (width - fieldBox.w) / 2
+        fieldBox.x = left ? Math.max(room, fieldBox.x) : Math.min(width - room - fieldBox.w, fieldBox.x)
+        if (textBox) textBox.y += panelHeight
+        setStyle(playPanel, 'left', (left ? -room : fieldBox.w + gap) - 1 + 'px')
+        setStyle(playPanel, 'top', -fieldBox.y - 1 + 'px')
+      } else {
+        if (!below) fieldBox.y += panelHeight
+        setStyle(playPanel, 'left', '')
+        setStyle(playPanel, 'top', below ? 'calc(100% + 4px)' : '')
+      }
+      setStyle(playPanel, 'bottom', side || below ? 'auto' : '')
+    }
     for (const b of [textBox, fieldBox])
       if (b) {
         setStyle(b.el, 'left', b.x + 'px')

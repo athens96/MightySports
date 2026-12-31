@@ -551,3 +551,99 @@ test('자동 위치를 직접 선택한 항목만 공을 피하고 재입장과 
   assert.ok(!lower.classList.contains('sv-placed'))
   assert.equal(lower.style.getPropertyValue('--watch-shift'), '')
 })
+
+test('MS-47 · 가로 320×180과 맞춤 배치에서 설명·시각·버튼이 해설과 코트를 침범하지 않는다', (t) => {
+  const { $, lower, hud, adjust, choose, anchor } = room(t, { sport: 'tennis' })
+  const mini = $('Mini'),
+    speech = $('Conversation'),
+    panel = $('Tactic').parentElement
+  const pixels = (v) => Number.parseFloat(v) || 0
+  const size = (key) => pixels(lower.style.getPropertyValue('--sv-' + key))
+  const measure = (el, values) => {
+    for (const [key, get] of Object.entries(values)) Object.defineProperty(el, key, { configurable: true, get })
+  }
+  const bounds = (el) => ({
+    x: pixels(el.style.left),
+    y: pixels(el.style.top),
+    w: el.offsetWidth,
+    h: el.offsetHeight
+  })
+  for (const [width, height, fieldWidth] of [
+    [312, 79, 132],
+    [304, 132, 108],
+    [304, 360, 245],
+    [454, 218, 144],
+    [352, 508, 228],
+    [740, 405, 245]
+  ]) {
+    let annotation = 0
+    const deck = height === 79
+    const maxNote = deck ? 55 : height === 132 ? 68 : 100
+    measure(hud, { clientWidth: () => width + (deck ? 8 : 16), clientHeight: () => height + (deck ? 38 : 48) })
+    measure(lower, { offsetWidth: () => width, offsetHeight: () => height })
+    measure(mini, {
+      offsetWidth: () => Math.min(fieldWidth, size('field-max')),
+      offsetHeight: () =>
+        deck
+          ? Math.round(((mini.offsetWidth - 58) * 296) / 456 + 26)
+          : Math.round((mini.offsetWidth * 296) / 456 + (height <= 218 ? 48 : height <= 402 ? 54 : 60))
+    })
+    measure(speech, {
+      offsetWidth: () => Math.min(450, size('text-max')),
+      offsetHeight: () => Math.min(170, size('text-height'))
+    })
+    measure(panel, {
+      offsetWidth: () => pixels(panel.style.width) || mini.offsetWidth,
+      offsetHeight: () => annotation
+    })
+    $('Layout').click()
+    $('LayoutReset').click()
+    const check = () => {
+      const field = bounds(mini),
+        text = bounds(speech)
+      assert.ok(text.w >= 170 && text.h >= (deck ? 20 : 60), JSON.stringify(text))
+      const note = {
+        w: panel.offsetWidth,
+        h: annotation,
+        x: panel.style.left ? field.x + 1 + pixels(panel.style.left) : field.x,
+        y: panel.style.top.startsWith('calc')
+          ? field.y + field.h + 3
+          : panel.style.top
+            ? field.y + 1 + pixels(panel.style.top)
+            : field.y - annotation - 3
+      }
+      const boxes = annotation ? [field, text, note] : [field, text]
+      for (const [i, a] of boxes.entries()) {
+        assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= width && a.y + a.h <= height, JSON.stringify(boxes))
+        for (const b of boxes.slice(i + 1))
+          assert.ok(
+            a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y,
+            JSON.stringify(boxes)
+          )
+      }
+      return field
+    }
+    if (height <= 132) {
+      const original = check()
+      assert.equal(speech.tabIndex, 0)
+      for (annotation of [36, maxNote, 31, 0]) {
+        adjust('Transparency', 5)
+        assert.deepEqual(check(), original)
+      }
+    }
+    for (const x of [0, 0.5, 1])
+      for (const y of [0, 0.5, 1]) {
+        choose('mini')
+        anchor(x, y).click()
+        choose('text')
+        for (const tx of [0, 0.5, 1])
+          for (const ty of [0, 0.5, 1]) {
+            for (annotation of [0, 36, maxNote]) {
+              anchor(tx, ty).click()
+              check()
+            }
+          }
+      }
+    $('LayoutDone').click()
+  }
+})

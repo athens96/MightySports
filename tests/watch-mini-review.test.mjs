@@ -445,3 +445,114 @@ test('MS-48 · 재생 첫 표본에 다음 전술이 도착해도 선택한 복�
     assert.ok(!ui.frames.slice(n).some((f) => f.replay || f.reviewCamera === first.reviewCamera))
   }
 })
+
+test('MS-47 · 같은 작전의 제목을 반복 낭독하지 않고 전환 시에는 경로와 시각을 함께 비운다', (test) => {
+  const h = new CourtHistory(courtDemo('basketball'))
+  const { $, update, tick, mode, watch } = viewer(test, 'basketball', (c) => courtMotion(h, c))
+  const cue = courtWatch(h, 4.95)
+  update(courtWatch(h, 4.85))
+  tick(100)
+  update(cue)
+  assert.ok($('Tactic').hidden)
+  assert.equal($('TacticName').textContent, '')
+  tick(200)
+  const doc = $('Mini').ownerDocument
+  assert.match($('TacticName').textContent, /킥아웃/)
+  assert.equal($('Tactic').getAttribute('aria-live'), 'polite')
+  assert.equal($('Tactic').getAttribute('aria-atomic'), 'true')
+  const observer = new doc.defaultView.MutationObserver(() => {})
+  observer.observe($('Tactic'), { subtree: true, attributes: true, childList: true })
+  for (let n = 0; n < 8; n++) update(cue, n % 2 === 0)
+  mode('flat')
+  update(cue, true, { live: true, smooth: false })
+  update(cue, true)
+  update(cue, false)
+  assert.equal(observer.takeRecords().length, 0)
+  observer.disconnect()
+  $('ReviewPlay').focus()
+  $('ReviewPlay').click()
+  assert.match($('TacticTime').textContent, /00:04.9/)
+  $('ReviewPlay').click()
+  assert.equal($('TacticTime').textContent, '')
+  update(cue, true, { live: true })
+  assert.ok($('ReviewTools').hidden)
+  assert.equal(doc.activeElement, $('Views').querySelector('[aria-pressed=true]'))
+  watch.resetMiniReview()
+  tick(500)
+  assert.ok($('Tactic').hidden)
+  assert.equal($('TacticName').textContent, '')
+  assert.equal($('TacticNote').textContent, '')
+})
+
+test('MS-47 · 관전 미니 경기장의 시점과 캔버스는 설명·복기 행과 독립적이며 축구 배치는 그대로다', (test) => {
+  for (const sport of ['basketball', 'tennis', 'baseball', 'soccer']) {
+    const { $ } = viewer(test, sport)
+    const doc = $('Mini').ownerDocument
+    const style = doc.createElement('style')
+    style.textContent = fixture(web, 'watch.css')
+    doc.head.append(style)
+    // Resolve the 320×640 portrait container rules in the test DOM.
+    style.textContent = Array.from(style.sheet.cssRules, (r) => {
+      if (!r.cssText.startsWith('@container')) return r.cssText
+      if (!r.conditionText.startsWith('svHud ')) return ''
+      const applies = r.conditionText.split(' or ').some((group) =>
+        group.split(' and ').every((term) => {
+          const m = term.match(/\((min|max)-(width|height):\s*(\d+)px\)/)
+          if (!m) return false
+          const extent = m[2] === 'width' ? 320 : 640
+          return m[1] === 'max' ? extent <= Number(m[3]) : extent >= Number(m[3])
+        })
+      )
+      return applies ? Array.from(r.cssRules, (rule) => rule.cssText).join('\n') : ''
+    }).join('\n')
+    const panel = $('Tactic').parentElement
+    const css = (el) => doc.defaultView.getComputedStyle(el)
+    const lower = $('Mini').parentElement
+    if (sport === 'soccer') {
+      assert.equal(css(lower).flexDirection, 'column-reverse')
+      assert.equal(panel, $('Map'))
+      assert.equal($('ReviewTools').parentElement, $('Mini'))
+      continue
+    }
+    assert.equal(css(lower).flexDirection, 'column')
+    assert.equal(css(panel).left, 'auto')
+    assert.equal(css($('MapCaption')).display, 'block')
+    assert.equal(panel.parentElement, $('Mini'))
+    assert.equal($('ReviewTools').parentElement, panel)
+    assert.equal(css(panel).position, 'absolute')
+    assert.equal(css(panel).display, 'none')
+    for (const id of ['Views', 'Map', 'MiniWait']) assert.equal($(id).parentElement, $('Mini'))
+    for (const id of ['Tactic', 'ReviewTools']) {
+      $(id).hidden = false
+      assert.notEqual(css(panel).display, 'none')
+      $(id).hidden = true
+    }
+  }
+})
+
+test('MS-47 · 늦게 도착한 전술은 해설 끄기와 다시 켜기 사이에 이전 제목을 되살리지 않는다', (test) => {
+  const h = new CourtHistory(courtDemo('tennis', 'singles'))
+  const { $, update, tick } = viewer(test, 'tennis', (c) => courtMotion(h, c))
+  update(courtWatch(h, 3.1))
+  tick(100)
+  update(courtWatch(h, 3.2))
+  assert.ok($('Tactic').hidden && $('ReviewManual').disabled)
+  const level = $('Level')
+  const set = (value) => {
+    level.value = value
+    level.dispatchEvent(new level.ownerDocument.defaultView.Event('change'))
+  }
+  set('off')
+  tick(250)
+  assert.equal($('TacticName').textContent, '')
+  assert.ok($('Tactic').hidden && $('ReviewTools').hidden)
+  set('all')
+  update(courtWatch(h, 3.2), false)
+  assert.match($('TacticName').textContent, /직선 타구/)
+  $('ReviewPlay').click()
+  assert.match($('TacticTime').textContent, /00:03.2/)
+  set('off')
+  tick(500)
+  assert.ok($('Tactic').hidden && $('ReviewTools').hidden)
+  assert.equal($('TacticTime').textContent, '')
+})

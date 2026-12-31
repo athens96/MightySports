@@ -1082,9 +1082,33 @@ function replayFrame(clip, progress) {
 function tacticView($, text, motion, refresh, sport) {
   const observed = sport === 'soccer' ? null : observedReviews(motion)
   let clips = [], available, replay, session, waitingInk, lastReview = -Infinity, auto = true
-  $('Mini').append($('ReviewTools'))
-  if (observed) $('Map').append($('Tactic'))
-  else $('Map').prepend($('Tactic'))
+  const tactic = $('Tactic'), tools = $('ReviewTools')
+  const panel = observed && tactic.ownerDocument.createElement('div')
+  if (panel) {
+    panel.className = 'sv-play-panel'
+    panel.append(tactic, tools)
+    $('Mini').append(panel)
+  } else {
+    $('Mini').append(tools)
+    $('Map').prepend(tactic)
+  }
+  function showTools(show) {
+    if (tools.hidden === !show) return
+    if (observed && !show && tools.contains(tools.ownerDocument.activeElement)) {
+      $('Views').querySelector('[aria-pressed=true]')?.focus({preventScroll:true})
+    }
+    tools.hidden = !show
+  }
+  function describe(play) {
+    if (!play && !tactic.hidden) tactic.hidden = true
+    text('TacticTime', play && replay ? '앞선 작전 · '+instant(play.at) : '')
+    text('TacticName', play?.title)
+    text('TacticNote', play?.note)
+    if (!play) return
+    const kind = play.wall ? 'wall' : play.passes.length ? 'pass' : 'run'
+    if (tactic.dataset.kind !== kind) tactic.dataset.kind = kind
+    if (tactic.hidden) tactic.hidden = false
+  }
   $('ReviewSettings').hidden = false
   function start() {
     if (!available) return
@@ -1107,7 +1131,8 @@ function tacticView($, text, motion, refresh, sport) {
     clips = []
     available = replay = session = waitingInk = null
     lastReview = -Infinity
-    $('Tactic').hidden = $('ReviewTools').hidden = true
+    describe(null)
+    showTools(false)
     $('ReviewManual').disabled = true
   }
   function soccer(cue, enabled, playing) {
@@ -1142,8 +1167,7 @@ function tacticView($, text, motion, refresh, sport) {
       replay = state.replay
       if (state.start) start()
     }
-    $('ReviewTools').hidden = !(available && (stop || observed && !playing) || replay)
-    $('ReviewManual').disabled = !available
+    showTools(!!(available && (stop || observed && !playing) || replay))
     text('ReviewManual', replay ? '다시보기 닫기' : '앞선 작전 다시보기')
     text('ReviewPlay', replay ? '닫기' : '다시보기')
     text('ReviewAuto', auto ? '자동 켬' : '자동 끔')
@@ -1156,25 +1180,27 @@ function tacticView($, text, motion, refresh, sport) {
     // pass. Reveal its sentence only when that same camera accepts the ink.
     const pending = observed && !replay && live && playing && !drawTactics.shown
     waitingInk = pending ? drawTactics : null
-    $('Tactic').hidden = !play || !!pending
-    if (pending) {
-      $('ReviewManual').disabled = true
+    $('ReviewManual').disabled = !available || !!pending
+    if (!pending) describe(play)
+    else {
       drawTactics.presented = () => {
         if (waitingInk !== drawTactics) return
         drawTactics.shown = true
         drawTactics.presented = waitingInk = null
         $('ReviewManual').disabled = !available
-        $('Tactic').hidden = false
+        describe(play)
       }
     }
-    text('TacticTime', replay ? '앞선 작전 · '+instant(play.at) : '')
-    text('TacticName', play?.title)
-    text('TacticNote', play?.note)
     if (!play) return {drawTactics, prior:observed && stop && available?.clip.play}
-    $('Tactic').dataset.kind = play.wall ? 'wall' : play.passes.length ? 'pass' : 'run'
     return replay ? {replay} : {drawTactics}
   }
-  return {present, clear, get reviewing() {return !!replay}}
+  // A synchronous paint (e.g. resuming the same play from pause) can
+  // accept the ink immediately. Only clear the live region if the camera
+  // still owes a frame, before returning control to the browser.
+  function finishFrame() {
+    if (waitingInk) describe(null)
+  }
+  return {panel, present, clear, finishFrame, get reviewing() {return !!replay}}
 }
 
 export function createWatch({
@@ -1452,7 +1478,7 @@ export function createWatch({
     showBall()
   })
   const placement=watchLayout({
-    $,hud,upper,lower,dock:placeCards,
+    $,hud,upper,lower,playPanel:tactics.panel,dock:placeCards,
     beforeOpen(){
       closeSettings()
       kits.close()
@@ -1494,6 +1520,7 @@ export function createWatch({
     })
   }
   const measured = win.ResizeObserver && new win.ResizeObserver(dock)
+  if (tactics.panel) measured?.observe(tactics.panel)
   for (const el of [hud, upper, lower, $('Conversation'), $('Mini'), $('Wrapup')]) measured?.observe(el)
   const cross = () => {
     try { return win.frameElement } catch { return null }
@@ -2935,6 +2962,10 @@ export function createWatch({
     })
   }
   function updateMap() {
+    renderMap()
+    tactics.finishFrame()
+  }
+  function renderMap() {
     const cue = current || {}
     const playing = Boolean(source?.options.playing && !source.options.endLabel && !doc.hidden && !suspended)
     const visible = active && showMap && !bare
