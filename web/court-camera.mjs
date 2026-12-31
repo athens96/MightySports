@@ -80,6 +80,8 @@ function framing(sport, view, opts, playback) {
     (opts.playing || paused) &&
     opts.smooth !== false &&
     !view.decision
+  const easePan = rally && !opts.focus && coasting
+  let pan = easePan ? last.pan : null
   const direct = subject && subject !== group
   const holding =
     coasting &&
@@ -110,6 +112,17 @@ function framing(sport, view, opts, playback) {
       const fraction =
         holding || paused ? 0 : Math.min(1 - Math.exp(-dt * response), maxStep / Math.max(distance, 1e-7))
       at = { x: last.at.x + (at.x - last.at.x) * fraction, y: last.at.y + (at.y - last.at.y) * fraction }
+      if (easePan && dt > 0 && !paused) {
+        // A lost baseline pair or ball can reverse the requested pan for a single sample.
+        // Ease camera velocity over ~45 ms. Allow 100 ms to recenter on the group after a gap.
+        const carry = Math.exp(-(direct || holding ? 22 : 10) * dt)
+        const step = (axis) => (at[axis] - last.at[axis]) * (1 - carry) + (pan?.[axis] ?? 0) * dt * carry
+        at = {
+          x: clamp(last.at.x + step('x'), insetX, w - insetX),
+          y: clamp(last.at.y + step('y'), insetY, h - insetY)
+        }
+        pan = { x: (at.x - last.at.x) / dt, y: (at.y - last.at.y) / dt }
+      }
     }
   }
   const tracking = !isNear || !subject ? null : subject.id || (subject === ball ? 'ball' : 'group')
@@ -124,6 +137,7 @@ function framing(sport, view, opts, playback) {
       rally && visible.length
         ? visible.reduce((a, p) => (Math.abs(p.x - at.x) < Math.abs(a.x - at.x) ? p : a))
         : null,
+    ...(pan && { pan }),
     at,
     w,
     h,
