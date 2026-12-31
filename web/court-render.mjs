@@ -914,7 +914,15 @@ function ballDot(ctx, c, ball, r, projection) {
   ctx.shadowColor = '#0515478c'
   ctx.shadowBlur = radius * 0.8
   ctx.shadowOffsetY = radius * 0.4
-  circle(ctx, p, radius, tennis ? '#e7ff69' : '#ff9528', ink, Math.max(1, r * 0.095))
+  let surface = tennis ? '#e7ff69' : '#ff9528'
+  if (c.playback) {
+    circle(ctx, p, radius * 1.1, '#fffdf6', '#fffdf6d9', Math.max(1, radius * 0.27))
+    surface = ctx.createRadialGradient(p.x - radius * 0.32, p.y - radius * 0.4, 0, p.x, p.y, radius)
+    surface.addColorStop(0, tennis ? '#ffffeb' : '#fff1ae')
+    surface.addColorStop(0.47, tennis ? '#efff42' : '#ff972c')
+    surface.addColorStop(1, tennis ? '#b6df11' : '#db460c')
+  }
+  circle(ctx, p, radius, surface, ink, Math.max(1, r * 0.095))
   ctx.restore()
   if (!tennis) {
     ctx.save()
@@ -1111,7 +1119,7 @@ export function renderCourt(canvas, history, t, options = {}) {
     return {...view,chart:c}
   }
   const observed = history.frames[index] || empty
-  const spatial = options.camera === 'tilt' || options.camera === 'follow'
+  const spatial = ['tilt', 'follow', 'real'].includes(options.camera)
   const c = spatial ? perspective(sport, w, h, view, options) : chart(sport, w, h)
   const focus = options.focus,
     side = options.side || 'A'
@@ -1263,8 +1271,21 @@ export function renderCourt(canvas, history, t, options = {}) {
       for (const q of f.players)
         if (!paths.has(q.id)) paths.set(q.id, playerTrail(history.frames, index, view.time, q, 0.32, sport))
     }
-    const point = arenaPlay(ctx, c, view, paths, history.rev.alias, focus)
-    if (point) ballDot(ctx, c, f.ball, Math.max(c.width * 0.015, point.k * 0.457), point)
+    if (f.status === 'play' && options.drawTactics) {
+      ctx.save()
+      options.drawTactics(ctx, (x, y) => {
+        const p = c.place({ x, y })
+        return [p.x, p.y]
+      }, view.time)
+      ctx.restore()
+    }
+    const point = arenaPlay(ctx, c, view, paths, history, focus, options.smooth === false)
+    if (point) {
+      const size = c.playback
+        ? Math.max(5.6, c.width * 0.022, point.k * 0.51)
+        : Math.max(c.width * 0.015, point.k * 0.457)
+      ballDot(ctx, c, f.ball, size, point)
+    }
   } else if (f.status === 'play') {
     for (const p of courtOrder(f.players))
       if (located(p) && p.id !== focus)

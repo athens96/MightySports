@@ -1,5 +1,6 @@
 // A metre-based surface, arena furniture and player rigs. The court plane
 // is shared with tactical overlays and pointer picking, including on zoom.
+import { courtPose, tennisArm, basketballArm } from './court-poses.mjs'
 import { clamp, located } from './court-math.mjs'
 
 const tau = 2 * Math.PI
@@ -75,6 +76,12 @@ function surface(ctx, b) {
       ctx.setLineDash([k * 2.6, k * 0.97])
       shape(ctx, top, null, j % 3 === 2 ? '#285161' : '#244653', k * 1.64)
       ctx.setLineDash([])
+      if (b.playback && j % 5 !== 4) {
+        // Staggered accents on the seat backs, stable under camera motion.
+        ctx.setLineDash([k * 1.75, k * (13 + (j % 4)), k * 2.3, k * (8 + (j % 3))])
+        shape(ctx, top, null, ['#4a787d', '#7e7267', '#406681'][j % 3], k * 1.4)
+        ctx.setLineDash([])
+      }
       if (j % 5 === 4) shape(ctx, rear, null, '#4d6b70', Math.max(1, scale * 0.04))
     }
     const top = rim(1.03, 0),
@@ -115,13 +122,21 @@ function surface(ctx, b) {
       ctx,
       uv(-3, 3),
       uv(w, h),
-      ...(tennis ? ['#22577d', '#3285b0', '#2c729b'] : ['#ca8e51', '#f3c78a', '#f4d09a', '#e5ad6d'])
+      ...(b.real && tennis
+        ? ['#193c76', '#3367ac', '#285898']
+        : tennis
+          ? ['#22577d', '#3285b0', '#2c729b']
+          : ['#ca8e51', '#f3c78a', '#f4d09a', '#e5ad6d'])
     )
   )
   const lw = Math.max(1.07, scale * 0.06)
   const stripe = (pts, l = lw) => shape(ctx, pts, null, light, l)
   const edge = (points, fill) => shape(ctx, points, fill, light, lw, true)
   if (tennis) {
+    if (b.playback) {
+      const glow = gradient(ctx, uv(0, h), uv(w, 0), '#d2fcff05', '#8edfff21', '#d2fcff05')
+      shape(ctx, rect(5.485, 1.37, w - 5.485, h - 1.37), glow)
+    }
     for (const y of [0, h - 1.37]) shape(ctx, rect(0, y, w, y + 1.37), '#0b263629')
     stripe([uv(0, 1.37), uv(w, 1.37)])
     stripe([uv(0, h - 1.37), uv(w, h - 1.37)])
@@ -139,6 +154,12 @@ function surface(ctx, b) {
     ctx.beginPath()
     for (const [i, p] of rect(0, 0, w, h).entries()) i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)
     ctx.clip()
+    if (b.playback) {
+      for (const x of [2.8, 10.8, 18.8, 26.8]) {
+        const shine = gradient(ctx, uv(x - 2, h / 2), uv(x + 2, h / 2), '#fffbd400', '#fffde62e', '#ffffff00')
+        shape(ctx, rect(x - 2, 0, x + 2, h), shine)
+      }
+    }
     const step = h / 60
     for (let i = 0; i < 60; i++) {
       const y = i * step
@@ -158,7 +179,7 @@ function surface(ctx, b) {
     )
     for (const side of [-1, 1]) {
       const pt = (x, y) => uv(side < 0 ? x : w - x, h / 2 + y)
-      edge([pt(0, -2.45), pt(5.8, -2.45), pt(5.8, 2.45), pt(0, 2.45)], '#18627177')
+      edge([pt(0, -2.45), pt(5.8, -2.45), pt(5.8, 2.45), pt(0, 2.45)], b.playback ? '#145065c4' : '#18627177')
       const semicircle = (cx, r, a, d) => arc((t) => pt(cx + r * Math.cos(t), r * Math.sin(t)), a, d)
       const limit = Math.asin(6.6 / 6.75)
       stripe([pt(0, -6.6), ...semicircle(1.575, 6.75, -limit, limit), pt(0, 6.6)])
@@ -189,9 +210,21 @@ function surface(ctx, b) {
 
 const grounds = new WeakMap()
 export function arenaFloor(canvas, b, ctx) {
-  const identity = [b.sport, b.width, b.height, b.scale, b.bearing, b.elevation, b.ox, b.oy, b.at.x, b.at.y].join(
-    ','
-  )
+  if (!canvas.ownerDocument) return surface(ctx, b)
+  const identity = [
+    b.sport,
+    b.mode,
+    b.playback,
+    b.width,
+    b.height,
+    b.scale,
+    b.bearing,
+    b.elevation,
+    b.ox,
+    b.oy,
+    b.at.x,
+    b.at.y
+  ].join(',')
   let stored = grounds.get(canvas)
   if (stored?.identity !== identity) {
     const node = stored?.node || canvas.ownerDocument.createElement('canvas')
@@ -235,8 +268,8 @@ function hoop(c, b, side) {
     for (const s of [-1, 1]) line([rim(a), rim(a + s * 0.93, 2.65, 0.167)], '#fffcf4b3', 0.016)
   }
   const ring = sequence(28, (t) => rim(tau * t))
-  line(ring, '#8d3219', 0.094)
-  line(ring, '#ff762c', 0.055)
+  line(ring, '#8d3219', b.playback ? 0.138 : 0.094)
+  line(ring, '#ff762c', b.playback ? 0.087 : 0.055)
 }
 function net(c, b) {
   const pt = (y, z) => b.project({ x: b.w / 2, y }, z)
@@ -253,8 +286,8 @@ function net(c, b) {
     shape(c, [pt(y, 0), pt(y, end(y))], null, '#07162096', Math.max(0.7, k * 0.012))
   for (let z = 0.12; z < 0.94; z += 0.14)
     shape(c, [pt(low, z), pt(high, z)], null, '#0716209c', Math.max(0.7, k * 0.011))
-  shape(c, top, null, '#102e40', k * 0.102)
-  shape(c, top, null, light, k * 0.065)
+  shape(c, top, null, '#102e40', b.playback ? Math.max(1.8, k * 0.15) : k * 0.102)
+  shape(c, top, null, light, b.playback ? Math.max(1, k * 0.08) : k * 0.065)
   shape(c, [pt(b.h / 2, 0), pt(b.h / 2, 0.914)], null, '#f8f8f0c9', k * 0.053)
   for (const y of [low, high]) {
     const pole = [pt(y, 0), pt(y, 1.13)]
@@ -277,9 +310,10 @@ function ground(c, b, p, focus, contact, handler) {
   c.save()
   c.globalAlpha = p.opacity ?? 1
   if (!p.outside) {
-    const shadow = b.place({ x: p.x + 0.53, y: p.y + 0.33 })
-    const r = mid(q, shadow)
-    oval(c, r, k * 0.64, k * 0.14, '#06233636', null, 1, Math.atan2(shadow.y - q.y, shadow.x - q.x))
+    if (!b.real) {
+      const shadow = b.place({ x: p.x + 0.53, y: p.y + 0.33 })
+      oval(c, mid(q, shadow), k * 0.64, k * 0.14, '#06233636', null, 1, Math.atan2(shadow.y - q.y, shadow.x - q.x))
+    }
     oval(c, q, k * 0.32, k * 0.108, '#10273677')
   }
   if (p.estimated) {
@@ -287,8 +321,20 @@ function ground(c, b, p, focus, contact, handler) {
     ring(c, b, p, 0.48, null, p.outside ? pale : dark, k * 0.065)
   } else {
     const selected = p.id === focus
-    ring(c, b, p, selected ? 0.62 : 0.38, selected ? '#ffffff44' : '#ffffff21', selected ? ink : bright, k * 0.098)
-    ring(c, b, p, selected ? 0.62 : 0.38, null, light, k * 0.034)
+    if (b.playback && !b.real && !selected && p.id !== contact && p.id !== handler)
+      ring(c, b, p, 0.41, '#ffffff29', bright, k * 0.067)
+    if (selected || !b.playback) {
+      ring(
+        c,
+        b,
+        p,
+        selected ? 0.62 : 0.38,
+        selected ? '#ffffff44' : '#ffffff21',
+        selected ? ink : bright,
+        k * 0.098
+      )
+      ring(c, b, p, selected ? 0.62 : 0.38, null, light, k * 0.034)
+    }
     if (p.id === contact || p.id === handler) {
       ring(c, b, p, 0.76, null, ink, k * 0.116)
       ring(c, b, p, 0.76, null, p.id === contact ? '#79edff' : '#ffe47b', k * 0.073)
@@ -316,22 +362,147 @@ function stride(p, b, frame, path, time) {
   const dx = located(frame.ball) ? frame.ball.x - p.x : facing * 3
   const dy = located(frame.ball) ? frame.ball.y - p.y : b.h * 0.5 - p.y
   const look = b.sport === 'tennis' ? Math.atan2(dy * 0.5, facing * 6) : Math.atan2(dy, dx + facing * 1.28)
-  const priority = Math.min(1, move * 1.9)
+  const priority = b.playback && b.sport === 'tennis' ? move * 0.3 : Math.min(1, move * 1.9)
   const x = Math.cos(look) * (1 - priority) + (priority * vx) / Math.max(speed, 0.15)
   const y = Math.sin(look) * (1 - priority) + (priority * vy) / Math.max(speed, 0.15)
   const angle = Math.hypot(x, y) > 0.15 ? Math.atan2(y, x) : look
   let seed = 0
   for (const digit of p.id) seed = (seed * 31 + digit.charCodeAt(0)) % 997
   const phase = time * 1.83 * tau + seed
-  return { move, wave: Math.sin(phase), lift: Math.cos(phase), dx: Math.cos(angle), dy: Math.sin(angle), seed }
+  return {
+    lateral: (vx * Math.sin(angle) - vy * Math.cos(angle)) / Math.max(speed, 0.15),
+    move,
+    wave: Math.sin(phase),
+    lift: Math.cos(phase),
+    dx: Math.cos(angle),
+    dy: Math.sin(angle),
+    seed
+  }
 }
 
-function athlete(c, b, p, frame, path, time) {
+function portrait(c, head, r, skin, seed, facing, front, tennis, pale, mini) {
+  const hair = ['#382523', '#182236', '#653b26', '#30232a'][seed % 4]
+  const point = (x, y) => ({ x: head.x + r * x, y: head.y + r * y })
+  const line = (a, d, col, w) => shape(c, [point(...a), point(...d)], null, col, r * w)
+  const shade = gradient(c, point(-0.7, -0.86), point(0.6, 1), '#ffdbb0', skin, skin, '#85432e')
+  oval(c, head, r, r * 1.04, shade, ink, r * 0.098)
+  if (front > -0.5) {
+    for (const side of [-1, 1]) {
+      const x = facing * 0.58 + side * 0.34 * (1 - Math.abs(facing) * 0.37)
+      if (Math.abs(x) > 0.84 || (front < -0.12 && side * facing > 0)) continue
+      oval(c, point(x, 0.26), r * 0.13, r * 0.19, ink)
+      if (r > 5) oval(c, point(x - 0.032, 0.18), r * 0.049, r * 0.059, light)
+      if (mini) oval(c, point(x - side * 0.065, 0.46), r * 0.125, r * 0.064, '#f5816ccc')
+    }
+    if (r > 5) line([facing * 0.64 - 0.08, 0.54], [facing * 0.64 + 0.07, 0.51], '#763f34', 0.06)
+  }
+  const back = clamp(-front * 1.55, 0, 1)
+  oval(c, point(-facing * 0.05, -0.58 + back * 0.4), r * 1.055, r * (0.6 + 0.42 * back), hair, ink, r * 0.066)
+  if (mini && seed % 3 === 0) {
+    for (const side of [-1, 0, 1])
+      oval(c, point(0.55 * side, -0.87 + 0.14 * Math.abs(side)), r * 0.49, r * 0.39, hair)
+  }
+  if (front > -0.65) {
+    for (const side of [-1, 1]) {
+      if (side * facing > 0.45) continue
+      oval(c, point(side * 0.85, -0.09), r * 0.178, r * 0.38, hair)
+      oval(c, point(side * 0.93, 0.26), r * 0.164, r * 0.195, skin)
+    }
+  }
+  if (tennis || seed % 4 === 1) {
+    line([-0.94, -0.27], [0.94, -0.27], pale, 0.22)
+    if (tennis) oval(c, point(0.68 * facing, -0.19), r * 0.83, r * 0.115, light)
+  } else if (mini) oval(c, point(-0.36, -0.84), r * 0.28, r * 0.084, '#ffffff35', null, 1, -0.22)
+}
+
+function playerRig(b, p, view, path, history, still) {
+  const { frame, time } = view
+  const mini = b.playback && !b.real
   const tennis = b.sport === 'tennis'
-  const { move, wave, lift, dx, dy, seed } = stride(p, b, frame, path, time)
+  const strideNow = stride(p, b, frame, path, time)
+  const { move, wave, lift, seed, lateral } = strideNow
+  let { dx, dy } = strideNow
+  const pose = b.playback ? courtPose(history, view, p, move, still) : {}
+  if (pose.extend && frame.attack && p.side !== '?') {
+    const target = (p.side === 'A' ? frame.attack : -frame.attack) > 0 ? b.w - 1.575 : 1.575
+    const aim = Math.atan2(b.h / 2 - p.y, target - p.x)
+    dx = Math.cos(aim)
+    dy = Math.sin(aim)
+  }
+  const slide = b.playback && tennis ? lateral * move : 0
+  // Tennis has more run-off and fewer players. Give its small silhouettes
+  // enough room for a readable racket and visor, keeping the feet anchored.
+  const scale = mini ? (tennis ? 1.39 : 1.24) : tennis ? 1 : 1.05
+  const pos = (x, y, z) => {
+    const floor = { x: p.x + scale * (x * dy + y * dx), y: p.y + scale * (-x * dx + y * dy) }
+    const height = (z + (pose.jump || 0)) * scale
+    const joint = b.project(floor, height)
+    if (b.real) joint.shadow = b.place({ x: floor.x + 0.68 * height, y: floor.y + 0.42 * height })
+    return joint
+  }
+  const lean = 0.08 + move * 0.162 + (b.playback && tennis ? 0.095 : 0) - (pose.extend || 0) * 0.08
+  const sway = move * 0.047 * wave + slide * 0.095
+  const bounce = 0.038 * move * (1 - 2 * wave * wave) - (b.playback && tennis ? 0.105 : 0)
+  const legs = [-1, 1]
+    .map((sign) => {
+      const step = wave * (move - Math.abs(slide)) * sign
+      const spread = (b.playback && tennis ? 0.12 : 0) + slide * wave * 0.18 + (mini ? 0.05 : 0)
+      const rise = Math.max(0, -lift * sign) * move + (pose.jump || 0) * (sign > 0 ? 0.7 : 0.32)
+      const hip = pos(sign * 0.135 + sway, -0.066 * step, 0.894 + bounce)
+      const bent = 0.07 + 0.255 * rise
+      const knee = pos(
+        sign * (0.174 + spread * 0.6) + sway * 0.71,
+        0.116 + 0.273 * step + bent * 0.4,
+        0.48 + bent * 0.51
+      )
+      const foot = pos(sign * (0.206 + spread - 0.068 * move), step * 0.505 - 0.12 * rise, 0.093 + 0.305 * rise)
+      const toe = pos(
+        sign * (0.223 + spread - 0.068 * move),
+        step * 0.505 + (mini ? 0.245 : 0.155) - 0.12 * rise,
+        0.069 + 0.238 * rise
+      )
+      const shoulder = pos(0.218 * sign + sway, lean + 0.127 * step, 1.487 + bounce)
+      const elbow = pos(0.333 * sign + sway, lean - 0.062 - 0.285 * step, 1.2 + bounce + Math.abs(step) * 0.082)
+      const hand = pos(0.313 * sign + sway, lean + 0.23 - 0.34 * step, 1.092 + bounce - step * 0.23)
+      const arm = b.playback && (tennis ? tennisArm : basketballArm)(pos, sign, lean, bounce, pose, mini)
+      return { sign, hip, shoulder, knee, foot, toe, elbow, hand, ...arm }
+    })
+    .sort((a, d) => a.hip.y - d.hip.y)
+  const angle = Math.atan2(dy, dx) - (b.bearing * Math.PI) / 180
+  const head = pos(sway, lean + 0.06, (mini ? 1.823 : 1.717) + bounce)
+  return { legs, head, angle, seed, mini, tennis, pose, pos, sway, lean, bounce }
+}
+
+// Cast the same joints onto the floor before the depth pass. A raised
+// foot separates from its shadow, while the selection ring stays fixed.
+function castShadow(c, p, { legs, head }) {
+  c.save()
+  c.globalAlpha = (p.opacity ?? 1) * (p.estimated ? 0.55 : 1)
+  const k = head.shadow.k
+  const line = (points, w) =>
+    shape(
+      c,
+      points.map((q) => q.shadow),
+      null,
+      '#09233b37',
+      Math.max(0.7, k * w)
+    )
+  for (const q of legs) {
+    line([q.hip, q.knee, q.foot, q.toe], 0.125)
+    line([q.shoulder, q.elbow, q.hand], 0.092)
+    if (q.tip) line([q.hand, q.tip], 0.055)
+  }
+  const centre = (key) => mid(legs[0][key].shadow, legs[1][key].shadow)
+  shape(c, [centre('hip'), centre('shoulder'), head.shadow], null, '#09233b40', k * 0.31)
+  c.restore()
+}
+
+function athlete(c, b, p, model) {
+  const { legs, head, angle, seed, mini, tennis, pose, pos, sway, lean, bounce } = model
   const foot = b.place(p)
   const k = foot.k
   const [dark, bright, pale] = uniform[p.side] || uniform['?']
+  const shorts = b.playback && tennis ? light : dark
   const skin = ['#c38355', '#efb67d', '#995e44', '#e1a36d', '#b5744f'][seed % 5]
   const kit = gradient(
     c,
@@ -342,48 +513,49 @@ function athlete(c, b, p, frame, path, time) {
     bright,
     dark
   )
-  const scale = tennis ? 1 : 1.05
-  const pos = (x, y, z) =>
-    b.project({ x: p.x + scale * (x * dy + y * dx), y: p.y + scale * (-x * dx + y * dy) }, z * scale)
-  const lean = 0.08 + move * 0.162
-  const sway = move * 0.047 * wave
-  const bounce = 0.038 * move * (1 - 2 * wave * wave)
   const stroke = (a, d, color, w) => shape(c, [a, d], null, color, Math.max(1, k * w))
-  const legs = [-1, 1]
-    .map((sign) => {
-      const step = wave * move * sign
-      const rise = Math.max(0, -lift * sign) * move
-      const hip = pos(sign * 0.135 + sway, -0.066 * step, 0.894 + bounce)
-      const bent = 0.07 + 0.255 * rise
-      const knee = pos(sign * 0.174 + sway * 0.71, 0.116 + 0.273 * step + bent * 0.4, 0.48 + bent * 0.51)
-      const foot = pos(sign * (0.206 - 0.068 * move), step * 0.505 - 0.12 * rise, 0.093 + 0.305 * rise)
-      const toe = pos(sign * (0.223 - 0.068 * move), step * 0.505 + 0.155 - 0.12 * rise, 0.069 + 0.238 * rise)
-      const shoulder = pos(0.218 * sign + sway, lean + 0.127 * step, 1.487 + bounce)
-      const elbow = pos(0.333 * sign + sway, lean - 0.062 - 0.285 * step, 1.2 + bounce + Math.abs(step) * 0.082)
-      const hand = pos(0.313 * sign + sway, lean + 0.23 - 0.34 * step, 1.092 + bounce - step * 0.23)
-      return { sign, hip, shoulder, knee, foot, toe, elbow, hand }
-    })
-    .sort((a, d) => a.hip.y - d.hip.y)
   c.save()
   c.globalAlpha = (p.opacity ?? 1) * (p.estimated ? 0.79 : 1)
+  const bulk = mini ? (tennis ? 1.74 : 1.55) : 1
   for (const q of legs) {
-    stroke(q.knee, q.foot, ink, 0.14)
-    stroke(q.knee, q.foot, skin, 0.111)
-    stroke(mid(q.knee, q.foot, 0.69), q.foot, light, 0.126)
-    stroke(q.foot, q.toe, ink, 0.146)
-    stroke(q.foot, q.toe, q.sign > 0 ? pale : light, 0.102)
-    stroke(q.hip, q.knee, ink, 0.192)
-    stroke(q.hip, q.knee, skin, 0.151)
-    stroke(q.hip, mid(q.hip, q.knee, 0.61), dark, 0.217)
-    stroke(mid(q.hip, q.knee, 0.49), mid(q.hip, q.knee, 0.59), bright, 0.218)
+    stroke(q.knee, q.foot, ink, 0.14 * bulk)
+    stroke(q.knee, q.foot, skin, 0.111 * bulk)
+    stroke(mid(q.knee, q.foot, 0.69), q.foot, light, 0.126 * bulk)
+    stroke(q.foot, q.toe, ink, 0.146 * bulk)
+    stroke(q.foot, q.toe, q.sign > 0 ? pale : light, 0.102 * bulk)
+    if (b.playback) {
+      stroke(mid(q.foot, q.toe, 0.13), mid(q.foot, q.toe, 0.48), bright, 0.083 * bulk)
+      stroke(
+        { ...q.foot, y: q.foot.y + k * 0.057 * bulk },
+        { ...q.toe, y: q.toe.y + k * 0.057 * bulk },
+        light,
+        0.049 * bulk
+      )
+    }
+    stroke(q.hip, q.knee, ink, 0.192 * bulk)
+    stroke(q.hip, q.knee, skin, 0.151 * bulk)
+    stroke(q.hip, mid(q.hip, q.knee, b.playback && tennis ? 0.42 : 0.61), shorts, 0.217 * bulk)
+    stroke(
+      mid(q.hip, q.knee, b.playback && tennis ? 0.32 : 0.49),
+      mid(q.hip, q.knee, b.playback && tennis ? 0.41 : 0.59),
+      bright,
+      0.218 * bulk
+    )
   }
   const arm = (q) => {
-    stroke(q.shoulder, q.elbow, ink, 0.148)
-    stroke(q.elbow, q.hand, ink, 0.121)
-    stroke(q.shoulder, q.elbow, skin, 0.119)
-    stroke(q.elbow, q.hand, skin, 0.094)
-    stroke(q.shoulder, mid(q.shoulder, q.elbow, tennis ? 0.58 : 0.23), bright, 0.155)
-    stroke(mid(q.elbow, q.hand, 0.77), mid(q.elbow, q.hand, 0.86), light, 0.108)
+    stroke(q.shoulder, q.elbow, ink, 0.148 * bulk)
+    stroke(q.elbow, q.hand, ink, 0.121 * bulk)
+    stroke(q.shoulder, q.elbow, skin, 0.119 * bulk)
+    stroke(q.elbow, q.hand, skin, 0.094 * bulk)
+    stroke(q.shoulder, mid(q.shoulder, q.elbow, tennis ? 0.58 : 0.23), bright, 0.155 * bulk)
+    if (b.playback)
+      stroke(
+        mid(q.shoulder, q.elbow, tennis ? 0.51 : 0.14),
+        mid(q.shoulder, q.elbow, tennis ? 0.59 : 0.21),
+        pale,
+        0.129 * bulk
+      )
+    stroke(mid(q.elbow, q.hand, 0.77), mid(q.elbow, q.hand, 0.86), light, 0.108 * bulk)
     oval(c, q.hand, k * 0.066, k * 0.069, skin)
   }
   arm(legs[0])
@@ -391,38 +563,70 @@ function athlete(c, b, p, frame, path, time) {
   const neck = mid(...legs.map((q) => q.shoulder))
   const corners = legs.map((q) => mid(q.shoulder, q.hip, 0.04))
   const jersey = [...corners, legs[1].hip, legs[0].hip]
-  stroke(waist, neck, ink, 0.403)
-  stroke(waist, neck, kit, 0.358)
+  stroke(waist, neck, ink, 0.403 * bulk)
+  stroke(waist, neck, kit, 0.358 * bulk)
   shape(c, jersey, kit, dark, k * 0.025)
-  stroke(...corners, bright, 0.144)
-  stroke(legs[0].hip, legs[1].hip, dark, 0.17)
+  stroke(...corners, bright, 0.144 * bulk)
+  stroke(legs[0].hip, legs[1].hip, shorts, 0.17 * bulk)
   stroke(mid(legs[0].hip, legs[0].shoulder, 0.08), mid(legs[1].hip, legs[1].shoulder, 0.08), pale, 0.037)
-  arm(legs[1])
-  const head = pos(sway, lean + 0.06, 1.717 + bounce)
+  if (b.playback) {
+    stroke(mid(waist, neck, 0.82), mid(waist, neck, 0.95), pale, 0.15 * bulk)
+    stroke(mid(waist, neck, 0.35), mid(waist, neck, 0.58), tennis ? dark : light, 0.061 * bulk)
+    const belt = mid(waist, neck, 0.09)
+    stroke({ ...belt, x: belt.x - k * 0.16 * bulk }, { ...belt, x: belt.x + k * 0.16 * bulk }, pale, 0.04 * bulk)
+  }
+  const raised = pose.extend && Math.sin(angle) > -0.4
+  if (!raised) arm(legs[1])
   stroke(neck, head, skin, 0.158)
-  oval(c, head, k * 0.142, k * 0.169, skin, ink, k * 0.031)
-  const top = pos(sway, lean + 0.025, 1.8 + bounce)
-  oval(c, top, k * 0.153, k * 0.116, '#302a28')
-  if (tennis) {
-    stroke(
-      pos(sway - 0.125, lean + 0.092, 1.762 + bounce),
-      pos(sway + 0.125, lean + 0.092, 1.762 + bounce),
-      light,
-      0.038
+  if (b.playback) {
+    portrait(
+      c,
+      head,
+      k * (mini ? (tennis ? 0.5 : 0.418) : 0.161),
+      skin,
+      seed,
+      Math.cos(angle),
+      Math.sin(angle),
+      tennis,
+      pale,
+      mini
     )
-    const hand = legs.find((q) => q.sign === 1).hand
-    const shaft = pos(0.535, 0.63, 1.192 + bounce)
-    const tip = pos(0.795, 0.805, 1.55 + bounce)
+    if (raised) arm(legs[1])
+  } else {
+    oval(c, head, k * 0.142, k * 0.169, skin, ink, k * 0.031)
+    const top = pos(sway, lean + 0.025, 1.8 + bounce)
+    oval(c, top, k * 0.153, k * 0.116, '#302a28')
+  }
+  if (tennis) {
+    if (!b.playback)
+      stroke(
+        pos(sway - 0.125, lean + 0.092, 1.762 + bounce),
+        pos(sway + 0.125, lean + 0.092, 1.762 + bounce),
+        light,
+        0.038
+      )
+    const racket = legs.find((q) => q.sign === 1)
+    const hand = racket.hand
+    const shaft = racket.shaft ?? pos(0.535, 0.63, 1.192 + bounce)
+    const tip = racket.tip ?? pos(0.795, 0.805, 1.55 + bounce)
     const centre = mid(shaft, tip, 0.51)
+    const long = b.playback ? Math.max(k * 0.14, Math.hypot(tip.x - shaft.x, tip.y - shaft.y) * 0.5) : k * 0.236
+    const short = b.playback ? k * (mini ? 0.225 : 0.134) : k * 0.139
     const angle = Math.atan2(tip.y - shaft.y, tip.x - shaft.x)
     stroke(hand, shaft, ink, 0.057)
     stroke(hand, mid(hand, shaft, 0.47), light, 0.047)
-    oval(c, centre, k * 0.236, k * 0.139, '#cffffc36', ink, k * 0.067, angle)
-    oval(c, centre, k * 0.236, k * 0.139, null, pale, k * 0.031, angle)
+    oval(c, centre, long, short, '#cffffc36', ink, k * 0.067, angle)
+    oval(c, centre, long, short, null, pale, k * 0.031, angle)
+    if (b.playback) {
+      const across = (x, y) => ({
+        x: centre.x + long * x * Math.cos(angle) - short * y * Math.sin(angle),
+        y: centre.y + long * x * Math.sin(angle) + short * y * Math.cos(angle)
+      })
+      for (const x of [-0.46, 0, 0.46]) stroke(across(x, -0.81), across(x, 0.81), '#ffffffa8', 0.016)
+    }
     stroke(shaft, tip, '#e6ffff88', 0.016)
   }
   c.restore()
-  return { head, foot }
 }
 
 function label(c, b, p, model, text, chosen, occupied) {
@@ -435,7 +639,7 @@ function label(c, b, p, model, text, chosen, occupied) {
   const w = c.measureText(label).width + unit * 0.77,
     h = unit * 1.34
   const x = clamp(head.x, 4 + w / 2, b.width - 4 - w / 2)
-  const base = head.y - head.k * 0.216 - h * 0.57
+  const base = head.y - head.k * (b.playback && !b.real ? 0.59 : 0.216) - h * 0.57
   let rect = null
   const free = (a) =>
     !occupied.some((q) => Math.abs(a.x - q.x) < (a.w + q.w) / 2 + 2 && Math.abs(a.y - q.y) < (a.h + q.h) / 2 + 2)
@@ -483,8 +687,8 @@ function label(c, b, p, model, text, chosen, occupied) {
   c.restore()
 }
 
-export function arenaPlay(c, b, view, paths, aliases, focus) {
-  const { frame: f, time } = view
+export function arenaPlay(c, b, view, paths, history, focus, still) {
+  const { frame: f } = view
   const tennis = b.sport === 'tennis'
   const queue = [],
     labels = [],
@@ -497,10 +701,12 @@ export function arenaPlay(c, b, view, paths, aliases, focus) {
       if (!located(p)) continue
       const q = b.place(p)
       if (q.x < -0.7 * q.k || q.y < -0.3 * q.k || q.x > b.width + 0.7 * q.k || q.y > b.height + 2.1 * q.k) continue
+      const model = !p.outside && playerRig(b, p, view, paths.get(p.id) || [], history, still)
+      if (model && b.real) castShadow(c, p, model)
       ground(c, b, p, focus, f.contact?.id, f.control)
-      if (p.outside) continue
+      if (!model) continue
       put(p, () => {
-        const model = athlete(c, b, p, f, paths.get(p.id) || [], time)
+        athlete(c, b, p, model)
         labels.push({ p, model })
         const centre = mid(model.head, q)
         occupied.push({ ...centre, w: q.k * 0.51, h: Math.abs(model.head.y - q.y) + q.k * 0.27 })
@@ -527,6 +733,7 @@ export function arenaPlay(c, b, view, paths, aliases, focus) {
   }
   labels.sort((a, d) => Number(d.p.id === focus) - Number(a.p.id === focus))
   for (const { p, model } of labels)
-    if (!p.estimated || p.id === focus) label(c, b, p, model, aliases.get(p.id), p.id === focus, occupied)
+    if (p.id === focus || (!p.estimated && !b.playback))
+      label(c, b, p, model, history.rev.alias.get(p.id), p.id === focus, occupied)
   return projection
 }
