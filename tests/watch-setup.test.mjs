@@ -162,7 +162,9 @@ async function baseball(t, input = 'screen') {
     constructor() {
       queueMicrotask(() => this.onmessage({ data: { type: 'ready' } }))
     }
-    postMessage() {}
+    postMessage({ type, epoch }) {
+      if (type === 'stop') queueMicrotask(() => this.onmessage({ data: { type: 'done', epoch } }))
+    }
     terminate() {}
   }
   Object.defineProperty(win, 'parent', { value: {} })
@@ -411,13 +413,40 @@ test('야구 예시를 보고 온 뒤에도 중계로 관전은 빈 연결 화�
   assert.equal($('video').hidden, false)
 })
 
-test('야구는 관전을 시작한 뒤 분석 중에 쓰는 도구를 접힌 채 두지 않는다', async (t) => {
+test('야구 중계 창 연결은 관전이 기본이며 명시적으로 분석을 선택하면 설정을 연다', async t => {
+  const { $, app } = await baseball(t)
+  await app.open({ view: 'screen' })
+  assert.ok($('watchAtStart').checked && !$('setupMore').open)
+  await app.open({ view: 'screen', watchWhenReady: false })
+  assert.ok(!$('watchAtStart').checked && $('setupMore').open)
+})
+
+test('야구 관전 후 데스크에서 분석 설정을 다시 열어 수동 제외와 일시정지를 조작한다', async (t) => {
   const { $ } = await enter('baseball', 'file', t)
   $('autoBoard').checked = false
   $('autoBoard').dispatchEvent(new ($('autoBoard').ownerDocument.defaultView.Event)('change'))
   $('start').click()
   await waitFor(() => !$('watchBroadcast').hidden, '전체창')
   assert.equal($('start').textContent.trim(), '일시정지')
-  assert.equal($('setupMore').open, true)
-  assert.ok($('setupMore').contains($('skip')))
+  $('watchLeave').click()
+  await waitFor(() => $('watchBroadcast').hidden, '기록 데스크 복귀')
+  const fold = $('setupMore')
+  assert.ok(!fold.open && !shown($('skip')))
+  assert.ok(shown($('start')) && shown($('finish')))
+  fold.querySelector('summary').click()
+  assert.ok(shown($('skip')) && shown($('markAd')))
+  $('skip').click()
+  assert.equal($('skip').getAttribute('aria-pressed'), 'true')
+  $('skip').click()
+  assert.equal($('skip').getAttribute('aria-pressed'), 'false')
+  $('start').click()
+  assert.equal($('start').textContent.trim(), '계속')
+  assert.equal(fold.open, true)
+  $('finish').click()
+  await waitFor(() => !$('start').disabled, '분석 종료')
+  assert.ok(shown($('setup')) && shown($('trackOpen')))
+  $('setup').click()
+  assert.ok(shown($('editor')) && shown($('crop')))
+  $('cancel').click()
+  assert.ok(shown($('video')) && shown($('setup')) && $('editor').hidden)
 })

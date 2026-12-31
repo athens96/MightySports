@@ -91,10 +91,13 @@ test('단독 기록실은 같은 순서로 입력, 인식 표시, 경기장, 수
     assert.equal(doc.querySelector('.results button:last-child').textContent.trim(), '결과 저장')
     assert.deepEqual(
       Array.from(doc.querySelectorAll('#sources [aria-label="영상 입력"] button'), (b) => b.textContent.trim()),
-      ['녹화 파일 열기', dir === foot ? '중계 창 연결' : '화면 공유']
+      ['녹화 파일 열기', '중계 창 연결']
     )
     const [video, field] = doc.querySelector('.columns').children
-    assert.equal(video.querySelector('.caption #overlayOn').checked, true)
+    const overlay = video.querySelector('.caption #overlayOn')
+    assert.equal(overlay.checked, dir === foot)
+    overlay.click()
+    assert.equal(overlay.checked, dir === bb)
     assert.ok(video.querySelector('video'))
     assert.ok(field.querySelector('.park canvas'))
     assert.equal(field.querySelectorAll('.parkViews button[aria-pressed="true"]').length, 1)

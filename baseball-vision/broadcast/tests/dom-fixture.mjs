@@ -84,6 +84,7 @@ export async function loadTool(
   const dom = new JSDOM(html, {
     url: 'file:///verifier.html' + (screen ? query : query || '?input=demo'),
     runScripts: 'dangerously',
+    pretendToBeVisual: true,
     virtualConsole,
     beforeParse(w) {
       w.structuredClone = structuredClone
@@ -468,7 +469,10 @@ export async function loadTool(
     openRecording,
     seek,
     clock: () => clock,
-    present: ms => frameCallback(0, { mediaTime: ms / 1000 }),
+    present(ms) {
+      clock = ms
+      frameCallback(0, { mediaTime: ms / 1000 })
+    },
     sample() {
       assert.ok(tick)
       tick()

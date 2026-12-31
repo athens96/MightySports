@@ -455,7 +455,7 @@ function boardTip() {
     ? '동작과 점수판을 함께 분석합니다. '
     : vision.supported
       ? '동작 분석 시작을 누르면 선수와 공을 자동으로 찾습니다. 점수판 설정은 선택 사항입니다. '
-      : '기록원 설정을 열고 점수판이 보이는 장면에서 점수판 설정을 눌러 주세요. '
+      : '분석 설정을 열고 점수판이 보이는 장면에서 점수판 설정을 눌러 주세요. '
   tip(
     msg +
       (source === 'screen'
@@ -600,7 +600,9 @@ const watch = createWatch({
       pause: running && !busy && !editing ? toggle : undefined,
       stop: detach
     },
-  onDetectionChange: () => vision.refreshDetection(),
+  // A transition with detection off can still change the desk preference.
+  changed: vision.refreshDetection,
+  onDetectionChange: vision.refreshDetection,
   image: (c, p) => {
     if ((stream || running) && get('recognition').hidden) return null
     const aspect = video.videoWidth / video.videoHeight * (area ? area[2] / area[3] : 1)
@@ -620,10 +622,6 @@ const watch = createWatch({
     video.currentTime = Math.min(t,video.duration)
     syncWatch(true)
   }
-})
-// Entering or leaving with detection off may not change the watch preference.
-new MutationObserver(() => vision.refreshDetection()).observe(stage.parentElement, {
-  attributes: true, attributeFilter: ['class']
 })
 const watchPanel = get('watchDesk')
 const voice = watch.audio.setup(get('voiceSetup'), {compact:true, board:get('autoBoard')})
@@ -1774,7 +1772,7 @@ if (window.parent !== window && params.get('studio') === '1') {
     async open({ view, file, id, t, watchWhenReady, camera, coach, tab, team }) {
       if (running || editing || busy || stream) throw Error('진행 중인 야구 분석이나 중계 창 연결을 먼저 마치세요.')
       desk.close(false)
-      get('watchAtStart').checked=!!watchWhenReady
+      get('watchAtStart').checked = watchWhenReady ?? (view === 'screen')
       // A shared replay tick includes all revisions known by that instant.
       // Use the same time seek as the collection desk, including between ticks.
       const selection = Number.isFinite(t) ? { scope: 'all', at: t.toFixed(3) } : null
@@ -1802,7 +1800,7 @@ if (window.parent !== window && params.get('studio') === '1') {
       } else if (view === 'screen') {
         // An example has nothing to lose. Watching a broadcast starts from the
         // same empty screen as in the other sports.
-        if (watchWhenReady && isDemo(source)) {
+        if (get('watchAtStart').checked && isDemo(source)) {
           releaseSource()
           setLineup([])
           exampleReplay = null
