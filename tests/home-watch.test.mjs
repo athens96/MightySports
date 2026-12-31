@@ -396,6 +396,55 @@ test('첫 예시는 약속한 네 전술이고 핵심 직전부터 관전으로 
   }
 })
 
+test('MS-62 · 영상 없이도 미니 경기장의 실제 좌표와 가상 훈련을 순서대로 선택한다', async (t) => {
+  const { doc, $, requests } = await home(t, { missing: everyClip })
+  const stadium = $('examples').querySelector('section[aria-labelledby="stadiumTitle"]')
+  assert.equal($('stadiumTitle').textContent, '미니 경기장')
+  assert.match(stadium.textContent, /2D.*3D.*근접.*리얼 3D/)
+  assert.match(stadium.textContent, /훈련 관전.*쉬는 동안.*복기/)
+  const links = [...stadium.querySelectorAll('a')]
+  assert.deepEqual(
+    links.map((a) => [a.textContent.trim().replace(/\s+/g, ' '), a.hash]),
+    [
+      ['실제 좌표 야구 1루 경합', '#baseball/game?id=13125&watch=1&t=6004.85'],
+      ['가상 훈련 농구 픽앤롤', '#basketball/demo?training=1&watch=1&t=2.7'],
+      ['가상 훈련 테니스 단식', '#tennis/demo?training=1&watch=1&t=3.2'],
+      ['가상 훈련 테니스 복식', '#tennis/demo?training=1&watch=1&match=doubles&t=3.2']
+    ]
+  )
+  for (const link of links) {
+    assert.equal(link.closest('[hidden]'), null)
+    assert.equal(link.tabIndex, 0)
+    link.focus()
+    assert.equal(doc.activeElement, link)
+  }
+  assert.deepEqual(requests, [])
+})
+
+test('MS-62 · 코트 지원과 종목별 영상 설치 여부를 따로 반영한다', async (t) => {
+  for (const [courts, missing, videos] of [
+    [false, 'practice', ['#soccer/demo?t=19.8&watch=1']],
+    [false, 'practice demo', []],
+    [true, 'practice demo davis', ['#basketball/video?t=11.25&watch=1']],
+    [true, 'demo teamtrack', ['#baseball/practice?t=6.35&watch=1', '#tennis/video?watch=1']]
+  ]) {
+    const catalog = { ...ready, engines: { ...ready.engines, courts } }
+    const { doc, win, $ } = await home(t, { catalog, missing })
+    const style = doc.createElement('style')
+    style.textContent = read(web, 'style.css')
+    doc.head.append(style)
+    const examples = $('examples')
+    const visible = (group) => [...examples.querySelectorAll(group + ' a:not([hidden])')]
+    const shown = (selector) => win.getComputedStyle(examples.querySelector(selector)).display !== 'none'
+    assert.equal(visible('.stadium-links').length, courts ? 4 : 1)
+    assert.equal(visible('.stadium-links')[0].hash, '#baseball/game?id=13125&watch=1&t=6004.85')
+    assert.equal(examples.querySelectorAll('a[data-court][href*="training=1"]').length, 3)
+    assert.equal(shown('.training-guide'), courts)
+    assert.equal(shown('.watch-videos'), videos.length > 0)
+    assert.deepEqual(visible('.watch-videos').map((a) => a.hash), videos)
+  }
+})
+
 // Follow what a viewer would read until the named play has been said.
 async function firstWords($, pattern) {
   await waitFor(() => $('watchBroadcast') && !$('watchBroadcast').hidden, '관전 화면')
