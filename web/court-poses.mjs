@@ -30,6 +30,21 @@ const dribblePress = (t, still) => (still ? 0.5 : 0.5 - 0.47 * Math.cos(t * Math
 export const basketballScale = (mini) => (mini ? 1.24 : 1.05)
 const shotJump = (u, still) => (still ? 0 : 0.34 * Math.sin(Math.PI * u))
 
+// Only the authored A3 jump shot. Time is relative to the wrist release.
+// Delay takeoff while the knees load, matching the existing release height.
+function shootingForm(t) {
+  const load = ease((t + 0.2) / 0.065) * (1 - ease((t + 0.135) / 0.1))
+  const land = ease((t - 0.24) / 0.08) * (1 - ease((t - 0.32) / 0.1))
+  return {
+    aim: shotAngle,
+    jump: shotJump(0.2 / 0.51, false) * ease(1 + t / 0.14) * (1 - ease(t / 0.26)),
+    bend: 0.19 * load + 0.16 * land,
+    extend: ease(1 + t / 0.2) * (1 - ease((t - 0.14) / 0.27)),
+    flick: ease(t / 0.085) * (1 - ease((t - 0.14) / 0.18)),
+    gather: ease((t + 0.2) / 0.1) * (1 - ease((t - 0.055) / 0.23))
+  }
+}
+
 function drillBall(view, mini, still, offset) {
   const scale = basketballScale(mini)
   const high = mini ? 2.49 : 2.25
@@ -214,12 +229,32 @@ function tennis(rows, events, time, still) {
   return {}
 }
 
-export function courtPose(history, view, player, move, still, display) {
+export function courtPose(history, view, player, move, still, display, mini = false) {
   if (player.outside || player.estimated || view.frame.status !== 'play' || view.decision) return {}
-  const rows = recent(history.frames, view.index, view.time, player)
+  const demo = history.record.source === 'demo'
+  // An accumulated drill clock can fall one floating-point step short of
+  // the selected frame. Keep the pose on that frame through the rounding.
+  const rounding = demo && mini ? Number.EPSILON * Math.max(1, view.time) : 0
+  const rows = recent(history.frames, view.index, view.time + rounding, player)
   if (!rows.length || rows[0].f.scene !== view.frame.scene) return {}
-  if (history.record.sport !== 'tennis')
-    return basketball(rows, view.time, move, still, history.record.source === 'demo')
+  if (history.record.sport !== 'tennis') {
+    const pose = basketball(rows, view.time, move, still, demo)
+    if (
+      mini &&
+      demo &&
+      !still &&
+      display?.staged &&
+      pose.extend !== undefined &&
+      view.frame.scene === 1 &&
+      player.id === 'A3' &&
+      !player.corrected &&
+      !player.unstable &&
+      view.time >= 5.95 &&
+      view.time < release + 0.42
+    )
+      return shootingForm(view.time - release)
+    return pose
+  }
   if (player.corrected || player.unstable) return {}
   if (history.record.source !== 'demo') return tennis(rows, history.events, view.time, still)
   const drill = display ?? tennisDisplay(history, view, false, still)
@@ -230,25 +265,29 @@ export function courtPose(history, view, player, move, still, display) {
 
 // Coordinates are lateral, forward and up, in the player's local frame.
 export function tennisArm(pos, sign, lean, bounce, pose) {
-  const { strike = 0, finish = 0, side, serve, volley, toss = 0, slide = 0 } = pose
+  const { strike = 0, finish = 0, side, serve, volley, toss = 0, slide = 0, drive = 0 } = pose
   const swing = side ? pose.swing : 0
   const lift = bounce + (pose.split || 0) * 0.06
   const ready = 1.22 + lift + (side ? 0 : pose.swing || 0)
   const arc = (start, load, contact, end) => blend(start, blend(blend(load, contact, strike), end, finish), swing)
   const direction = side || 1
   const high = serve ? 1.96 : volley ? 1.3 : 1.13
-  const yaw = arc(
-    0.94 + slide * 0.31,
-    serve ? 2.5 : direction * (volley ? 1.2 : 2.35),
-    serve ? 0.48 : direction * (volley ? 0.75 : 1.07),
-    serve ? -0.84 : direction * (volley ? 0.28 : -1.27)
-  )
-  const pitch = arc(
-    0.43 - Math.abs(slide) * 0.2,
-    serve ? -0.92 : 0.49,
-    serve ? 1.35 : volley ? 0.31 : -0.095,
-    serve ? -0.46 : volley ? 0.14 : 0.75
-  )
+  const yaw =
+    arc(
+      0.94 + slide * 0.31,
+      serve ? 2.5 : direction * (volley ? 1.2 : 2.35),
+      serve ? 0.48 : direction * (volley ? 0.75 : 1.07),
+      serve ? -0.84 : direction * (volley ? 0.28 : -1.27)
+    ) +
+    direction * drive * (volley ? -0.29 : serve ? 0.21 : -0.26)
+  const pitch =
+    arc(
+      0.43 - Math.abs(slide) * 0.2,
+      serve ? -0.92 : 0.49,
+      serve ? 1.35 : volley ? 0.31 : -0.095,
+      serve ? -0.46 : volley ? 0.14 : 0.75
+    ) +
+    drive * (volley ? 0.19 : serve ? -0.12 : 0.22)
   const ax = Math.sin(yaw) * Math.cos(pitch),
     ay = Math.cos(yaw) * Math.cos(pitch),
     az = Math.sin(pitch)
@@ -293,8 +332,8 @@ export function tennisArm(pos, sign, lean, bounce, pose) {
   return {
     elbow: pos(
       0.27 + x * 0.38,
-      (lean + y) * 0.5 - 0.13,
-      (1.46 + lift + z) * 0.5 - 0.19 + (serve ? swing * 0.15 : 0)
+      (lean + y) * 0.5 - 0.13 + drive * 0.12,
+      (1.46 + lift + z) * 0.5 - 0.19 + (serve ? swing * 0.15 : 0) + drive * (serve ? 0.14 : 0.055)
     ),
     hand: racket(0),
     shaft: racket(0.255),
@@ -304,6 +343,29 @@ export function tennisArm(pos, sign, lean, bounce, pose) {
 }
 
 export function basketballArm(pos, sign, lean, bounce, pose, mini) {
+  if (pose.gather !== undefined) {
+    const guide = sign < 0
+    const lift = guide || pose.grip ? pose.gather : pose.extend
+    const snap = guide ? 0 : pose.flick
+    const reach = pose.grip?.reach ?? 0.55
+    const high = (pose.grip?.z ?? 2.49) - 0.12
+    const dribble = guide && pose.grip
+    const press = dribble ? pose.grip.press * (1 - lift) : 0
+    const x = sign * blend(dribble ? 0 : 0.313, guide ? 0.18 : 0.09, lift)
+    const y = blend(dribble ? reach : lean + 0.23, reach - 0.09, lift) + 0.17 * snap
+    const z = blend((dribble ? 1.27 - 0.44 * pose.grip.press : 1.092) + bounce, high, lift) - 0.09 * snap
+    return {
+      elbow: pos(
+        sign * (0.333 + lift * 0.06),
+        lean + blend(dribble ? 0.15 : -0.062, 0.258, lift),
+        1.2 + bounce + 0.69 * pose.extend * lift - press * 0.17
+      ),
+      hand: pos(x, y, z),
+      fingers: guide
+        ? undefined
+        : pos(x - 0.09 * lift, y + 0.09 * lift + 0.12 * snap, z + 0.12 * lift - 0.29 * snap)
+    }
+  }
   if (pose.pass)
     return {
       elbow: pos(sign * 0.28, lean + 0.28 * pose.pass, 1.2 + bounce + 0.13 * pose.pass),

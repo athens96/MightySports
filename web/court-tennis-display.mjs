@@ -103,5 +103,17 @@ export function tennisDisplay(history, view, mini, still) {
     hold: serve ? (still ? 1 - strike : 1 - ease((delta + 0.42) / 0.29)) : 0,
     contact: delta >= 0 && delta < 0.05 && frame.contact?.id === id
   }
+  if (mini && !still) {
+    // Load on the outside leg, then plant through contact. A volley blocks
+    // briefly at the net while a groundstroke turns through the finish.
+    const plant = ease(1 + delta / (volley(index) ? 0.12 : 0.19))
+    const drive = plant * (1 - ease((delta - 0.025) / (volley(index) ? 0.16 : 0.29)))
+    const loadBend = swing * (1 - plant) * (serve ? 0.16 : 0.115)
+    const landing = serve ? ease((delta - 0.17) / 0.095) * (1 - ease((delta - 0.265) / 0.18)) : 0
+    display.pose.drive = drive
+    display.pose.bend = loadBend + 0.17 * landing + (poach(index) ? 0.11 * drive : 0)
+    // Fade the outgoing reach before the next 20 Hz observation.
+    display.pose.release = 1 - ease((delta - 0.012) / 0.038)
+  }
   return display
 }

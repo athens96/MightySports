@@ -624,7 +624,7 @@ function playerRig(b, p, view, path, history, still, display) {
   const wave = quiet ? 0 : strideNow.wave
   const lift = quiet ? 0 : strideNow.lift
   let { dx, dy } = strideNow
-  const pose = b.playback ? courtPose(history, view, p, move, still, display) : {}
+  const pose = b.playback ? courtPose(history, view, p, move, still, display, mini) : {}
   // The ball and hands share the same local units in both views.
   const scale = tennis ? tennisScale(mini) : basketballScale(mini)
   const grip = display?.grip
@@ -639,6 +639,12 @@ function playerRig(b, p, view, path, history, still, display) {
       reach: Math.min(0.77, Math.hypot(display.x - p.x, display.y - p.y) / scale),
       z: display.z / scale - (pose.jump || 0)
     }
+  } else if (pose.aim !== undefined) {
+    const angle = Math.atan2(dy, dx)
+    const turn = pose.aim - angle
+    const aim = angle + Math.atan2(Math.sin(turn), Math.cos(turn)) * pose.extend
+    dx = Math.cos(aim)
+    dy = Math.sin(aim)
   } else if (pose.extend && frame.attack && p.side !== '?') {
     const target = (p.side === 'A' ? frame.attack : -frame.attack) > 0 ? b.w - 1.575 : 1.575
     const aim = Math.atan2(b.h / 2 - p.y, target - p.x)
@@ -667,7 +673,9 @@ function playerRig(b, p, view, path, history, still, display) {
     }
   }
   const weight = tennis && pose.side ? pose.swing : 0
-  const stance = weight * (1 - 0.8 * (pose.finish || 0))
+  const drive = pose.drive || 0
+  // Keep the plant through impact while the racket starts its follow-through.
+  const stance = pose.drive === undefined ? weight * (1 - 0.8 * (pose.finish || 0)) : weight
   const split = pose.split || 0
   const slide = b.playback && tennis ? lateral * move * (1 - weight) : 0
   if (slide) pose.slide = slide
@@ -686,7 +694,7 @@ function playerRig(b, p, view, path, history, still, display) {
     const x = (display.x - p.x) / scale,
       y = (display.y - p.y) / scale
     // Follow the first fraction of the outgoing frame, then let go.
-    const reach = pose.contact ? clamp((0.55 - Math.hypot(x, y)) / 0.26, 0, 1) : 0
+    const reach = pose.contact ? clamp((0.55 - Math.hypot(x, y)) / 0.26, 0, 1) * (pose.release ?? 1) : 0
     pose.target = {
       x: across + reach * (x * dy - y * dx),
       y: back + reach * (x * dx + y * dy),
@@ -703,14 +711,23 @@ function playerRig(b, p, view, path, history, still, display) {
     if (b.real) joint.shadow = b.place({ x: floor.x + 0.68 * height, y: floor.y + 0.42 * height })
     return joint
   }
-  const lean = 0.08 + move * 0.162 + (b.playback && tennis ? 0.095 : 0) - (pose.extend || 0) * 0.08
-  const sway = move * 0.047 * wave + slide * 0.12 + (pose.side || 0) * weight * 0.085
+  const bend = pose.bend || 0
+  const lean =
+    0.08 +
+    move * 0.162 +
+    (b.playback && tennis ? 0.095 : 0) -
+    (pose.extend || 0) * 0.08 +
+    bend * 0.5 +
+    drive * (pose.serve ? -0.12 : pose.volley ? 0.16 : 0.075)
+  const sway =
+    move * 0.047 * wave + slide * 0.12 + (pose.side || 0) * (weight * 0.085 + drive * (pose.poach ? 0.18 : 0.075))
   const guard = pose.guard || 0
   const bounce =
     0.038 * move * (1 - 2 * wave * wave) -
     (b.playback && tennis ? 0.105 : guard * 0.1) +
     weight * (pose.serve ? 0.22 * pose.strike - 0.11 : 0.13 * (pose.finish ?? 0) - 0.055) -
-    split * 0.045
+    split * 0.045 -
+    bend
   const legs = [-1, 1]
     .map((sign) => {
       const step =
@@ -722,13 +739,17 @@ function playerRig(b, p, view, path, history, still, display) {
         (mini ? 0.05 : 0) +
         0.14 * split +
         weight * (pose.serve ? -0.08 : 0.15)
-      const rise = Math.max(0, -lift * sign) * move * (1 - weight) + (pose.jump || 0) * (sign > 0 ? 0.7 : 0.32)
+      const push = sign === -pose.side ? drive : 0
+      const rise =
+        Math.max(0, -lift * sign) * move * (1 - weight) +
+        (pose.jump || 0) * (sign > 0 ? 0.7 : 0.32) +
+        push * (pose.serve ? 0.56 : 0.24)
       const hip = pos(sign * 0.135 + sway, -0.066 * step, 0.894 + bounce)
       const bent = 0.07 + 0.255 * rise
       const knee = pos(
-        sign * (0.174 + spread * 0.6) + sway * 0.71,
-        0.116 + 0.273 * step + bent * 0.4,
-        0.48 + bent * 0.51
+        sign * (0.174 + spread * 0.6 + bend * 0.29) + sway * 0.71,
+        0.116 + 0.273 * step + bent * 0.4 + bend * 0.88,
+        0.48 + bent * 0.51 - bend * 0.32
       )
       const foot = pos(sign * (0.206 + spread - 0.068 * move), step * 0.505 - 0.12 * rise, 0.093 + 0.305 * rise)
       const toe = pos(
@@ -739,7 +760,7 @@ function playerRig(b, p, view, path, history, still, display) {
       const shoulder = pos(
         0.218 * sign + sway,
         lean + 0.127 * step + sign * weight * ((pose.finish ?? 0) - 0.5) * 0.27,
-        1.487 + bounce
+        1.487 + bounce + sign * drive * (pose.serve ? 0.15 : 0.05)
       )
       const elbow = pos(0.333 * sign + sway, lean - 0.062 - 0.285 * step, 1.2 + bounce + Math.abs(step) * 0.082)
       const hand = pos(0.313 * sign + sway, lean + 0.23 - 0.34 * step, 1.092 + bounce - step * 0.23)
@@ -834,7 +855,13 @@ function athlete(c, b, p, model) {
         pale,
         0.129 * bulk
       )
-    stroke(mid(q.elbow, q.hand, 0.77), mid(q.elbow, q.hand, 0.86), light, 0.108 * bulk)
+    const wrist = q.sign > 0 ? pose.drive || (pose.aim !== undefined ? pose.extend : 0) : 0
+    stroke(
+      mid(q.elbow, q.hand, 0.77 - wrist * 0.08),
+      mid(q.elbow, q.hand, 0.86),
+      light,
+      (0.108 + wrist * 0.035) * bulk
+    )
     if (q.fingers) {
       stroke(q.hand, q.fingers, ink, 0.115 * bulk)
       stroke(q.hand, q.fingers, skin, 0.086 * bulk)
@@ -894,7 +921,8 @@ function athlete(c, b, p, model) {
     const tip = racket.tip ?? pos(0.795, 0.805, 1.55 + bounce)
     const centre = racket.centre ?? mid(shaft, tip, 0.51)
     // Keep the rim visible around the ball even at thumbnail size.
-    const rim = (pose.target?.weight || 0) * Math.max(4, b.width * 0.013, centre.k * 0.32)
+    const active = pose.drive === undefined ? 0 : pose.swing
+    const rim = Math.max(pose.target?.weight || 0, active * 0.82) * Math.max(4, b.width * 0.013, centre.k * 0.32)
     const long = b.playback
       ? Math.max(rim * 1.18, 2.55, k * (mini ? 0.31 : 0.21), Math.hypot(tip.x - shaft.x, tip.y - shaft.y) * 0.5)
       : k * 0.236
