@@ -546,25 +546,78 @@ function ground(c, b, p, focus, contact, handler) {
 // never a rendered pose, so seeking and changing cameras take the same turns.
 const runningTurns = new WeakMap()
 const standingTurns = new WeakMap()
+const turnWindowSeconds = 4
 function advance(turn, t) {
   return turn.angle + turn.rate * Math.min(t - turn.t, turn.duration)
 }
 
-export function basketballHeading(frames, view, player, b, still = false) {
+// An observed chest pass draws the gaze of nearby teammates. No receiver
+// lookup or catch pose is needed to follow the current ball.
+function passTurn(frames, view, player, display, scale, angle) {
+  const { frame, time } = view
+  if (!display?.staged || display.trailStart == null || frame.rims?.length || frame.contact || frame.untouched)
+    return 0
+  const x = display.x - player.x,
+    y = display.y - player.y
+  const distance = Math.hypot(x, y)
+  const near = clamp((3.1 - distance) / 1.8, 0, 1) * Math.min(1, distance / 0.5)
+  const age = clamp((time - display.trailStart - 0.1) / 0.24, 0, 1)
+  if (!near || !age) return 0
+  for (let i = view.index; i >= 0; i--) {
+    const f = frames[i]
+    if (f.t > time) continue
+    if (f.t < display.trailStart - 0.1 || f.scene !== frame.scene || f.status !== 'play' || f.untouched) break
+    if (!f.contact) continue
+    const passer = one(f, f.contact.id)
+    if (
+      f.contact.evidence !== 'wrist' ||
+      !located(passer) ||
+      passer.estimated ||
+      passer.corrected ||
+      passer.unstable ||
+      passer.outside ||
+      passer.side === '?' ||
+      passer.id === player.id ||
+      passer.side !== player.side
+    )
+      break
+    // The authored pass rises 0.45 m above chest height. Ease out near
+    // the apex so a high ball crossing overhead cannot spin a bystander.
+    const low = clamp(1 - ((display.z - 1.39 * scale) / 0.45) ** 2, 0, 1)
+    // Follow a ball in front. Limit the turn to a quarter turn to either
+    // side and ease it back to zero when the ball passes behind the player.
+    const delta = Math.atan2(y, x) - angle
+    const across = Math.sin(delta),
+      ahead = Math.cos(delta)
+    const turn = ahead >= 0 ? Math.atan2(across, ahead) : (across * Math.PI) / 2
+    return near * age * low * turn
+  }
+  return 0
+}
+
+export function basketballHeading(frames, view, player, b, still = false, display) {
   const { time } = view
   const index = frames[view.index]?.t > time ? view.index - 1 : view.index
   const current = frames[index]
   if (!current || current.t > time || current.status !== 'play' || current.scene !== view.frame.scene) return
+  // A floor-only proximity label does not fix the hands to a 3D ball.
+  const floor =
+    !display && !current.ball?.aerial && current.ball?.z == null && current.contact?.evidence === 'proximity'
+  if (!floor && (view.frame.control === player.id || view.frame.contact?.id === player.id)) return
   // Reduced motion leaves the feet planted. Follow gaze alone so the
   // neutral stance also matches the one used at a hand contact.
   const headings = still ? standingTurns : runningTurns
-  if (!headings.has(frames)) headings.set(frames, new WeakMap())
-  const cache = headings.get(frames)
+  // Fixed time windows keep a cold seek independent of recording length.
+  // Warm each window with the previous four seconds, even on continuous play,
+  // so a direct seek and a replay start from exactly the same observations.
+  const block = Math.floor(current.t / turnWindowSeconds)
+  if (headings.get(frames)?.block !== block) headings.set(frames, { block, turns: new WeakMap() })
+  const cache = headings.get(frames).turns
   const pending = []
   let turn
   for (let i = index; i >= 0; i--) {
     const f = frames[i]
-    if (i < index && !connected(f, frames[i + 1])) break
+    if (f.t < (block - 1) * turnWindowSeconds || (i < index && !connected(f, frames[i + 1]))) break
     const p = one(f, player.id)
     if (!p && pending.length && pending.at(-1).f.t - f.t <= 0.1) continue
     if (!located(p) || p.outside || p.estimated || p.side !== player.side) break
@@ -612,7 +665,7 @@ export function basketballHeading(frames, view, player, b, still = false) {
       angle += 0.55 * close * (y * Math.cos(angle) - x * Math.sin(angle))
     }
   }
-  return angle
+  return angle + passTurn(frames, view, player, display, basketballScale(!b.real), angle)
 }
 
 // The stride and racket stance are illustrative. They follow continuous
@@ -753,17 +806,8 @@ function playerRig(b, p, view, path, history, still, display) {
   }
   let shuffle = 0,
     forward = move
-  if (
-    b.playback &&
-    !tennis &&
-    !view.decision &&
-    !p.estimated &&
-    frame.control !== p.id &&
-    frame.contact?.id !== p.id &&
-    grip?.id !== p.id &&
-    pose.extend === undefined
-  ) {
-    let angle = basketballHeading(history.frames, view, p, b, still)
+  if (b.playback && !tennis && !view.decision && !p.estimated && grip?.id !== p.id && pose.extend === undefined) {
+    let angle = basketballHeading(history.frames, view, p, b, still, display)
     if (angle !== undefined) {
       if (pose.pass) angle = Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - pose.pass)
       dx = Math.cos(angle)
