@@ -76,3 +76,9 @@ node tools/review.mjs --examples -o reports/MatchReview.html
 - [축구 영상 출처](soccer-vision/README.md) · [야구 영상 출처](baseball-vision/docs/broadcast/vision-validation.md#실행과-출처) · [농구와 테니스 영상 출처](COURTS.md) · [야구 모듈의 라이선스](baseball-vision/broadcast/licenses)
 
 영상 분석에 사용한 자료와 모델의 출처 및 이용 조건은 각 문서에서 확인할 수 있습니다. 예시 동영상, 개인 녹화본, 로컬 보관함, 생성된 리포트와 별도로 내려받는 모델은 저장소에 포함하지 않습니다. 관전 모음이나 실경기 검증 문서에서 연결한 `reports/` 파일은 로컬에서 따로 생성하는 결과물입니다.
+
+## 라이선스
+
+이 저장소의 코드는 [GNU AGPL-3.0](LICENSE)으로 공개합니다. 수정한 버전을 배포하거나 네트워크 서비스로 제공하려면 그 소스 코드도 같은 라이선스로 공개해야 합니다.
+
+외부 라이브러리, 따로 내려받는 모델, 예시와 검증 자료에는 각 배포자가 정한 조건이 적용됩니다. 함께 넣은 농구·테니스 모델을 재배포하기 전에는 [학습 자료의 이용 조건](tools/court_training/README.md)도 확인하세요.

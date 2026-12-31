@@ -41,6 +41,7 @@ SUFFIXES = {
     ".toml",
 }
 ROOT_FILES = {
+    "LICENSE",
     ".gitignore",
     ".python-version",
     "package-lock.json",
@@ -101,6 +102,7 @@ WATCH_CHECKS = {
     "validation/watch_choices.mjs",
 }
 REQUIRED = MEDIA | WATCH_CLIENTS | WATCH_CHECKS | {
+    "LICENSE",
     "README.md",
     "GUIDE.md",
     "baseball-vision/broadcast/README.md",
