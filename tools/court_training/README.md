@@ -1,12 +1,14 @@
 # 농구와 테니스 영상 검출 모델
 
-경기를 보거나 다시 분석할 때는 앱에 포함한 세 개의 ONNX 모델을 사용합니다. [설치 절차](../../GUIDE.md#최초-설치)로 외부 모델까지 준비할 수 있습니다. 아래 작업은 직접 학습 과정을 확인할 때만 필요합니다. 영상, 원본 주석, 학습용 조각과 중간 체크포인트는 배포 파일에 포함하지 않습니다.
+경기를 보거나 다시 분석할 때는 앱에 포함한 ONNX 모델을 사용합니다. [설치 절차](../../GUIDE.md#최초-설치)로 외부 모델까지 준비할 수 있습니다. 아래 작업은 직접 학습 과정을 확인할 때만 필요합니다. 영상, 원본 주석, 학습용 조각과 중간 체크포인트는 배포 파일에 포함하지 않습니다.
 
 | 파일 | 입력과 역할 |
 | --- | --- |
 | `courts/hoop-v1.onnx` | 측면 농구 영상에서 공의 중심과 크기를 찾습니다. |
 | `courts/overhead-v1.onnx` | 위에서 찍은 농구 영상에서 선수와 공의 중심, 위치 보정량, 상자 크기를 찾습니다. |
 | `courts/racket-v1.onnx` | 테니스 영상의 현재 장면과 직전 두 장면에서 작은 공의 움직임을 봅니다. |
+| `courts/action-tennis-v1.onnx` | 베이스라인 뒤에서 찍은 테니스 영상에서 누가 언제 공을 쳤는지 코트 전체의 움직임으로 봅니다. |
+| `courts/action-basketball-v1.onnx` | 코트 전체가 보이는 측면 농구 영상에서 공 주변을 잘라, 공이 손을 떠나는 순간을 봅니다. |
 
 ## 준비
 
@@ -60,9 +62,61 @@ python "$TRAIN/racket_train.py" fit rvset stage2 --epochs 21 --resume stage1/epo
 python "$TRAIN/racket_train.py" export stage2/epoch-21.pt racket-v1.onnx
 ```
 
+## 동작: 언제 치고 언제 놓았는가
+
+`action_data.py`가 영상을 초당 12.5~15장의 256 × 144 흑백 장면으로 줄이고 동작 시각을 옆에 저장합니다. `action_train.py`는 이웃한 흑백 세 장을 숫자 96개로 바꾸고, 그 열다섯 묶음(과거 열, 현재 하나, 미래 넷)으로 현재 시점의 점수를 냅니다. ImageNet으로 미리 학습한 `mobilenetv4_conv_small_050`(timm)에서 시작합니다.
+
+| 자료 | 쓴 곳 | 이용 조건 |
+| --- | --- | --- |
+| [OpenSportsLab 테니스 동작](https://huggingface.co/datasets/OpenSportsLab/soccernetpro-localization-tennis/tree/98b9eb70b0dfc60c7ae342309b466ba05d68765d) 1,368개 랠리, 19경기 | 테니스·공용 학습 | 배포 페이지에 AGPL-3.0으로 표시. 원본 중계의 권리는 별개입니다. |
+| [TeamTrack](https://zenodo.org/records/8303931) 농구 측면 35개 구간 | 농구·공용 학습 | CC BY 4.0 |
+| [SoccerNet GSR 2025](https://huggingface.co/datasets/SoccerNet/SN-GSR-2025/tree/ce84ee7d9acb2f9fe999ceed2b38e303ffa5efb9) 학습 26개 구간 | 축구·공용 학습 | 배포 페이지의 GPL-3.0 표시. 원본 중계의 권리는 별개입니다. |
+| [TrackNet](https://arxiv.org/abs/1907.03698) 중계 10개 | 비교에만 사용 | 이용 조건이 분명하지 않아 학습에서 뺐습니다. |
+
+테니스는 사람이 동작 시각을 표시한 자료입니다. 축구와 농구 자료에는 공과 선수의 상자만 있어, 공이 한 선수를 떠나 다른 선수에게 간 순간을 상자에서 계산했습니다. 축구는 발 옆에서 공의 속도가 바뀐 때, 농구는 손에서 마지막으로 머문 때입니다. 사람이 패스라고 표시한 정답이 아닙니다.
+
+자료는 `$RAW/moments` 아래에 `tennis/train.json`과 `tennis/clips/train/*.mp4`, `team/`(TeamTrack), `gsr/train/SNGS-*`(SoccerNet GSR)로 둡니다. 출력 폴더는 비어 있어야 합니다.
+
+```sh
+M="$RAW/moments"
+python "$TRAIN/action_data.py" tennis "$M/tennis" train tennis-moments
+python "$TRAIN/action_data.py" basket "$M/team" train basket-moments
+python "$TRAIN/action_data.py" soccer "$M/gsr" train soccer-moments
+
+# 테니스 전용
+python "$TRAIN/action_train.py" fit tennis-moments --output first.pt --steps 5000
+python "$TRAIN/action_train.py" fit tennis-moments --output tennis.pt --resume first.pt --shade --steps 1500 --rate 4e-4 --seed 11
+python "$TRAIN/action_train.py" export tennis.pt action-tennis-v1.onnx
+
+# 종목을 가리지 않는 하나의 모델
+python "$TRAIN/action_train.py" fit tennis-moments basket-moments soccer-moments --output common.pt --single --shade --resume tennis.pt --steps 1800
+
+# 농구 전용: 공용 모델에서 이어, 공 주변만 잘라 앱의 분석 속도로 학습
+python "$TRAIN/action_data.py" basket "$M/team" train basket-follow --follow 6
+python "$TRAIN/action_train.py" fit basket-follow --output basket.pt --single --shade --resume common.pt --steps 3200 --rate 4e-4
+python "$TRAIN/action_train.py" export basket.pt action-basketball-v1.onnx
+```
+
+앱에 넣은 테니스 파일은 첫 5,000단계 중 앞의 2,000단계를 정규화 범위가 다른 초기 코드로 학습했습니다. 농구 파일은 앞의 1,200단계에 공 주변을 다른 방식으로 자른 화면을 썼습니다. 따라서 위 명령을 처음부터 실행해도 바이트까지 같은 파일이 나오지는 않습니다. `--shade`는 경기장 그늘, 노출과 방송 자막을 임의로 얹습니다. 코트 절반에 그늘이 진 경기에서 모델이 아무 동작에도 반응하지 않는 것을 보고 추가했습니다.
+
+새 모델은 같은 영상에서 기존 방식과 나란히 비교합니다. `replay`는 선수·공·코트 검출을 한 번만 하고 후보 모델을 옆에서 함께 돌립니다. `score`가 앱의 실제 기록 코드로 타구를 만들어 정답과 일대일로 맞춥니다.
+
+```sh
+python "$TRAIN/action_check.py" replay "$RAW/tracknet" compared --model own=action-tennis-v1.onnx --model common=common.onnx
+python "$TRAIN/action_check.py" score "$RAW/tracknet" compared --levels common=0.2:0.6
+python "$TRAIN/action_check.py" replay "$M/team" passes --sport basketball --fps 10 --model own=action-basketball-v1.onnx --model common=common.onnx
+python "$TRAIN/action_check.py" score "$M/team" passes --sport basketball --levels common=0.05:0.55
+```
+
+점수는 `courts/action-choice.json`에 적습니다. `courts/choice.py`는 같은 정답에서 잘못 표시한 수와 놓친 수가 **모두** 줄어든 모델만 고릅니다. 하나라도 늘거나 그대로면 그 종목은 원래 방식을 씁니다. 모델 파일도 선택된 것만 앱에 넣습니다.
+
+농구 기준값은 TeamTrack의 `val` 8개 구간에서 고르고, 점수에는 따로 둔 `test` 7개 구간만 적었습니다. 테니스 기준값은 홀수 번호 경기에서 골랐으므로 짝수 번호 경기의 점수를 따로 확인합니다.
+
+축구 전용 모델도 공용 모델에서 이어 1,200단계를 학습했습니다. 공을 따라 가로·세로 1/3로 자른 화면을 썼습니다. 놓친 패스는 줄었지만 잘못 표시한 패스가 크게 늘어 앱과 저장소에 넣지 않았습니다. [비교 결과](../../VALIDATION.md#종목별-동작-모델-비교)
+
 ## 내보내기 및 검사
 
-내보내기는 학습 모델과 CPU용 ONNX 출력의 차이를 검사합니다. 원래 체크포인트에서 다시 내보낸 세 파일이 앱에 포함된 파일과 바이트 단위로 일치하는지 확인했습니다. 재학습한 모델을 평가할 때는 별도 작업 사본을 사용합니다. 실행기는 파일 해시를 검사하므로 훈련 폴더의 파일을 자동으로 선택하지 않습니다.
+내보내기는 학습 모델과 CPU용 ONNX 출력의 차이를 검사합니다. 원래 체크포인트에서 다시 내보낸 공·선수 검출 모델 세 개가 앱에 포함된 파일과 바이트 단위로 일치하는지 확인했습니다. 재학습한 모델을 평가할 때는 별도 작업 사본을 사용합니다. 실행기는 파일 해시를 검사하므로 훈련 폴더의 파일을 자동으로 선택하지 않습니다.
 
 ```sh
 python - <<'PY'

@@ -1,0 +1,371 @@
+{
+  "sports": {
+    "soccer": {
+      "action": "패스·슛으로 공이 발을 떠난 순간 (±0.5초)",
+      "video": "SoccerNet GSR 2025 시험 중계 14개 구간",
+      "current": "발과 공의 거리, 공의 방향 변화",
+      "setting": {
+        "mode": "standard",
+        "fps": 6
+      },
+      "measured": {
+        "current": {
+          "actions": 56,
+          "shown": 16,
+          "matched": 14
+        },
+        "common": {
+          "actions": 56,
+          "shown": 22,
+          "matched": 15
+        },
+        "own": {
+          "actions": 56,
+          "shown": 79,
+          "matched": 36
+        }
+      }
+    },
+    "basketball": {
+      "action": "패스·슛으로 공이 손을 떠난 순간 (±0.5초)",
+      "video": "TeamTrack 농구 측면 시험 구간 7개",
+      "current": "손목·몸통과 공의 거리, 소유 변화",
+      "setting": {
+        "fps": 10
+      },
+      "measured": {
+        "current": {
+          "actions": 25,
+          "shown": 23,
+          "matched": 5,
+          "matches": {
+            "Q4_side_480-510": {
+              "actions": 5,
+              "shown": 2,
+              "matched": 1
+            },
+            "Q4_side_510-540": {
+              "actions": 2,
+              "shown": 5,
+              "matched": 1
+            },
+            "Q4_side_540-570": {
+              "actions": 3,
+              "shown": 3,
+              "matched": 0
+            },
+            "Q4_side_570-600": {
+              "actions": 4,
+              "shown": 5,
+              "matched": 0
+            },
+            "Q4_side_60-90": {
+              "actions": 7,
+              "shown": 3,
+              "matched": 1
+            },
+            "Q4_side_600-end": {
+              "actions": 0,
+              "shown": 1,
+              "matched": 0
+            },
+            "Q4_side_90-120": {
+              "actions": 4,
+              "shown": 4,
+              "matched": 2
+            }
+          }
+        },
+        "common": {
+          "actions": 25,
+          "shown": 21,
+          "matched": 5,
+          "matches": {
+            "Q4_side_480-510": {
+              "actions": 5,
+              "shown": 2,
+              "matched": 1
+            },
+            "Q4_side_510-540": {
+              "actions": 2,
+              "shown": 5,
+              "matched": 1
+            },
+            "Q4_side_540-570": {
+              "actions": 3,
+              "shown": 3,
+              "matched": 0
+            },
+            "Q4_side_570-600": {
+              "actions": 4,
+              "shown": 4,
+              "matched": 0
+            },
+            "Q4_side_60-90": {
+              "actions": 7,
+              "shown": 2,
+              "matched": 1
+            },
+            "Q4_side_600-end": {
+              "actions": 0,
+              "shown": 1,
+              "matched": 0
+            },
+            "Q4_side_90-120": {
+              "actions": 4,
+              "shown": 4,
+              "matched": 2
+            }
+          }
+        },
+        "own": {
+          "actions": 25,
+          "shown": 14,
+          "matched": 9,
+          "matches": {
+            "Q4_side_480-510": {
+              "actions": 5,
+              "shown": 3,
+              "matched": 3
+            },
+            "Q4_side_510-540": {
+              "actions": 2,
+              "shown": 1,
+              "matched": 1
+            },
+            "Q4_side_540-570": {
+              "actions": 3,
+              "shown": 1,
+              "matched": 1
+            },
+            "Q4_side_570-600": {
+              "actions": 4,
+              "shown": 2,
+              "matched": 1
+            },
+            "Q4_side_60-90": {
+              "actions": 7,
+              "shown": 2,
+              "matched": 1
+            },
+            "Q4_side_600-end": {
+              "actions": 0,
+              "shown": 1,
+              "matched": 0
+            },
+            "Q4_side_90-120": {
+              "actions": 4,
+              "shown": 4,
+              "matched": 2
+            }
+          }
+        }
+      },
+      "models": {
+        "own": {
+          "file": "courts/action-basketball-v1.onnx",
+          "sha256": "4af22bcbffe8276ee07037c3261b3de3d276e6bd99bc4e38702b8f338ab6ec81"
+        }
+      }
+    },
+    "tennis": {
+      "action": "서브와 스트로크로 공을 친 순간 (±0.2초)",
+      "video": "TrackNet 공개 중계 10경기 95개 랠리",
+      "current": "선수 옆에서 공이 방향을 바꾼 순간",
+      "setting": {
+        "fps": 25
+      },
+      "measured": {
+        "current": {
+          "actions": 520,
+          "shown": 343,
+          "matched": 298,
+          "matches": {
+            "1": {
+              "actions": 57,
+              "shown": 42,
+              "matched": 38
+            },
+            "2": {
+              "actions": 68,
+              "shown": 58,
+              "matched": 55
+            },
+            "3": {
+              "actions": 45,
+              "shown": 30,
+              "matched": 24
+            },
+            "4": {
+              "actions": 56,
+              "shown": 0,
+              "matched": 0
+            },
+            "5": {
+              "actions": 50,
+              "shown": 1,
+              "matched": 1
+            },
+            "6": {
+              "actions": 47,
+              "shown": 53,
+              "matched": 36
+            },
+            "7": {
+              "actions": 54,
+              "shown": 38,
+              "matched": 32
+            },
+            "8": {
+              "actions": 50,
+              "shown": 44,
+              "matched": 39
+            },
+            "9": {
+              "actions": 43,
+              "shown": 35,
+              "matched": 31
+            },
+            "10": {
+              "actions": 50,
+              "shown": 42,
+              "matched": 42
+            }
+          }
+        },
+        "common": {
+          "actions": 520,
+          "shown": 403,
+          "matched": 345,
+          "matches": {
+            "1": {
+              "actions": 57,
+              "shown": 53,
+              "matched": 48
+            },
+            "2": {
+              "actions": 68,
+              "shown": 72,
+              "matched": 59
+            },
+            "3": {
+              "actions": 45,
+              "shown": 39,
+              "matched": 35
+            },
+            "4": {
+              "actions": 56,
+              "shown": 0,
+              "matched": 0
+            },
+            "5": {
+              "actions": 50,
+              "shown": 2,
+              "matched": 1
+            },
+            "6": {
+              "actions": 47,
+              "shown": 51,
+              "matched": 38
+            },
+            "7": {
+              "actions": 54,
+              "shown": 55,
+              "matched": 48
+            },
+            "8": {
+              "actions": 50,
+              "shown": 43,
+              "matched": 39
+            },
+            "9": {
+              "actions": 43,
+              "shown": 40,
+              "matched": 36
+            },
+            "10": {
+              "actions": 50,
+              "shown": 48,
+              "matched": 41
+            }
+          }
+        },
+        "own": {
+          "actions": 520,
+          "shown": 390,
+          "matched": 353,
+          "matches": {
+            "1": {
+              "actions": 57,
+              "shown": 52,
+              "matched": 47
+            },
+            "2": {
+              "actions": 68,
+              "shown": 66,
+              "matched": 59
+            },
+            "3": {
+              "actions": 45,
+              "shown": 39,
+              "matched": 36
+            },
+            "4": {
+              "actions": 56,
+              "shown": 0,
+              "matched": 0
+            },
+            "5": {
+              "actions": 50,
+              "shown": 1,
+              "matched": 1
+            },
+            "6": {
+              "actions": 47,
+              "shown": 43,
+              "matched": 37
+            },
+            "7": {
+              "actions": 54,
+              "shown": 55,
+              "matched": 48
+            },
+            "8": {
+              "actions": 50,
+              "shown": 49,
+              "matched": 44
+            },
+            "9": {
+              "actions": 43,
+              "shown": 38,
+              "matched": 37
+            },
+            "10": {
+              "actions": 50,
+              "shown": 47,
+              "matched": 44
+            }
+          }
+        }
+      },
+      "models": {
+        "own": {
+          "file": "courts/action-tennis-v1.onnx",
+          "sha256": "cec6df21b799bf6413df7fa52b94b7f72b11f8f87aebaf44aee59c79b1cb4a5e"
+        }
+      }
+    },
+    "baseball": {
+      "action": "투구",
+      "video": "LMBP 두 경기 전체 (baseball-vision/docs/broadcast/game-validation.md)",
+      "current": "투구 동작과 중계 화면의 연속 확인",
+      "measured": {
+        "current": {
+          "actions": 562,
+          "shown": 562,
+          "matched": 559
+        }
+      }
+    }
+  }
+}

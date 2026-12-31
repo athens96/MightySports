@@ -186,6 +186,159 @@ function supportedTouch(f, frames) {
   return ball.source !== 'motion' || ball.q >= 0.26
 }
 
+// Two kinds of evidence for one pass. The contact rule follows whom the ball
+// touches. The release score sees somebody let go of it. A change of contact
+// without any release is a dribble past another player. A clear release counts
+// even when the ball was not seen in the hand.
+export const releaseLevels = { agree: 0.25, alone: 0.55, around: 0.25, apart: 0.5, keep: 0.3, wait: 3.2 }
+
+// Who holds the ball in each picture, or null while it flies. A ball crossing
+// in front of a player is close for a moment but does not move with that player.
+// The cheapest explanation of the whole stretch decides, not one picture.
+function holders(frames) {
+  const seen = frames.flatMap((f) => f.players.filter((p) => located(p) && p.side !== '?'))
+  const ids = [...new Set(seen.map((p) => p.id))],
+    loose = ids.length,
+    at = (f, id) => f.players.find((p) => p.id === id)
+  const across = 16 / 9
+  let total = null
+  const steps = frames.map((f, i) => {
+    const before = frames[i - 1],
+      after = frames[i + 1]
+    const weight = clamp(f.t - (before?.t ?? f.t - 0.1), 0.02, 0.2) * 24
+    const cost = ids.map((id) => {
+      const p = at(f, id)
+      if (!f.ball || !Number.isFinite(f.ball.u) || !(p?.h > 0)) return 9
+      const beside = (Math.max(0, Math.abs(f.ball.u - p.u) - p.w / 2) * across) / p.h
+      const level = (f.ball.v - p.v) / p.h + 1
+      const reach =
+        Math.hypot(beside, Math.max(0, -0.1 - level, level - 1.02)) + 0.1 * Math.abs(level - 0.45)
+      const [a, b] = [before ?? f, after ?? f],
+        [q, r] = [at(a, id), at(b, id)]
+      let apart = 1.5
+      if (b.t > a.t && a.ball && b.ball && q && r)
+        apart =
+          Math.hypot(
+            (b.ball.u - a.ball.u - r.u + q.u) * across,
+            b.ball.v - a.ball.v - r.v + q.v + (r.h - q.h) / 2
+          ) /
+          (b.t - a.t) /
+          p.h
+      return Math.min(9, reach * 6 + Math.min(apart, 8) * 0.16)
+    })
+    cost.push(f.ball ? 1.15 : 0.4)
+    const from = []
+    const next = cost.map((c, to) => {
+      let best = Infinity
+      for (let k = 0; k <= loose; k++) {
+        const change = k === to ? 0 : k === loose || to === loose ? 1.5 : 3.4
+        const sum = (total?.[k] ?? 0) + (total ? change : 0)
+        if (sum < best) {
+          best = sum
+          from[to] = k
+        }
+      }
+      return best + c * weight
+    })
+    total = next
+    return from
+  })
+  let state = total ? total.indexOf(Math.min(...total)) : loose
+  const path = []
+  for (let i = steps.length - 1; i >= 0; i--) {
+    path[i] = state === loose ? null : ids[state]
+    state = steps[i][state]
+  }
+  return path
+}
+
+class Releases {
+  constructor() {
+    this.scores = []
+    this.frames = []
+    this.clear = []
+    this.held = []
+    this.told = []
+  }
+  get until() {
+    return this.scores.at(-1)?.t ?? -Infinity
+  }
+  add(f, drive) {
+    this.frames.push(f)
+    while (f.t - this.frames[0].t > 4.2) this.frames.shift()
+    if (!f.release || f.release.t <= this.until) return
+    this.scores.push(f.release)
+    while (f.t - this.scores[0].t > 3.2) this.scores.shift()
+    const [a, b, c] = this.scores.slice(-3)
+    if (c && b.q >= releaseLevels.alone && b.q >= a.q && b.q > c.q) this.clear.push({ ...b, drive })
+  }
+  // A change of contact waits for the scores of that moment while they come.
+  hold(row, now) {
+    if (now - this.until > 0.9) return false
+    this.held.push(row)
+    return true
+  }
+  // The moment was read and nobody let go of the ball.
+  denies(t) {
+    const near = this.scores.filter((s) => Math.abs(s.t - t) <= releaseLevels.around + 1e-6)
+    return near.some((s) => Math.abs(s.t - t) <= 0.1) && near.every((s) => s.q < releaseLevels.agree)
+  }
+  tell(t) {
+    this.told.push(t)
+    if (this.told.length > 20) this.told.shift()
+  }
+  repeated(t) {
+    return this.told.some((x) => Math.abs(x - t) <= releaseLevels.apart)
+  }
+  // Passes that became certain with this picture. A clear release also names
+  // the two players. The contact rule names them only when that fails.
+  resolve(now) {
+    const found = []
+    this.held = this.held.filter((row) => {
+      const t = row.a.i,
+        stopped = now - this.until > 0.9
+      if (!stopped && this.until < t + releaseLevels.around + 0.15) return true
+      if (this.repeated(t) || this.denies(t)) return false
+      const same = this.clear.find((s) => Math.abs(s.t - t) <= releaseLevels.apart)
+      if (same) same.contact ??= row
+      else found.push(row)
+      return false
+    })
+    this.clear = this.clear.filter((s) => {
+      if (this.repeated(s.t)) return false
+      const pair = this.pair(s, now)
+      if (!pair && now - s.t <= releaseLevels.wait) return true
+      if (pair) found.push(pair)
+      else if (s.contact) found.push(s.contact)
+      return false
+    })
+    for (const row of found) this.tell(row.a.i)
+    return found
+  }
+  // Who had the ball at a clear release, and who gets it next. The second
+  // player has to keep it for a moment.
+  pair(s, now) {
+    const frames = this.frames.filter((f) => f.t >= s.t - 0.8)
+    const path = holders(frames)
+    const i = frames.findLastIndex((f, k) => f.t <= s.t + releaseLevels.around && path[k])
+    const k = i < 0 ? -1 : path.findIndex((x, k) => k > i && x && x !== path[i])
+    if (k < 0) return null
+    const left = path.findIndex((x, n) => n > k && x !== path[k])
+    if ((left < 0 ? now : frames[left].t) - frames[k].t < releaseLevels.keep) return null
+    const from = frames.slice(0, i + 1).findLast((f) => located(one(f, path[i])))
+    const to = frames.slice(k).find((f) => located(one(f, path[k])))
+    if (!from || !to) return null
+    const signal = { q: s.q, evidence: 'release' }
+    return {
+      a: { i: s.t, f: from, p: one(from, path[i]), signal },
+      b: { i: to.t, f: to, p: one(to, path[k]), signal },
+      q: s.q,
+      drive: s.drive,
+      evidence: ['공이 손을 떠나는 동작 확인', '받은 선수까지 ' + seconds(to.t - s.t)]
+    }
+  }
+}
+
 export class Hoops {
   constructor(emit) {
     this.emit = emit
@@ -202,11 +355,21 @@ export class Hoops {
     this.attempt = null
     this.recovery = null
     this.frames = []
+    this.releases = new Releases()
   }
   step(f) {
     const t = f.t
     this.frames = this.frames.filter((a) => t - a.t <= 2.1)
     this.frames.push(f)
+    this.releases.add(f, this.penetration)
+    this.follow(f)
+    for (const row of this.releases.resolve(t)) {
+      const shot = this.attempt?.reached && Math.abs(this.attempt.t - row.a.i) < 0.7
+      if (!shot && dist(row.a.p, row.b.p) >= 1.12) this.report(row, t)
+    }
+  }
+  follow(f) {
+    const t = f.t
     if (this.current && t - this.current.last.i > 1.62) {
       this.current = null
       this.lastPass = null
@@ -309,10 +472,10 @@ export class Hoops {
       return false
     const same = from.side === to.side
     const side = from.side
-    const sign = endSign(side, a.f.attack)
     const q = signal([a.signal, b.signal, from, to, next.last.signal])
     if (gap) {
       if (
+        !this.releases.denies(a.i) &&
         same &&
         ball.length >= 2 &&
         prev.count >= 2 &&
@@ -344,6 +507,28 @@ export class Hoops {
       }
       return false
     }
+    const row = {
+      a,
+      b,
+      q,
+      drive: this.penetration,
+      manual: explicit,
+      evidence: [
+        '연결 ' + meter(span) + ' · ' + seconds(dt),
+        '앞뒤 제어 ' + prev.count + '회 · ' + next.count + '회 · 사이의 공 ' + ball.length + '회'
+      ]
+    }
+    if (!explicit && this.releases.hold(row, known)) return true
+    this.releases.tell(a.i)
+    return this.report(row, known)
+  }
+  // One pass or one change of possession, with the plays it completes.
+  report({ a, b, q, drive, evidence, manual = false }, known) {
+    const from = a.p,
+      to = b.p,
+      side = from.side,
+      same = side === to.side,
+      sign = endSign(side, a.f.attack)
     const base = {
       kind: same ? 'pass' : 'change',
       id: from.id,
@@ -354,13 +539,9 @@ export class Hoops {
       received: b.i,
       path: [spot(from), spot(to)],
       q,
-      manual: explicit,
-      span,
-      evidence: [
-        from.id + ' → ' + to.id,
-        '연결 ' + meter(span) + ' · ' + seconds(dt),
-        '앞뒤 제어 ' + prev.count + '회 · ' + next.count + '회 · 사이의 공 ' + ball.length + '회'
-      ],
+      manual,
+      span: dist(from, to),
+      evidence: [from.id + ' → ' + to.id, ...evidence],
       advice: '공 소유가 바뀐 경위가 수비 개입인지, 슛 이후 상황인지 영상을 확인하세요.'
     }
     if (!same) {
@@ -374,8 +555,7 @@ export class Hoops {
     if (selected) base.evidence.push(optionReason(selected))
     if (!this.emit(base)) return false
     const extra = (kind, evidence, advice, patch = {}) => this.emit({ ...base, kind, evidence, advice, ...patch })
-    if (sign && this.penetration?.id === from.id && a.i - this.penetration.known <= 1.9 && outside(to, sign)) {
-      const drive = this.penetration
+    if (sign && drive?.id === from.id && a.i - drive.known <= 1.9 && outside(to, sign)) {
       extra(
         'kickout',
         [
@@ -580,6 +760,7 @@ export class Hoops {
     }
     if (a.count >= 3 && range <= 1.15 && f.t - a.t > 0.22) {
       a.reached = true
+      this.releases.tell(a.t)
       const sign = endSign(a.side, f.attack)
       this.emit({
         kind: 'shot',

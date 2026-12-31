@@ -148,6 +148,26 @@ export function validateFrame(f, prev = -1) {
         ['torso', 'wrist', 'action', 'reach', 'manual', 'proximity'].includes(f.contact.evidence),
       '접촉 후보와 공'
     )
+  if (f.swing != null)
+    check(
+      object(f.swing) &&
+        f.status === 'play' &&
+        stamp(f.swing.t) &&
+        f.swing.t <= f.t &&
+        unit(f.swing.left) &&
+        unit(f.swing.right) &&
+        unit(f.swing.bounce),
+      '스윙 관측'
+    )
+  if (f.release != null)
+    check(
+      object(f.release) &&
+        f.status === 'play' &&
+        stamp(f.release.t) &&
+        f.release.t <= f.t &&
+        unit(f.release.q),
+      '공을 놓는 동작 관측'
+    )
   for (const rim of f.rims ?? []) check(screen(rim) && unit(rim.q), '림 위치')
   if (f.status === 'cut' || f.status === 'off')
     check(!f.players.length && !f.ball && !f.contact && !f.rims?.length, '장면 전환')
@@ -301,7 +321,8 @@ export function correctFrame(f, rev, sign = 0) {
     contact = f.contact,
     landing = null,
     stroke = false,
-    serve = false
+    serve = false,
+    untouched = false
   const edits = rev.byTime.get(f.t) || []
   if (rev.team.size || edits.length)
     people = f.players.map((p) => (rev.team.has(p.id) ? { ...p, side: rev.team.get(p.id), corrected: true } : p))
@@ -312,11 +333,12 @@ export function correctFrame(f, rev, sign = 0) {
       contact =
         e.id && people.some((p) => p.id === e.id) ? { id: e.id, q: 1, margin: 1, evidence: 'manual' } : null
       stroke = e.type === 'stroke' && Boolean(contact)
+      untouched = !contact
       serve = stroke && e.serve === true
     }
     if (e.type === 'landing') landing = { x: e.x, y: e.y }
   }
-  return { ...f, players: people, contact, landing, stroke, serve, attack }
+  return { ...f, players: people, contact, landing, stroke, serve, untouched, attack }
 }
 export function correctedFrames(d) {
   const rev = revisions(d.edits)

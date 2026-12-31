@@ -72,6 +72,8 @@ ROOT_FILES = {
     "verify.mjs",
 }
 MEDIA = {
+    "courts/action-basketball-v1.onnx",
+    "courts/action-tennis-v1.onnx",
     "courts/hoop-v1.onnx",
     "courts/overhead-v1.onnx",
     "courts/racket-v1.onnx",
@@ -177,6 +179,9 @@ REQUIRED = MEDIA | WATCH_CLIENTS | WATCH_CHECKS | {
         )
     ),
     "courts/__init__.py",
+    "courts/action.py",
+    "courts/action-choice.json",
+    "courts/choice.py",
     "courts/geometry.py",
     "courts/autocourt.py",
     "courts/pan.py",
@@ -230,6 +235,9 @@ REQUIRED = MEDIA | WATCH_CLIENTS | WATCH_CHECKS | {
     *(
         f"tools/court_training/{module}.py"
         for module in (
+            "action_data",
+            "action_train",
+            "action_check",
             "racket_data",
             "racket_train",
             "racket_mine",

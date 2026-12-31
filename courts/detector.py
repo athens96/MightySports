@@ -12,7 +12,7 @@ import numpy as np
 import onnxruntime as ort
 from paths import SOCCER
 
-from . import hoop, overhead, racket
+from . import action, hoop, overhead, racket
 from .weights import installed
 
 if str(SOCCER / "src") not in sys.path:
@@ -169,7 +169,10 @@ class Networks:
                 net = PoseNetwork(key, path)
             else:
                 plugin = {"hoop": hoop, "overhead": overhead, "racket": racket}.get(key)
-                path = plugin.installed() if plugin else installed(key)
+                if key.startswith("action-"):
+                    path = action.installed(key.removeprefix("action-"))
+                else:
+                    path = plugin.installed() if plugin else installed(key)
                 if not path:
                     return None
                 opts = ort.SessionOptions()
@@ -197,6 +200,19 @@ class Networks:
                 ],
                 0.4,
             )
+
+    def watcher(self, sport):
+        """Action reader for one match, or None to keep the ball rule alone."""
+        with self.lock:
+            net = self._get(f"action-{sport}")
+        if net is None:
+            return None
+
+        def run(frames, codes):
+            with self.lock:
+                return action.infer(net, frames, codes)
+
+        return action.WATCHES[sport](), run
 
     def racket_candidates(self, window, size):
         with self.lock:

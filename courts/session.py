@@ -230,6 +230,9 @@ class Session:
         )
         self.rally = racket.Rally() if self.window else None
         self.color = Motion(cfg)
+        self.watcher = (
+            self.nets.watcher(cfg.sport) if hasattr(self.nets, "watcher") else None
+        )
         self.count = 0
 
     def step(self, image, t, *, history=None):
@@ -322,6 +325,14 @@ class Session:
         else:
             obj = self.aerial.update(t, shot, boxes)
         contact = ball_contact(seen, obj, self.cfg)
+        action = {}
+        if self.watcher and from_above is None:
+            watch, run = self.watcher
+            score = watch.update(image, t, shot, seen, obj, run)
+            # Present while the players are being read, even between two scores.
+            # Without it the ball rule decides alone.
+            if score is not None:
+                action = {watch.name: score or None}
         return {
             "t": round(t, 4),
             "scene": shot.scene,
@@ -332,6 +343,7 @@ class Session:
             "ball": _ball(obj, shot.plane, w, h),
             "rims": [_marker(b, w, h) for b in boxes if b.kind == "rim"][:2],
             "contact": contact,
+            **action,
         }
 
 

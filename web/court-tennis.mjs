@@ -206,6 +206,80 @@ function fromReversal(recent) {
   return c
 }
 
+// Two kinds of evidence for one stroke. The ball rule sees the ball turn round
+// beside a player. The swing score sees the player strike, ball or no ball. A
+// turn without any swing is a bounce or a stray detection. A clear swing
+// counts even while the ball is hidden. When the score reacts to nothing, not
+// even to bounces, the picture is too hard to read and the ball rule decides.
+// The same holds for a moment that fell into a gap between the scores.
+export const swingLevels = { agree: 0.2, alone: 0.55, awake: 0.05, around: 0.2, apart: 0.4 }
+
+class Swings {
+  constructor() {
+    this.scores = []
+    this.turns = []
+  }
+  // Moments that became certain with this picture, oldest first.
+  step(f, turn, last) {
+    const after = (t, gap) => last == null || t - last > gap
+    if (turn && after(turn.t, 0.31) && !this.turns.some((x) => Math.abs(x.t - turn.t) <= 0.31))
+      this.turns.push(turn)
+    const found = [],
+      fresh = f.swing && !(f.swing.t <= this.scores.at(-1)?.t)
+    if (fresh) this.scores.push(f.swing)
+    while (f.t - this.scores[0]?.t > 2) this.scores.shift()
+    const until = this.scores.at(-1)?.t
+    this.turns = this.turns.filter((at) => {
+      const p = one(at, at.contact?.id)
+      const end = located(p) && left(p) ? 'left' : 'right'
+      const near = this.scores.filter((s) => Math.abs(s.t - at.t) <= swingLevels.around + 1e-6)
+      // The scores can stop when the court is lost. The ball rule then
+      // decides alone, as it does for every other view.
+      const alone = f.t - at.t > 0.8
+      const read =
+        near.some((s) => Math.abs(s.t - at.t) <= 0.1) &&
+        this.scores.some(
+          (s) => Math.abs(s.t - at.t) <= 0.5 && Math.max(s.left, s.right, s.bounce) >= swingLevels.awake
+        )
+      const agreed = near.some((s) => s[end] >= swingLevels.agree)
+      const over = until - at.t >= swingLevels.around - 1e-6
+      const kept = agreed || alone || (over && !read)
+      if (kept) found.push({ t: at.t, at })
+      return !kept && !over
+    })
+    const [a, b, c] = this.scores.slice(-3)
+    if (fresh && c)
+      for (const end of ['left', 'right'])
+        if (b[end] >= swingLevels.alone && b[end] >= a[end] && b[end] > c[end] && after(b.t, swingLevels.apart) &&
+            !found.some((x) => Math.abs(x.t - b.t) < swingLevels.apart))
+          found.push({ t: b.t, peak: { t: b.t, end, q: b[end] } })
+    return found.sort((x, y) => x.t - y.t)
+  }
+}
+
+// Tracking says who stood on the end that struck the ball. A player hidden at
+// that instant is taken from a neighbouring picture. Two candidates on one end
+// are separated by the ball or left alone.
+function striker(recent, { t, end, q }, doubles) {
+  const near = recent.filter((f) => Math.abs(f.t - t) <= 0.21)
+  near.sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))
+  const at = near[0]
+  if (!at || near.some((f) => f.stroke || (f.untouched && Math.abs(f.t - t) <= 0.1))) return null
+  for (const row of near) {
+    const group = row.players.filter((p) => located(p) && p.side !== '?' && left(p) === (end === 'left'))
+    if (!group.length) continue
+    const reach = (p) =>
+      row.ball ? Math.hypot(((row.ball.u - p.u) * 16) / 9, row.ball.v - p.v + p.h / 2) / p.h : Infinity
+    const close = group.filter((p) => reach(p) < 1.2)
+    if (doubles && group.length > 1 && !close.length) continue
+    const player = (close.length ? close : group).reduce((a, b) =>
+      (close.length ? reach(b) < reach(a) : b.q > a.q) ? b : a
+    )
+    return { ...at, players: row.players, contact: { id: player.id, q, evidence: 'swing' } }
+  }
+  return null
+}
+
 export const phasesTennis = { serve: '서브', return: '리턴', plusOne: '서버의 다음 타구', rally: '랠리' }
 
 function follow(rows, player) {
@@ -334,6 +408,7 @@ export class Tennis {
     this.last = null
     this.chain = []
     this.advanced = new Set()
+    this.swings = null
   }
   step(f) {
     this.recent.push(f)
@@ -341,10 +416,16 @@ export class Tennis {
     while (f.t - this.flight[0].t > 3.2) this.flight.shift()
     while (this.recent.length > 5 && f.t - this.recent[0].t > 0.77) this.recent.shift()
     const camera = this.recent.some((a) => a.ball?.w)
-    const sparse = !f.stroke && camera && this.fps >= 5 && this.fps <= 6
+    if (f.swing !== undefined) this.swings ??= new Swings()
+    const sparse = !f.stroke && !this.swings && camera && this.fps >= 5 && this.fps <= 6
     const at = sparse ? sparseTurn(this.recent, this.fps) :
       f.stroke ? f : camera ? cameraTurn(this.recent) : fromReversal(this.recent.slice(-5))
-    if (at) {
+    if (this.swings && !f.stroke) {
+      for (const { at: turn, peak } of this.swings.step(f, at, this.last?.at.t)) {
+        const hit = turn ?? striker(this.recent, peak, this.doubles)
+        if (hit) this.strike(hit, f)
+      }
+    } else if (at) {
       if (!this.last || at.t - this.last.at.t > 0.31 || at.serve) this.strike(at, f, sparse)
     }
     if (!this.last) return
@@ -420,6 +501,7 @@ export class Tennis {
     if (!linked) this.chain = []
     const count = this.chain.length + 1
     const manual = at.stroke
+    const seen = at.contact.evidence === 'swing'
     const where = toNet(p) <= 4.5 ? '네트 근처' : '후위'
     const base = {
       kind: at.serve ? 'serve' : 'stroke',
@@ -430,11 +512,12 @@ export class Tennis {
       known: now.t,
       rally: count,
       path: [spot(p)],
-      q: manual ? 1 : signal([at.contact, at.ball, now.ball, p]),
+      q: manual ? 1 : seen ? at.contact.q : signal([at.contact, at.ball, now.ball, p]),
       manual,
       evidence: [
         manual
           ? '사용자 타점 지정'
+          : seen ? '영상 속 타구 동작 확인 · 공은 잠시 가려짐'
           : sparse ? '저속 표본 · 선수 근접과 앞뒤 두 장씩 비교'
           : at.ball?.ray ? '회전 보정 · 선수 근처에서 공 진행 방향 반전'
           : at.ball?.w
