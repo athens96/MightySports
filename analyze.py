@@ -250,6 +250,11 @@ def court(opts, dest):
             opts.video, cfg, opts.start or 0.0, opts.end, teams=names, progress=progress
         )
         print()
+        if cfg.autoCourt and not any(f["status"] == "play" for f in data["frames"]):
+            print(
+                "코트를 찾지 못했습니다. 영상 설정에서 기준점 네 곳을 찍고 설정을 저장한 뒤 "
+                "--court config.json 옵션으로 다시 분석할 수 있습니다."
+            )
         with game.open("w", encoding="utf-8") as out:
             json.dump(
                 data, out, ensure_ascii=False, separators=(",", ":"), allow_nan=False

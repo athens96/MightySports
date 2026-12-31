@@ -138,5 +138,6 @@ def test_cli_defaults_to_auto_registration_without_a_saved_setup(
     (item,) = recent(tmp_path)
     game = json.loads((tmp_path / item["id"] / "game.json").read_text())
     assert game["config"]["autoCourt"] and game["config"]["anchors"] == []
-    assert "코트 자동 탐색" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "코트 자동 탐색" in output and "--court config.json" in output
     assert all(row["status"] == "off" for row in game["frames"])

@@ -172,6 +172,54 @@ test('local clip starts automatically without corners and can opt out of mapping
   assert.equal($('#finish').closest('#progress').hidden, true)
 })
 
+test('테니스 자동 탐색이 실패하면 같은 파일과 구간으로 돌아가 네 점을 지정할 수 있다', async (t) => {
+  const seeks = []
+  const reader = {
+    async file() {
+      this.type = 'file'
+      return 15
+    },
+    async seek(t) { seeks.push(t) },
+    stop() { this.type = null },
+    async grab(t) { return t }
+  }
+  const client = {
+    async start() { return 'court' },
+    async stop() {},
+    async frame(key, t) {
+      return { t, scene: 1, status: 'unmapped', players: [], ball: null }
+    }
+  }
+  const { app, $, click, w } = await launch(t, 'tennis', { reader, client })
+  Object.defineProperty($('#video'), 'duration', { value: 15 })
+  await app.open({ view: 'new', file: { name: 'side.mp4' } })
+  $('#startAt').value = 3
+  $('#startAt').dispatchEvent(new w.Event('change'))
+  await tick()
+  $('#stopAt').value = 5
+  $('#fps').value = 5
+  $('#match').value = 'doubles'
+  await $('#begin').onclick()
+  assert.equal($('#recheckVideo').hidden, false)
+  assert.match($('#tip').textContent, /기준점/)
+  await $('#recheckVideo').onclick()
+  assert.equal($('#configure').hidden, false)
+  assert.equal($('#setupMore').open, true)
+  assert.equal($('#match').value, 'doubles')
+  assert.equal($('#startAt').valueAsNumber, 3)
+  assert.equal($('#stopAt').valueAsNumber, 5)
+  assert.equal(seeks.at(-1), 3)
+  assert.equal($('#screenOnly').checked, false)
+  await click('#cancelSetup')
+  assert.equal($('#review').hidden, false)
+  assert.equal($('#timebar').min, '3')
+  await $('#recheckVideo').onclick()
+  await click('#screenOnly')
+  await $('#begin').onclick()
+  assert.equal($('#recheckVideo').hidden, true)
+  assert.doesNotMatch($('#tip').textContent, /기준점/)
+})
+
 test('reopening a demo while collecting cannot discard a job and stopSharing ends all display tracks', async (t) => {
   let finish,
     close = 0

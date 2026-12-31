@@ -235,6 +235,15 @@ class Session:
         )
         self.count = 0
 
+    def _track_view(self):
+        # The rigid view belongs to one scene. Keep the original configuration
+        # for export and the session-wide counter for player identities.
+        tracking = self.camera.side_cfg or self.cfg
+        if self.people.cfg != tracking:
+            self.people.cfg = tracking
+            self.balls = BallTracker(tracking)
+        return tracking
+
     def step(self, image, t, *, history=None):
         if self.count >= MAX_FRAMES:
             raise ValueError(
@@ -245,6 +254,7 @@ class Session:
         image = resize(image, self.cfg.mode)
         h, w = image.shape[:2]
         shot = self.camera.update(image, t)
+        tracking = self._track_view()
         self.count += 1
         active = shot.status in ("play", "unmapped")
         from_above = (
@@ -269,7 +279,7 @@ class Session:
             if from_above is not None
             else (
                 get_observations(
-                    self.nets, image, self.cfg, shot.plane, tennis_ball=use_legacy
+                    self.nets, image, tracking, shot.plane, tennis_ball=use_legacy
                 )
                 if active
                 else []
@@ -281,6 +291,13 @@ class Session:
             and shot.plane is not None
             and from_above is None
             and not seen
+            # During a continuous pan only a line judge may remain in view
+            # for a few frames. Never carry this exception over a camera cut.
+            and not (
+                self.camera.side_cfg is not None
+                and shot.step is not None
+                and any(t - track.time <= 0.35 for track in self.people.tracks)
+            )
             and any(
                 b.kind == "person" and b.score >= 0.55 and b.height >= max(12, 0.04 * h)
                 for b in boxes
@@ -289,6 +306,7 @@ class Session:
             # A highlight can cut to a bench or a close-up while court
             # markings are still in the background. Preserve the detections.
             shot = self.camera.reject_auto_fit()
+            self._track_view()
             seen = self.people.update(image, t, shot, boxes)
         extra = None
         if (

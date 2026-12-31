@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -449,11 +449,34 @@ class CourtCamera:
         self.size = None
         self.last_lock = -1.0
         self.pan = None
+        self.side_cfg = None
         self.auto = AutoCourt(cfg.sport) if cfg.autoCourt else None
+
+    def _start_side(self, fit, gray, w, h, t):
+        """Use the observed rectangle as a rigid pan reference for this shot only."""
+        cfg = replace(self.cfg, autoCourt=False, camera="pan", view=fit.kind)
+        corners = [_point(fit.matrix, p) for p in cfg.region]
+        if any(p is None for p in corners):
+            return False
+        points = np.array(corners) / gray.shape[::-1]
+        if not ((points >= 0) & (points <= 1)).all():
+            return False
+        cfg = replace(cfg, anchors=tuple(map(tuple, points)))
+        try:
+            self.pan = calibrate(cfg, w, h)
+        except ValueError:
+            return False
+        self.side_cfg = cfg
+        self.reference, self.last_lock = gray, t
+        return True
+
+    def _drop_auto(self):
+        self.auto.fit = self.auto.pending = None
+        self.side_cfg = self.pan = self.warp = None
 
     def reject_auto_fit(self):
         """Keep the picture when a line fit disagrees with all detected feet."""
-        self.auto.fit = self.auto.pending = None
+        self._drop_auto()
         self.scene += 1
         return Shot("unmapped", self.scene, None, reason="anchors")
 
@@ -503,7 +526,11 @@ class CourtCamera:
         if self.warp is None and not transition:
             self.scene += 1
         self.warp = rotation
-        plane = Geometry(self.cfg, w, h, rays=(lens.at(w, h), rotation @ base))
+        plane = Geometry(
+            self.side_cfg or self.cfg, w, h, rays=(lens.at(w, h), rotation @ base)
+        )
+        if self.side_cfg is not None:
+            reason = "auto-" + self.side_cfg.view
         transform = None if step is None else np.linalg.inv(scale) @ step @ scale
         return Shot("play", self.scene, plane, transform, quality, reason)
 
@@ -520,6 +547,8 @@ class CourtCamera:
         prev = self.prev if not gap else None
         transition = prev is None
         if _blank(frame, gray):
+            if self.auto is not None:
+                self._drop_auto()
             if self.prev is not None:
                 self.scene += 1
             self.prev = self.warp = None
@@ -529,7 +558,7 @@ class CourtCamera:
             self.last_lock = t
         fixed = self.cfg.camera == "fixed"
         spin = None
-        matches = [] if self.cfg.camera == "pan" else None
+        matches = [] if self.cfg.camera == "pan" or self.side_cfg is not None else None
         step = None
         quality = 0.0
         if prev is not None:
@@ -537,7 +566,12 @@ class CourtCamera:
                 step, quality = np.eye(3), 1.0
             else:
                 step, quality = _motion(prev, gray, matches)
-                if step is None and self.auto is not None and prev.shape == gray.shape:
+                if (
+                    step is None
+                    and self.auto is not None
+                    and matches is None
+                    and prev.shape == gray.shape
+                ):
                     hint = _pan_hint(prev, gray)
                     if hint is not None:
                         step, quality = _motion(prev, gray, [], hint)
@@ -563,11 +597,25 @@ class CourtCamera:
         if transition:
             self.scene += 1
         if self.auto is not None:
+            if self.side_cfg is not None:
+                if not transition:
+                    shot = self._pan_view(gray, t, w, h, S, step, quality, spin, False)
+                    if shot.plane is not None:
+                        return shot
+                # A cut or an expired reference must be solved from new lines.
+                self._drop_auto()
+                step = None
             fit, changed = self.auto.update(frame, gray.shape, t, step)
             if changed and not transition:
                 self.scene += 1
                 step = None
             if fit is not None:
+                if fit.kind in ("leftBack", "rightBack") and not fixed:
+                    if not self._start_side(fit, gray, w, h, t):
+                        return self.reject_auto_fit()
+                    return self._pan_view(
+                        gray, t, w, h, S, None, fit.quality, None, True
+                    )
                 plane = Geometry(self.cfg, w, h, matrix=np.linalg.inv(S) @ fit.matrix)
                 transform = None if step is None else np.linalg.inv(S) @ step @ S
                 return Shot(

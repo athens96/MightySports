@@ -119,6 +119,79 @@ def test_tennis_auto_tracking_relocks_after_blackout_without_reusing_old_points(
     assert d.scene != b.scene
 
 
+def sideline(right, extra_marks=True):
+    # A camera facing the singles alley sees only one baseline and one service line.
+    image = np.full((600, 1000, 3), (60, 97, 171), np.uint8)
+    world = [(0, 1.37), (5.485, 1.37), (5.485, 9.6), (0, 9.6)]
+    pixels = np.float32([(315, 181), (654, 181), (782, 401), (160, 401)])
+    matrix = cv.getPerspectiveTransform(np.float32(world), pixels)
+    for y in (1.37, 9.6):
+        stroke(image, matrix, [(0, y), (10, y)])
+    stroke(image, matrix, [(0, 0), (0, 10.97)])
+    stroke(image, matrix, [(5.485, 1.37), (5.485, 9.6)])
+    if extra_marks:
+        for y in (0, 10.97):
+            stroke(image, matrix, [(0, y), (10, y)])
+        stroke(image, matrix, [(5.485, 5.485), (10, 5.485)])
+    if right:
+        image = cv.flip(image, 1)
+        pixels[:, 0] = 999 - pixels[:, 0]
+        world = [(23.77 - x, y) for x, y in world]
+    return image, world, pixels
+
+
+@pytest.mark.parametrize("right", [False, True])
+def test_side_court_requires_the_alley_and_center_service_line(right):
+    image, world, pixels = sideline(right)
+    cam = automatic("tennis")
+    verify(cam.update(image, 0), world, pixels, 0.55)
+    assert cam.update(np.zeros_like(image), 0.04).plane is None
+    assert cam.update(sideline(right, False)[0], 0.08).plane is None
+    assert automatic("tennis").update(sideline(right, False)[0], 0).plane is None
+    assert (
+        CourtCamera(Settings.from_dict({"sport": "tennis"})).update(image, 0).plane
+        is None
+    )
+
+
+def test_side_court_real_video_uses_marks_without_a_preset():
+    video = WEB / "court-davis.mp4"
+    if not video.is_file():
+        pytest.skip("로컬 테니스 영상이 필요한 자동 보정 검사")
+    cap = cv.VideoCapture(str(video))
+    try:
+        ok, image = cap.read()
+        assert ok
+        cam = automatic("tennis")
+        first = cam.update(image, 0)
+        manual = Settings.from_dict(
+            json.loads(video.with_suffix(".json").read_text())["config"]
+        )
+        verify(first, manual.region, np.array(manual.anchors) * image.shape[1::-1], 0.6)
+        assert first.plane.lens is not None
+        assert cam.cfg.autoCourt and not cam.cfg.anchors
+        reference = CourtCamera(manual)
+        reference.update(image, 0)
+        distances = []
+        for i in range(1, 65):
+            ok, image = cap.read()
+            assert ok
+            shot = cam.update(image, i / 30)
+            other = reference.update(image, i / 30)
+            assert shot.status == "play" and shot.scene == first.scene
+            for x in (0, 5.485, 11.885, 18.285, 23.77):
+                p = other.plane.pixel((x, 5.485))
+                if p and 0 < p[0] < image.shape[1] and 0 < p[1] < image.shape[0]:
+                    distances.append(
+                        np.linalg.norm(np.array(shot.plane.field(p)) - [x, 5.485])
+                    )
+        assert len(distances) > 50 and np.median(distances) < 0.5
+        assert cam.reject_auto_fit().plane is None
+        assert cam.update(sideline(False, False)[0], 2.2).plane is None
+    finally:
+        cap.release()
+
+
 @pytest.mark.parametrize("name", ["teamtrack", "overview"])
 def test_full_basketball_real_video_never_reads_manual_corners(name):
     if not (WEB / f"court-{name}.mp4").is_file():
@@ -203,6 +276,37 @@ def test_fast_pan_maintains_screen_identity_but_a_camera_cut_resets():
     assert np.linalg.norm(xy - [313, 211]) < 3
     other = camera.update(cv.flip(image[:, :800], 1), 0.28)
     assert other.step is None and other.scene != second.scene
+
+
+def test_brief_occlusion_in_an_established_pan_does_not_relabel_an_official():
+    from courts.detector import Box
+    from courts.session import Session
+
+    class Observations:
+        inside = True
+
+        def predict(self, name, frame):
+            if name != "rtmo":
+                return []
+            bounds = (428, 155, 462, 275) if self.inside else (10, 10, 60, 75)
+            return [Box("person", bounds, 0.9, "rtmo")]
+
+    image = sideline(False)[0]
+    noise = np.random.default_rng(42).integers(0, 17, size=image.shape, dtype=np.uint8)
+    image = cv.add(image, noise)
+    obs = Observations()
+    cfg = Settings.from_dict({"sport": "tennis", "autoCourt": True, "mode": "fast"})
+    session = Session(cfg, obs)
+    first = session.step(image, 0)
+    assert first["status"] == "play" and first["players"]
+    obs.inside = False
+    brief = session.step(image, 0.04)
+    assert brief["scene"] == first["scene"] and brief["status"] == "play"
+    assert not brief["players"]
+    lost = session.step(image, 0.48)
+    assert lost["scene"] != first["scene"] and lost["status"] == "unmapped"
+    assert lost["players"][0]["x"] is None
+    assert session.balls.pan is None
 
 
 def test_contradictory_auto_fit_does_not_hide_detected_players(monkeypatch):

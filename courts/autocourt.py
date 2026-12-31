@@ -287,6 +287,104 @@ def _tennis(q, field):
     return Fit(ms[best], float(score[best]), "tennis")
 
 
+@lru_cache
+def _backcourt_marks():
+    # The near doubles line is often cropped out. The far alley, the continuation
+    # of the sideline and the T at the service line must be independently visible.
+    return np.array(
+        [
+            _stripe((0, 1.37), (0, 9.6)),
+            _stripe((5.485, 1.37), (5.485, 9.6)),
+            *[_stripe((0, y), (5.485, y)) for y in (1.37, 9.6, 0)],
+            _stripe((5.485, 5.485), (8.6, 5.485)),
+            _stripe((5.485, 1.37), (8.6, 1.37)),
+            _stripe((0, 5.485), (5.485, 5.485)),  # the T must not cross the backcourt
+        ]
+    )
+
+
+def _stripe_centres(points, field):
+    # Locate the centres of the four painted stripes. With a wide-angle lens
+    # extrapolating a straight line from the middle misses the actual corners.
+    side = np.roll(points, -1, axis=0) - points
+    normal = side[:, ::-1] * [-1, 1] / np.linalg.norm(side, axis=1)[:, None]
+    t = np.linspace(0.02, 0.98, 71)
+    offsets = np.arange(-11, 12)
+    grid = (
+        points[:, None, None]
+        + side[:, None, None] * t[None, :, None, None]
+        + normal[:, None, None] * offsets[None, None, :, None]
+    )
+    weight = cv.remap(
+        field,
+        grid.reshape(-1, len(offsets), 2).astype(np.float32),
+        None,
+        cv.INTER_LINEAR,
+    ).reshape(grid.shape[:-1])
+    # The far doubles alley may be just a few pixels from the singles line.
+    weight[0, :, abs(offsets) > 5] = 0
+    total = weight.sum(-1)
+    centre = weight @ offsets / np.maximum(total, 1)
+    good = (total > 1.6) & (total < 15)
+    terms = np.stack([np.ones_like(t), t, t * t], axis=1)
+    for _ in range(2):
+        if good.sum(axis=1).min() < 25:
+            return points
+        coeff = np.array(
+            [
+                np.linalg.lstsq(terms[i], v[i], rcond=None)[0]
+                for i, v in zip(good, centre)
+            ]
+        )
+        good &= abs(centre - coeff @ terms.T) < 2.3
+    if good.sum(axis=1).min() < 25:
+        return points
+    starts, ends = coeff[:, 0], coeff.sum(axis=1)
+    n = np.stack([normal, np.roll(normal, 1, axis=0)], axis=1)
+    if np.min(abs(np.linalg.det(n))) < 0.2:
+        return points
+    delta = np.linalg.solve(n, np.stack([starts, np.roll(ends, 1)], axis=1)[..., None])[
+        ..., 0
+    ]
+    return points + delta if np.linalg.norm(delta, axis=1).max() < 25 else points
+
+
+def _tennis_side(lines, field):
+    """Find one backcourt in a low sideline shot and determine which way the net lies."""
+    h, w = field.shape
+    q = _quads(lines, w, h, "side")
+    far = q[:, 1, 0] - q[:, 0, 0]
+    near = q[:, 2, 0] - q[:, 3, 0]
+    height = (q[:, [3, 2], 1] - q[:, [0, 1], 1]).min(axis=1)
+    q = q[
+        (far > 0.135 * w)
+        & (near > 1.25 * far)
+        & (height > 0.125 * h)
+        & (q[:, :2, 1].mean(axis=1) > 0.2 * h)
+        & (q[:, 2:, 1].mean(axis=1) > 0.5 * h)
+    ]
+    if not len(q):
+        return None
+    unit = np.array([[1 / 5.485, 0, 0], [0, 1 / 8.23, -1.37 / 8.23], [0, 0, 1]])
+    # Mirror the image correspondences so both ends use the same line tests.
+    corners = np.concatenate((q, q[:, [1, 0, 3, 2]]))
+    support = _supports(_matrices(corners, unit), _backcourt_marks(), field)
+    score = support[:, :7].mean(axis=1)
+    score[(support[:, :7].min(axis=1) < 0.56) | (support[:, 7] > 0.32)] = 0
+    best = int(np.argmax(score))
+    if score[best] < 0.85:
+        return None
+    # Merge the two edges of a painted line, but never average distinct courts.
+    close = np.linalg.norm(corners - corners[best], axis=2).max(axis=1) < 0.03 * w
+    points = np.median(corners[close & (score >= score[best] - 0.045)], axis=0)
+    points = _stripe_centres(points, field)
+    matrix = _matrices(points[None], unit)[0]
+    if best >= len(q):
+        matrix = matrix @ np.array([[-1, 0, 23.77], [0, 1, 0], [0, 0, 1]])
+        return Fit(matrix, float(score[best]), "rightBack")
+    return Fit(matrix, float(score[best]), "leftBack")
+
+
 def _arc(x, radius, start, end):
     angle = np.linspace(start, end, 25)[1:-1]
     return np.stack([x + radius * np.cos(angle), 7.5 + radius * np.sin(angle)], axis=1)
@@ -506,11 +604,9 @@ def detect(image, sport):
     if lines is None:
         return None
     q = _quads(lines, w, h, sport)
-    if not len(q) and sport == "tennis":
-        return None
     field = _evidence(image, sport == "tennis")
     if sport == "tennis":
-        return _tennis(q, field)
+        return _tennis(q, field) or _tennis_side(lines, field)
     fit = _basketball(q, field, lines)
     if fit:
         # A net, service boxes and singles alleys can mimic the lane.

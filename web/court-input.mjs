@@ -279,10 +279,12 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
     const key = jobId
     loading = true
     try {
-      await reader.seek(0)
+      const start = record.frames[0]?.t ?? 0
+      await reader.seek(start)
       if (key !== jobId) return
       duration = +video.duration.toFixed(4)
       for (const id of ['startAt', 'stopAt', 'seekSetup']) $(id).max = duration
+      setStart(start)
       for (const [i, k] of ['A', 'B'].entries()) $('name' + k).value = record.teams[i]
       $('stopAt').value = Math.min(record.duration, duration)
       loadSettings(record.config)

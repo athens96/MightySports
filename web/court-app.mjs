@@ -273,6 +273,19 @@ export function mountCourt(doc, options = {}) {
     court.height = step * 163
     return true
   }
+  function needsCalibration() {
+    const record = s.history?.record
+    if (basket || !record?.config.autoCourt || !record.frames.length || s.job) return false
+    let last = record.frames[0].t
+    let mapped = false
+    for (const frame of record.frames) {
+      if (frame.status === 'play') {
+        mapped = true
+        last = frame.t
+      } else if (frame.status === 'unmapped' && frame.t - last >= 2) return true
+    }
+    return !mapped
+  }
   function mediaLayout() {
     const withVideo = hasSource()
     const visible = withVideo && !s.hideVideo
@@ -289,7 +302,9 @@ export function mountCourt(doc, options = {}) {
     $('frozen').hidden = true
     $('overlay').style.cursor = 'pointer'
     $('attach').hidden = !!s.job || !onReview() || s.history?.record.source !== 'file' || withVideo && !!s.scene?.credit
-    $('recheckVideo').hidden = !withVideo || reader.type !== 'file' || offline || !!s.job || !s.scene?.credit
+    const recover = withVideo && reader.type === 'file' && !offline && needsCalibration()
+    $('recheckVideo').hidden = !withVideo || reader.type !== 'file' || offline || !!s.job || (!s.scene?.credit && !recover)
+    write('recheckVideo', recover ? '기준점으로 다시 분석' : '영상 다시 분석')
     $('angles').hidden = !visible || !!s.job || !s.scene?.angle || reader.recordingScene!==s.scene
     pressed($('angleSide'),s.scene?.angle==='side')
     pressed($('angleTop'),s.scene?.angle==='top')
@@ -967,7 +982,9 @@ export function mountCourt(doc, options = {}) {
               d.frames.length +
               '개 표본 · 후보 ' +
               s.history.events.length +
-              '개. JSON으로 저장하면 원본 영상 없이도 복기할 수 있습니다.'
+              '개. ' + (file && needsCalibration()
+                ? '코트를 찾지 못한 구간이 있습니다. ‘기준점으로 다시 분석’에서 선 교차점 네 곳을 지정하세요.'
+                : 'JSON으로 저장하면 원본 영상 없이도 복기할 수 있습니다.')
           )
           // A recording is ready once it has been read to the end. Start from
           // the beginning, unless the viewer has gone back to the home page or
@@ -1143,11 +1160,14 @@ export function mountCourt(doc, options = {}) {
   $('angleSide').onclick=changeAngle('side')
   $('movieExample').onclick = guard(() => open({ view: 'video' }))
   $('recheckVideo').onclick = guard(async () => {
-    if (active() || !s.scene?.credit || !hasSource()) return
+    const recover = needsCalibration()
+    if (active() || offline || (!s.scene?.credit && !recover) || reader.type !== 'file' || !hasSource()) return
     setConfig(true)
     $('setupMore').open = true
     await inputs.preset(s.history.record)
-    tip('예시 영상의 기준점과 설정을 불러왔습니다. 종료 시각을 줄이면 일부만 분석할 수 있습니다.')
+    tip(recover
+      ? '수동 보정 영역을 고른 뒤 안내도 순서대로 영상에 기준점 네 곳을 찍으세요. 취소하면 기존 기록으로 돌아갑니다.'
+      : '예시 영상의 기준점과 설정을 불러왔습니다. 종료 시각을 줄이면 일부만 분석할 수 있습니다.')
   })
   $('practice').onclick = guard(() => open({ view: 'demo' }))
   $('pairPractice').onclick = guard(() => open({ view: 'demo', match: 'doubles' }))
