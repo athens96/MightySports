@@ -62,7 +62,8 @@ for (const mode of ['tilt', 'follow', 'real']) {
     const known = fresh(mode, field, { smooth: false })
     watchPark(c, mode, frame, null, options)
     const mixed = pixels(c)
-    assert.ok(changed(known, mixed) > 0.04 && changed(known, mixed) < 0.14)
+    const area = changed(known, mixed)
+    assert.ok(area > 0.005 && area < 0.04)
     const moved = read.frame(42, true)
     moved.people.find((p) => p.id === local.id).x++
     watchPark(c, mode, moved, null, options)
@@ -167,6 +168,41 @@ test('실시간 표본에서 직전 타석 방향만 쓰고 관측자와 버퍼 
       }
       assert.equal(width(earlier), width(gap))
       assert.notEqual(width(gap), width(reset))
+    }
+  }
+})
+
+test('작은 화면의 단독 선수·공과 여러 상대 표본은 나타난 동안에만 좁은 영역에 그린다', () => {
+  const runners = clip(7), play = clip(10)
+  for (const width of [108, 180, 228]) {
+    const c = createCanvas(width, Math.round(width * 444 / 684))
+    const options = { smooth: true, playing: false }
+    for (const mode of ['tilt', 'follow', 'real']) {
+      for (const [record, t, limit] of [
+        [read, 30.15, 0.03],
+        [read, 42, 0.04],
+        [read, 42.334, 0.04],
+        [runners, 54.345, 0.085],
+        [play, 117.7, 0.085],
+        [play, 117.75, 0.085]
+      ]) {
+        const field = record.frame(t, true)
+        field.people = field.people.filter((p) => p.layout !== 'relative')
+        field.ball = field.ball.filter((p) => p.layout !== 'relative')
+        watchPark(c, mode, field, null, options)
+        const initial = pixels(c)
+        const sample = record.frame(t, true)
+        const caption = watchPark(c, mode, sample, null, options)
+        assert.match(caption, /상대 위치 추정/)
+        if (t === 30.15 || t === 117.7) assert.match(caption, /공 표시/)
+        const area = changed(initial, pixels(c))
+        assert.ok(area > 0.004 && area < limit, mode + ' ' + width + 'px ' + t + 's ' + area)
+        watchPark(c, mode, field, null, options)
+        assert.ok(initial.equals(pixels(c)))
+        watchPark(c, mode, sample, null, options)
+        watchPark(c, mode, null)
+        assert.ok(pixels(c).every((v) => v === 0))
+      }
     }
   }
 })

@@ -704,10 +704,12 @@ function watchSample(frame) {
 
 // A relative track has no common origin with the diamond. Give it its own
 // small, unmarked view. The main projection never depends on its extent.
-function relativeBox(project, field, mode, count) {
-  // The wider diamond in tilt leaves less room beside second base.
-  const w = mode === 'tilt' && count < 3 ? 112 : 126
-  const h = 108, pad = 7
+function relativeBox(project, field, mode, local) {
+  // A trail is one ball, regardless of how many samples it contains.
+  const solo = local.people.length === 1 && !local.ball.length
+  const ballOnly = !local.people.length
+  const [w, h] = ballOnly ? [56, 52] : solo ? [66, 66] : [124, 80]
+  const pad = 7
   const obstacles = [...field.people, ...field.ball].map((p) => {
     const [x, y, k] = project(p.x, p.y, p.z)
     const size = p.role ? watchSize(k, mode === 'real') : 16
@@ -738,46 +740,47 @@ function relativeBox(project, field, mode, count) {
 }
 
 function relativeWindow(c, project, field, local, mode, pointed) {
-  const box = relativeBox(project, field, mode, local.people.length)
+  const box = relativeBox(project, field, mode, local)
   const { x, y, w, h } = box
   const points = [...local.people, ...local.ball]
+  const ballOnly = !local.people.length
   const mid = (axis) => {
     const values = points.map((p) => p[axis])
-    return 4 * Math.round((Math.min(...values) + Math.max(...values)) / 8)
+    if (points.length > 1) return (Math.min(...values) + Math.max(...values)) / 2
+    // Follow a lone runner from the observed trail, keeping small steps
+    // visible without snapping the view to a new grid cell on every stride.
+    const start = local.people[0]?.path?.[0]?.[axis]
+    if (start == null) return 2 * Math.round(values[0] / 2)
+    return values[0] + Math.max(-1, Math.min(1, start - values[0]))
   }
   const lens = {
     ox: mid('x'), focus: mid('z'), angle: 0.6, elev: 0.63, distance: 360,
-    scale: 1, cx: x + w / 2, cy: y + 78, detail: 0
+    scale: 1, cx: x + w / 2, cy: y + (ballOnly ? h / 2 : h / 2 + 15), detail: 0
   }
   const unit = perspective(lens)
-  // Leave headroom below the caption and room for the full ball halo.
-  lens.scale = mode === 'real' ? 10 : 8
+  // Keep the ball halo and the whole rig inside the unmarked surface.
+  lens.scale = mode === 'real' ? 9 : 7.5
   for (const p of points) {
     const [u, v] = unit(p.x, p.y, p.z)
-    lens.scale = Math.min(lens.scale, (w / 2 - 23) / Math.abs(u - lens.cx), 15 / Math.abs(v - lens.cy))
+    const dx = w / 2 - (p.role ? 21 : 14)
+    const dy = p.role ? h / 2 - 25 : Math.min(lens.cy - y, y + h - lens.cy) - 14
+    lens.scale = Math.min(lens.scale, dx / Math.abs(u - lens.cx), dy / Math.abs(v - lens.cy))
   }
   const view = perspective(lens)
-  view.bounds = { x, y: y + 26, w, h: h - 26 }
+  view.bounds = box
   setup(c)
   c.beginPath()
-  if (c.roundRect) c.roundRect(x, y, w, h, 10)
+  if (c.roundRect) c.roundRect(x, y, w, h, h / 4)
   else c.rect(x, y, w, h)
-  c.fillStyle = '#082b32'
+  c.fillStyle = '#29545a'
   c.fill()
-  c.strokeStyle = '#a2ffdf'
-  c.lineWidth = 2
+  c.clip()
+  c.save()
+  c.strokeStyle = '#c4ded760'
+  c.lineWidth = 3
+  c.setLineDash([7, 6])
   c.stroke()
-  c.clip()
-  c.fillStyle = gradient(c, y + 26, y + h, '#195355', '#39836c')
-  c.fillRect(x, y + 26, w, h - 26)
-  c.fillStyle = '#ddfff8'
-  c.font = 'bold 19px "Apple SD Gothic Neo", system-ui, sans-serif'
-  c.textAlign = 'center'
-  c.textBaseline = 'middle'
-  c.fillText('상대 위치', x + w / 2, y + 13)
-  c.beginPath()
-  c.rect(x, y + 26, w, h - 26)
-  c.clip()
+  c.restore()
   ringRole(c, view, local.people, pointed)
   paintPlay(c, view, local, undefined, { watch: mode })
   c.restore()
