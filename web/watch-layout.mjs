@@ -11,6 +11,7 @@ const valid = (n, lo, hi) => Number.isFinite(n) && n >= lo && n <= hi
 function card(raw) {
   const pos = raw?.anchor
   return {
+    ...(typeof raw?.avoid === 'boolean' ? { avoid: raw.avoid } : {}),
     size: valid(raw?.size, sizes.min, sizes.max) && raw.size % 5 === 0 ? raw.size : 100,
     transparency: valid(raw?.transparency, 0, limit) && raw.transparency % 5 === 0 ? raw.transparency : 0,
     anchor: Array.isArray(pos) && pos.length === 2 && pos.every((v) => valid(v, 0, 1)) ? pos : null
@@ -61,10 +62,10 @@ export const layoutPanel = `
         <input id="watchLayoutTransparency" aria-label="투명도" type="range" min="0" max="${limit}" step="5" value="0">
       </div>
     </div>
-    <p id="watchLayoutHint"></p>
+    <p id="watchLayoutHint" aria-live="polite"></p>
     <label class="sv-layout-status"><input id="watchLayoutStatus" type="checkbox"> 선수·공 인식 상태도 보기</label>
     <div class="sv-layout-actions">
-      <button type="button" id="watchLayoutAuto" aria-pressed="true" title="위치만 자동으로 되돌려 공 가림 줄이기">자동 위치</button>
+      <button type="button" id="watchLayoutAuto" aria-pressed="true" aria-describedby="watchLayoutHint" title="선택한 항목만 공을 피해 이동">자동 위치</button>
       <button type="button" id="watchLayoutReset" title="해설과 미니 경기장 배치를 모두 기본값으로">전체 초기화</button>
       <button type="button" id="watchLayoutDone">완료</button>
     </div>
@@ -150,7 +151,17 @@ export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocu
     drag = null
   const panelOpen = () => !panel.hidden
   const editing = () => panelOpen() || !!drag?.moved
-  const manual = () => state.text.anchor || state.mini.anchor || state.text.size !== 100 || state.mini.size !== 100
+  // The responsive layout stays on the bottom edge. A manually pinned
+  // commentary still leaves the unpinned pitch free to avoid the ball.
+  const avoidsBall = (key) => !state[key].anchor && (state[key].avoid ?? (key === 'mini' && !!state.text.anchor))
+  const custom = () =>
+    state.text.anchor ||
+    state.mini.anchor ||
+    state.text.size !== 100 ||
+    state.mini.size !== 100 ||
+    avoidsBall('text') ||
+    avoidsBall('mini')
+  const raised = new Set()
   const hidden = () => hud.hidden || !$('Log').hidden || !$('Facts').hidden
 
   function load() {
@@ -188,7 +199,9 @@ export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocu
       ? names[selected] + ' 표시를 켜면 적용됩니다'
       : state[selected].anchor
         ? '위치 고정 · 화면에서 끌어 옮기세요'
-        : '공을 피해 이동 · 직접 끌면 위치 고정'
+        : avoidsBall(selected)
+          ? '공을 피해 이동 · 자동 위치를 다시 누르면 하단 배치'
+          : '하단 배치 · 자동 위치를 누르면 공을 피해 이동'
     if ($('LayoutHint').textContent !== tip) $('LayoutHint').textContent = tip
   }
   function updateEditor() {
@@ -199,7 +212,14 @@ export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocu
     if (!panelOpen()) return
     for (const btn of cards) pressed(btn, btn.dataset.layoutCard === selected)
     for (const btn of places) pressed(btn, btn.dataset.anchor === target.anchor?.join(','))
-    pressed($('LayoutAuto'), !target.anchor)
+    const auto = $('LayoutAuto')
+    pressed(auto, !target.anchor)
+    const motion = avoidsBall(selected)
+    auto.title = names[selected] + (motion ? ' 하단에 자동 배치' : '만 공을 피해 이동')
+    auto.setAttribute(
+      'aria-label',
+      names[selected] + ' 자동 위치' + (target.anchor ? '' : motion ? ' · 공 피하기' : ' · 하단')
+    )
     for (const [key, input, output] of sliders) {
       const v = String(target[key])
       if (input.value !== v) input.value = v
@@ -253,6 +273,7 @@ export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocu
     if (was) onStatus?.()
   }
   $('LayoutAuto').onclick = () => {
+    state[selected].avoid = !avoidsBall(selected)
     state[selected].anchor = null
     change()
   }
@@ -298,11 +319,11 @@ export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocu
       el.style.removeProperty('top')
     }
   }
-  // Only override the original responsive flow when a viewer moves or resizes
-  // something. While reading evidence the cards return to the review grid.
+  // While reading evidence the cards return to the review grid.
   function arrange(available, avoid) {
     hint()
-    if (!available || hidden() || !manual()) {
+    for (const key of ['text', 'mini']) if (!avoidsBall(key)) raised.delete(key)
+    if (!available || hidden() || !custom()) {
       suspend()
       return false
     }
@@ -310,10 +331,7 @@ export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocu
     const field = mini.hidden ? null : mini
     const inset = upper.offsetTop + upper.offsetHeight + 10
     setStyle(lower, '--sv-inset', inset + 'px')
-    if (!lower.classList.contains('sv-placed')) {
-      lower.style.removeProperty('--watch-shift')
-      lower.classList.add('sv-placed')
-    }
+    if (!lower.classList.contains('sv-placed')) lower.classList.add('sv-placed')
     const width = lower.offsetWidth,
       height = lower.offsetHeight
     if (!width || !height) return true
@@ -330,11 +348,13 @@ export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocu
     const textBox = position(speech, state.text.anchor || [0, 1], width, height)
     const pair = { text: textBox, mini: fieldBox }
     const primary = state.mini.anchor && (!state.text.anchor || state.front === 'mini') ? 'mini' : 'text'
-    const free = Object.keys(pair)
-      .filter((key) => pair[key] && !state[key].anchor)
-      .map((key) => pair[key])
-    const top = free.length && avoid(free)
-    if (top) for (const b of free) b.y = 0
+    for (const [key, box] of Object.entries(pair)) {
+      if (!box || !avoidsBall(key)) continue
+      if (avoid(box, raised.has(key))) {
+        raised.add(key)
+        box.y = 0
+      } else raised.delete(key)
+    }
     separate(pair[primary], pair[primary === 'text' ? 'mini' : 'text'], width, height)
     for (const b of [textBox, fieldBox])
       if (b) {
@@ -444,6 +464,7 @@ export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocu
   }
   return {
     load,
+    resetDock: () => raised.clear(),
     arrange,
     close,
     dispose,

@@ -282,10 +282,6 @@ html.sv-in-watch .sv-watching .sv-watch-stage {
 .sv-hud-bottom {
   bottom:var(--watchPad);
   align-items:flex-end;
-  transform:translateY(var(--watch-shift, 0px));
-}
-@media (prefers-reduced-motion:no-preference) {
-  .sv-watching .sv-hud-bottom {transition:transform .23s cubic-bezier(.22,.64,.3,1);}
 }
 #watchBroadcast #watchReturn {background:#a5f5cf; color:#062a22; border-color:transparent; font-weight:720;}
 #watchBroadcast .sv-strip, #watchBroadcast .sv-tools {
@@ -1911,7 +1907,7 @@ dialog:has(.sv-watching) {overflow:hidden;}
 }
 
 /* The bottom rail supplies the safe insets and the shared coordinate system.
-   Leave the regular auto-dock and the review grid untouched at default size. */
+   Default placement and review mode use the responsive layout. */
 #watchBroadcast .sv-hud-bottom.sv-placed {
   display:block;
   top:var(--sv-inset);

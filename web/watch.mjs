@@ -818,8 +818,8 @@ function projectPoint(picture,aspect,point) {
   return [x,y,h]
 }
 
-// A single shift moves the two bottom cards together. Stay on that edge
-// until the ball enters a card there. A missing dot cannot make them bounce.
+// For a card set to avoid the ball, keep its edge until the ball enters
+// that card. A missing dot cannot make it bounce.
 // Coordinates are relative to the visible picture, including contain-fit bars.
 export function watchDock({picture,aspect,first,last,height,cards},point,high) {
   const mapped=projectPoint(picture,aspect,point)
@@ -986,7 +986,6 @@ export function createWatch({
   $('DeskScene').hidden = true
   const upper = hud.querySelector('.sv-hud-top')
   const lower = hud.querySelector('.sv-hud-bottom')
-  let high = false
   const pins = new Map()
   const marks = $('Marks')
   const focusPlayers = playerFocus($('Feet'))
@@ -1149,42 +1148,18 @@ export function createWatch({
   }
   function placeCards() {
     const available=active && !bare && !whyOpen && !logOpen
-    const target=available && image && current && !placement.open && !lower.contains(doc.activeElement) &&
-      !lower.querySelector('button:hover') && image(current)
-    const tracking=target?.node && target.point
-    if(placement.arrange(available, free => {
-      if(!tracking)return high
-      const box=lower.getBoundingClientRect()
-      const cards=free.map(b=>({left:box.left+b.x,top:box.top+b.y,width:b.w,height:b.h}))
-      const height=Math.max(...free.map(b=>b.h))
-      const picture=target.node.getBoundingClientRect()
-      const aspect=target.aspect || target.node.videoWidth/target.node.videoHeight
-      high=watchDock({picture,aspect,first:box.top,last:box.top+box.height,height,cards},target.point,high)
-      return high
-    }))return
-    if (!tracking || ($('Mini').hidden && $('Speech').hidden && $('Brief').hidden))return
-    const base = hud.getBoundingClientRect()
-    if (!base.width || !base.height) return
-    const first = upper.getBoundingClientRect().bottom + 11
-    const last = base.top + lower.offsetTop + lower.offsetHeight
-    const height = lower.offsetHeight
-    const cards = [$('Conversation'), $('Mini')]
-      .filter((el) => !el.hidden)
-      .map((el) => ({
-        left: base.left + lower.offsetLeft + el.offsetLeft,
-        top: last - height + el.offsetTop,
-        width: el.offsetWidth,
-        height: el.offsetHeight
-      }))
-    const picture = target.node.getBoundingClientRect()
-    const aspect = target.aspect || target.node.videoWidth / target.node.videoHeight
-    high = watchDock({picture,aspect,first,last,height,cards},target.point,high)
-    const shift = high ? Math.round(first + height - last)+'px' : '0px'
-    if (lower.style.getPropertyValue('--watch-shift') !== shift) lower.style.setProperty('--watch-shift',shift)
-  }
-  function resetDock() {
-    high = false
-    lower.style.removeProperty('--watch-shift')
+    let target
+    placement.arrange(available, (card, high) => {
+      if (!image || !current || placement.open || lower.contains(doc.activeElement) ||
+          lower.querySelector('button:hover')) return high
+      target ??= image(current)
+      if (!target?.node || !target.point) return high
+      const box = lower.getBoundingClientRect()
+      const picture = target.node.getBoundingClientRect()
+      const aspect = target.aspect || target.node.videoWidth / target.node.videoHeight
+      const cards = [{left:box.left+card.x, top:box.top+card.y, width:card.w, height:card.h}]
+      return watchDock({picture, aspect, first:box.top, last:box.top+box.height, height:card.h, cards}, target.point, high)
+    })
   }
   const measured = win.ResizeObserver && new win.ResizeObserver(dock)
   for (const el of [hud, upper, lower, $('Conversation'), $('Mini'), $('Wrapup')]) measured?.observe(el)
@@ -1267,7 +1242,7 @@ export function createWatch({
     } else {
       if (expandButton) expandButton.hidden = !source
       setBare(false)
-      resetDock()
+      placement.resetDock()
       showHistory(false)
       toggleDetails(false,false)
       if(held) {
@@ -2062,7 +2037,7 @@ export function createWatch({
     radar(null, false)
     wrapKey = ''
     $('WrapList').replaceChildren()
-    resetDock()
+    placement.resetDock()
     recent = []
     view = dropped = null
     resting = false

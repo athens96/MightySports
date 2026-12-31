@@ -437,3 +437,115 @@ test('선택한 칸에서 방향키로 위치를 조절해도 영상은 이동�
   }
   assert.deepEqual(jumps, [])
 })
+
+test('기본 하단 해설과 음성 자막은 공이 양쪽 카드를 오가거나 사라져도 움직이지 않는다', async (t) => {
+  const { voiceLines } = await import('../web/voice-track.mjs')
+  let point
+  const picture = { left: 0, top: 0, width: 1280, height: 720 }
+  const image = () => ({ node: { getBoundingClientRect: () => picture }, aspect: 16 / 9, point })
+  const { $, watch, cue, lower, hud, doc } = room(t, { image })
+  const geometry = (el, values) => {
+    for (const [key, value] of Object.entries(values))
+      Object.defineProperty(el, key, { value, configurable: true })
+  }
+  hud.getBoundingClientRect = () => picture
+  hud.querySelector('.sv-hud-top').getBoundingClientRect = () => ({ bottom: 71 })
+  geometry(lower, { offsetLeft: 18, offsetTop: 468, offsetWidth: 1244, offsetHeight: 234 })
+  geometry($('Conversation'), { offsetLeft: 0, offsetTop: 74, offsetWidth: 691, offsetHeight: 160 })
+  geometry($('Mini'), { offsetLeft: 972, offsetTop: 0, offsetWidth: 271, offsetHeight: 234 })
+  let time = 10
+  function check(next, extra) {
+    point = next
+    cue((time += 0.2), extra)
+    assert.equal(lower.style.getPropertyValue('--watch-shift'), '')
+    assert.ok(!lower.classList.contains('sv-placed'))
+    for (const id of ['Conversation', 'Mini']) assert.equal($(id).style.top, '')
+  }
+  check([0.2, 0.92])
+  check(null, { wait: '선수 위치 확인 중' })
+  assert.ok($('PastLines').querySelector('.sv-latest'))
+  watch.audio.bind({
+    track: {
+      version: 1,
+      language: 'ko',
+      lines: voiceLines([{ text: '빠른 전환입니다.', start: 10.4, end: 10.5 }], 0, 14)
+    }
+  })
+  for (const p of [[0.88, 0.9], [0.88, 0.16], [0.2, 0.95], null, [0.2, 0.2], [0.86, 0.8]]) {
+    check(p)
+    const caption = doc.getElementById('voiceCaption')
+    assert.ok($('Conversation').contains(caption) && !caption.hidden)
+  }
+  $('MapToggle').click()
+  check([0.2, 0.95])
+  $('Clean').click()
+  assert.ok($('Conversation').hidden)
+  $('Clean').click()
+  check([0.2, 0.95])
+})
+
+test('자동 위치를 직접 선택한 항목만 공을 피하고 재입장과 초기화에 반영한다', (t) => {
+  let point = [0.98, 0.94]
+  const image = () => ({
+    node: { getBoundingClientRect: () => ({ left: 50, top: 140, width: 960, height: 460 }) },
+    aspect: 96 / 46,
+    point
+  })
+  const { $, cue, lower, choose, watch, adjust, anchor, area } = room(t, { image })
+  $('Layout').click()
+  assert.match($('LayoutHint').textContent, /하단/)
+  adjust('Size', 110)
+  adjust('Transparency', 25)
+  choose('mini')
+  $('LayoutAuto').click()
+  $('LayoutDone').click()
+  cue(10.5)
+  assert.equal($('Mini').style.top, '0px')
+  assert.equal($('Conversation').style.top, '340px')
+  point = [0.98, 0.06]
+  cue(10.7)
+  assert.equal($('Mini').style.top, '270px')
+  point = [0.15, 0.95]
+  cue(10.9)
+  assert.equal($('Conversation').style.top, '340px')
+  $('Layout').click()
+  choose('text')
+  $('LayoutAuto').click()
+  assert.match($('LayoutHint').textContent, /공을 피해/)
+  $('LayoutDone').click()
+  cue(11.1)
+  assert.equal($('Conversation').style.top, '0px')
+  assert.equal($('Mini').style.top, '270px')
+  watch.leave()
+  watch.enter(false)
+  cue(11.3)
+  assert.equal($('Conversation').style.top, '0px')
+  assert.equal(lower.style.getPropertyValue('--sv-text-scale'), '1.1')
+  assert.equal(lower.style.getPropertyValue('--sv-text-opacity'), '0.75')
+  $('Layout').click()
+  choose('text')
+  assert.match($('LayoutAuto').getAttribute('aria-label'), /공 피하기/)
+  $('LayoutAuto').click()
+  assert.match($('LayoutAuto').getAttribute('aria-label'), /하단/)
+  assert.equal($('Conversation').style.top, '340px')
+  area.width = 500
+  area.height = 590
+  $('LayoutDone').click()
+  point = [0.9, 0.93]
+  cue(11.4)
+  assert.equal($('Conversation').style.top, '470px')
+  area.width = 960
+  area.height = 460
+  $('Layout').click()
+  anchor(0.5, 1).click()
+  $('LayoutDone').click()
+  point = [0.4, 0.95]
+  cue(11.5)
+  assert.equal($('Conversation').style.top, '340px')
+  $('Layout').click()
+  $('LayoutReset').click()
+  $('LayoutDone').click()
+  cue(11.7)
+  assert.ok(!lower.classList.contains('sv-placed'))
+  assert.equal(lower.style.getPropertyValue('--watch-shift'), '')
+})
