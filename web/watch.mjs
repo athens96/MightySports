@@ -2523,6 +2523,10 @@ export function createWatch({
       markable(cue)
         ? view.cue
         : null
+    // Team counts can fail for one detector sample on a calibrated pitch.
+    // Age the last real observation, never the last animation or held draw.
+    const field = lastMap?.board?.observedBoard ?? lastMap?.board
+    const teamWait = mini.automatic && cue.sport === 'soccer' && cue.wait === '팀 구분 확인 중'
     const hold =
       visible &&
       playing &&
@@ -2533,7 +2537,15 @@ export function createWatch({
       cue.scene === lastMap.scene &&
       cue.period === lastMap.period &&
       cue.t >= lastMap.t &&
-      cue.t - lastMap.t <= 0.24
+      (teamWait
+        ? cue.scene != null && cue.revision === lastMap.revision && !cue.gapped && !lastMap.gapped &&
+          !cue.leadIn && !cue.delayed && !lastMap.obscured && !lastMap.leadIn && !lastMap.delayed && !suspended &&
+          !field.screen && !field.relative && !field.fromProjection &&
+          field.size[0] === 105 && field.size[1] === 68 &&
+          field.time <= cue.t && source.t >= cue.t && source.t - field.time <= .34 &&
+          field.players.some(p => !p.estimated && !p.outside)
+        : cue.t - lastMap.t <= 0.24)
+    const keepPitch = hold && teamWait
     const map = $('Map')
     // A mini camera reads the same media clock, independently of the speech
     // queue. A pitch or a run can be visible before a call is confirmed.
@@ -2542,6 +2554,7 @@ export function createWatch({
       visible &&
       !suspended &&
       !anchor &&
+      !keepPitch &&
       miniature &&
       source &&
       (mode !== 'flat' || !cue.board || sport === 'baseball') &&
@@ -2562,10 +2575,10 @@ export function createWatch({
     mini.display(visible, !!(sceneCaption || shownBoard), cue.wait, sceneCaption ? mode : '', cropped, placement.status)
     const reviewingGoal = !!(sceneCaption && cue.leadIn)
     map.classList.toggle('sv-current-map', reviewingGoal)
-    map.classList.toggle('sv-image-view', cropped || fallback)
-    map.classList.toggle('sv-recent-map', !sceneCaption && Boolean(hold))
+    map.classList.toggle('sv-image-view', cropped || fallback || keepPitch)
+    map.classList.toggle('sv-recent-map', !sceneCaption && hold && !keepPitch)
     map.classList.toggle('sv-cue-map', !!anchor)
-    const title = anchor
+    const title = keepPitch ? '직전 선수 위치' : anchor
       ? '해설 시점 · ' + instant(anchor.board.time)
       : cropped
         ? '화면 기준 근접'
@@ -2594,7 +2607,10 @@ export function createWatch({
     }
     if (hold) {
       const { players, size, screen, diamond, foul } = lastMap.board
-      radar({ ...lastMap, board: { players, size, screen, diamond, foul } }, false)
+      const still = keepPitch
+        ? {size: field.size, players: field.players.filter(p => !p.estimated && !p.outside)}
+        : {players, size, screen, diamond, foul}
+      radar({ ...lastMap, board: still }, false, false, keepPitch)
       mapCaption(fallback ? '직전 위치 · 2D' : '직전 선수 위치')
     } else {
       const board = playing && source?.options.liveMap?.(cue)

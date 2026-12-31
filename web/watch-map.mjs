@@ -610,14 +610,18 @@ export function pitchFraming() {
     last = area = null
     return null
   }
-  return function frame(cue) {
+  return function frame(cue, resumed = false) {
     const b = cue?.board
     if (cue?.sport !== 'soccer' || !b || b.screen || b.relative || b.fromProjection ||
         b.size[0] !== 105 || b.size[1] !== 68 || cue.scene == null || cue.gapped ||
         cue.obscured || cue.leadIn || cue.delayed || b.time > cue.t + .00001 ||
         !Number.isFinite(cue.t) || !Number.isFinite(b.time) || cue.t - b.time > .34) return reset()
+    // After a short hold allow one more 6 Hz sample for the camera to
+    // resume. Motion histories still end at the first missing observation.
     const continuing = last && sameCamera(last, cue) && cue.t >= last.t &&
-      cue.t - last.t <= .34 && (frameGap(last, cue) || b.time === last.board.time)
+      (resumed
+        ? cue.t - last.t <= .51 && b.time > last.board.time && b.time - last.board.time <= .51
+        : cue.t - last.t <= .34 && (frameGap(last, cue) || b.time === last.board.time))
     const active = continuing && area?.live
     const wide = () => {
       last = cue
@@ -641,7 +645,7 @@ export function pitchFraming() {
     const fit = (margin) => Math.min(105 / (right - left + margin), 68 / (bottom - top + margin))
     const target = Math.min(2.15, fit(7))
     if (target < (active ? 1.08 : 1.24)) return wide()
-    const dt = continuing ? b.time - last.board.time : 0
+    const dt = continuing ? Math.min(.24, b.time - last.board.time) : 0
     // A dead zone keeps tiny changes to the bounding box from pumping
     // the zoom. Widen immediately if an observed point would leave frame.
     const ease = (old, value, tolerance) => !continuing ? value :
@@ -663,7 +667,7 @@ export function pitchFraming() {
 
 export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automatic=()=>true) {
   const frame=pitchFraming()
-  let crop=null
+  let crop=null, held=false
   const advance=mapFlow()
   let shown=null, flow, close=false
   const draw = (cue, highlight=false) => {
@@ -678,7 +682,7 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automati
   const repoint=()=>{
     if(scheduled==null && shown && shown.id!==pointed()?.id)draw(shown.cue,shown.highlight)
   }
-  return function present(cue,playing,highlight=false) {
+  return function present(cue,playing,highlight=false,keepPitch=false) {
     const camera=follow()
     if (camera!==close) {
       close=camera
@@ -693,6 +697,18 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automati
        Number.isFinite(cue.board.time) && cue.board.time===first.board.time && cue.t>=first.t)return repoint()
     if(scheduled!=null)win.cancelAnimationFrame(scheduled)
     scheduled=null
+    const resumed=held
+    held=keepPitch
+    if (keepPitch) {
+      // Only the camera survives. No held point can seed a continuation,
+      // ball flight, ownership ring or an interpolated player on return.
+      prior=shown=null
+      rows=[]
+      running=false
+      flow=advance(null)
+      drawWatchMap(canvas,cue,{area:crop,flow:{runs:[],ball:[]}})
+      return
+    }
     fixed=highlight
     prior=cue
     running=playing && !highlight && !!cue?.board
@@ -716,7 +732,7 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automati
       frame(null)
     }
     const source=measured ? {...cue,board:measured} : cue
-    crop=frame(!highlight && !close && !reduced && automatic() ? source : null)
+    crop=frame(!highlight && !close && !reduced && automatic() ? source : null, resumed)
     flow=advance(highlight ? null : measured ? {...cue,board:measured} : running ? cue : null)
     const row=observation(cue)
     if(!running || reduced || !delta || elapsed>1150)rows=[]

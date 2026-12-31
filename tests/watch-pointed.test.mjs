@@ -592,3 +592,127 @@ test('야구 연습 경기에서 기본 근접은 타석을 담고 직접 고른
   show(reader(6.5, ''))
   assert.equal(rendered.mode, 'tilt')
 })
+
+test('축구 기본 2D는 팀 구분 대기 한 장 동안 구도만 유지하고 공과 궤적을 잇지 않는다', async (t) => {
+  const { liveSoccerMap } = await moduleAt(foot, 'pitch.mjs')
+  const record = json(foot, 'demo.json'),
+    edits = empty(),
+    reader = soccerReader()
+  const { $, watch } = mounted(t, 'soccer', {
+    miniature: (canvas, mode, state) => watchPitch(canvas, record, edits, mode, state)
+  })
+  const canvas = $('watchCanvas'),
+    ctx = canvas.getContext('2d')
+  const scale = ctx.scale.bind(ctx),
+    stroke = ctx.stroke.bind(ctx),
+    fill = ctx.fill.bind(ctx)
+  let zoom, tail, ball, offset, grass, players
+  ctx.scale = (x, y) => {
+    if (x > 1) zoom = x / (268 / 68)
+    scale(x, y)
+    if (x > 1) {
+      const m = ctx.getTransform()
+      offset = [m.e, m.f]
+    }
+  }
+  const fillRect = ctx.fillRect.bind(ctx)
+  ctx.fillRect = (...args) => {
+    if (ctx.fillStyle === '#16543f') grass = true
+    fillRect(...args)
+  }
+  ctx.stroke = () => {
+    if (ctx.strokeStyle === '#ffffffb0' || ctx.strokeStyle === '#fff4bb') tail = true
+    stroke()
+  }
+  ctx.fill = () => {
+    if (ctx.fillStyle === '#fff' || ctx.fillStyle === '#ffffff') ball = true
+    if (ctx.fillStyle === '#5c54b5' || ctx.fillStyle === '#fff267') players++
+    fill()
+  }
+  const frames = []
+  let changes = 0,
+    before
+  for (let i = 0; i < record.info.duration * 12; i++) {
+    const time = i / 12
+    const cue = reader(record, edits, time, '')
+    ball = tail = grass = false
+    players = 0
+    watch.update(time, () => cue, {
+      playing: true,
+      smooth: true,
+      liveMap: (c) => liveSoccerMap(record, edits, time, c)
+    })
+    if (!watch.active) await watch.enter(false)
+    const mode = $('watchMap').hidden ? 'off' : canvas.hidden ? 'native' : zoom > 1.01 ? 'crop' : 'wide'
+    if (before && mode !== before) changes++
+    before = mode
+    if (time >= 46.3 && time < 47.8)
+      frames.push({
+        time,
+        mode,
+        zoom,
+        ball,
+        tail,
+        grass,
+        players,
+        offset,
+        waiting: cue.wait === '팀 구분 확인 중',
+        recent: $('watchMapCaption').textContent === '직전 선수 위치'
+      })
+  }
+  console.log({ changes, samples: frames.length, held: frames.filter((f) => f.recent).length })
+  assert.ok(changes < 40)
+  assert.equal(frames.length, 18)
+  assert.equal(frames.filter((f) => f.waiting).length, 3)
+  for (const [i, f] of frames.entries()) {
+    assert.equal(f.mode, 'crop', String(f.time))
+    assert.equal(f.recent, f.waiting)
+    assert.ok(f.grass && f.players > 0)
+    if (i) assert.ok(Math.abs(f.zoom - frames[i - 1].zoom) < 0.15, String(f.time))
+    if (f.waiting) {
+      assert.equal(f.zoom, frames[i - 1].zoom)
+      assert.deepEqual(f.offset, frames[i - 1].offset)
+      assert.ok(!f.ball && !f.tail)
+    }
+    if (frames[i - 1]?.waiting) assert.ok(!f.tail, String(f.time))
+  }
+})
+
+test('팀 구분 대기는 실제 관측 시각부터 짧게만 유지하고 컷·가림·탐색·직접 선택에서는 원래 시점으로 돌아간다', (t) => {
+  const { $, watch } = mounted(t, 'soccer', { miniature: () => '현재 경기장' })
+  const update = (cue, options = {}) => {
+    watch.update(cue.t, () => cue, { playing: true, force: true, ...options })
+    return !$('watchCanvas').hidden && $('watchMapCaption').textContent === '직전 선수 위치'
+  }
+  const waiting = (time, extra = {}) => scene('soccer', time, { soft: true, wait: '팀 구분 확인 중', ...extra })
+  update(pressed(3))
+  watch.enter(false)
+  assert.ok(update(waiting(3.15)))
+  assert.ok(update(waiting(3.3)))
+  assert.ok(!update(waiting(3.4)))
+  for (const patch of [
+    { scene: 2 },
+    { period: 2 },
+    { revision: 1 },
+    { obscured: true },
+    { gapped: true },
+    { soft: false }
+  ]) {
+    update(pressed(4))
+    assert.ok(!update(waiting(4.1, patch)))
+  }
+  update(pressed(5))
+  assert.ok(!update(waiting(5.1), { discontinuity: true }))
+  update(pressed(6))
+  assert.ok(!update(waiting(5.9)))
+  const screen = pressed(7)
+  screen.board = { ...screen.board, screen: true, size: [16, 9] }
+  update(screen)
+  assert.ok(!update(waiting(7.1)))
+  for (const mode of ['flat', 'tilt', 'follow']) {
+    camera($, mode)
+    update(pressed(8))
+    assert.ok(!update(waiting(8.1)))
+    assert.equal($('watchMini').dataset.camera, mode)
+  }
+})
