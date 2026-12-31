@@ -139,7 +139,7 @@ export function audioInput(win, source, receive) {
   async function attach() {
     track = audioTrack(source.stream)
     if (!track)
-      return fail('공유한 화면에 오디오가 없습니다. 소리가 있는 탭을 ‘탭 오디오 공유’와 함께 다시 선택하세요.')
+      return fail('연결한 중계 창에 소리가 없습니다. 소리가 있는 탭을 다시 선택하고 브라우저에서 ‘탭 오디오 공유’를 켜세요.')
     track.addEventListener('ended', finish, { once: true })
     track.addEventListener('mute', boundary)
     track.addEventListener('unmute', reanchor)
@@ -182,7 +182,7 @@ export function audioInput(win, source, receive) {
     post({ type: live ? 'live' : 'file', language, hints, start, end, file, url })
     if (live)
       attach().catch(() => {
-        if (!stopping) fail('탭 소리를 연결하지 못했습니다. 오디오 공유를 허용한 탭에서 다시 시작하세요.')
+        if (!stopping) fail('탭 소리를 연결하지 못했습니다. ‘탭 오디오 공유’를 켠 탭에서 다시 시작하세요.')
       })
   } catch {
     dispose()

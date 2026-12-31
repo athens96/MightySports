@@ -287,3 +287,14 @@ test('코트 기록에서 최근 계획 팀과 적용 시각은 배치나 계획
     assert.match(entry.details, /전술 기록/)
   }
 })
+
+test('보관함에서 중계 창을 연결한 코트 기록과 녹화·훈련 기록을 구별한다', async () => {
+  const { courtDemo } = await import('../web/court-demos.mjs')
+  for (const sport of ['basketball', 'tennis']) {
+    const record = courtDemo(sport)
+    for (const [source, label] of [['screen', '중계 창 연결'], ['file', '경기 기록'], ['demo', '가상 훈련']]) {
+      const entry = await inspectFile(dataFile({ ...record, source }), parsers)
+      assert.equal(entry.subtitle.split(' · ')[0], label)
+    }
+  }
+})

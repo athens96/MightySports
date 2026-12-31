@@ -27,7 +27,7 @@ export const states = {
   off: '경기 외 화면',
   close: '근접 화면',
   skip: '수동 제외',
-  gap: '공유 입력 공백',
+  gap: '중계 입력 공백',
   repeat: '반복 화면',
   black: '검은 화면',
   frozen: '정지 화면'

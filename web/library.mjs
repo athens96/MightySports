@@ -235,7 +235,7 @@ export async function inspectFile(file, loaders = defaults) {
       title: data.teams.join(' vs '),
       duration: data.duration - h.frames[0].t,
       subtitle:
-        (data.source === 'demo' ? '가상 훈련' : data.source === 'screen' ? '공유 화면' : '경기 기록') +
+        (data.source === 'demo' ? '가상 훈련' : data.source === 'screen' ? '중계 창 연결' : '경기 기록') +
         ' · 후보 ' +
         (r.events.length - kept) +
         '건 · 확인 ' +
