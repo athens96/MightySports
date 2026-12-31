@@ -2,7 +2,7 @@
 // is shared with tactical overlays and pointer picking, including on zoom.
 import { basketballDisplay, basketballScale, courtPose, tennisArm, basketballArm } from './court-poses.mjs'
 import { tennisDisplay, tennisScale } from './court-tennis-display.mjs'
-import { clamp, located, one } from './court-math.mjs'
+import { clamp, connected, located, one } from './court-math.mjs'
 
 const tau = 2 * Math.PI
 const ink = '#0b2733'
@@ -542,9 +542,82 @@ function ground(c, b, p, focus, contact, handler) {
   c.restore()
 }
 
+// Integrate on the observation clock. Memoize only completed observations,
+// never a rendered pose, so seeking and changing cameras take the same turns.
+const runningTurns = new WeakMap()
+const standingTurns = new WeakMap()
+function advance(turn, t) {
+  return turn.angle + turn.rate * Math.min(t - turn.t, turn.duration)
+}
+
+export function basketballHeading(frames, view, player, b, still = false) {
+  const { time } = view
+  const index = frames[view.index]?.t > time ? view.index - 1 : view.index
+  const current = frames[index]
+  if (!current || current.t > time || current.status !== 'play' || current.scene !== view.frame.scene) return
+  // Reduced motion leaves the feet planted. Follow gaze alone so the
+  // neutral stance also matches the one used at a hand contact.
+  const headings = still ? standingTurns : runningTurns
+  if (!headings.has(frames)) headings.set(frames, new WeakMap())
+  const cache = headings.get(frames)
+  const pending = []
+  let turn
+  for (let i = index; i >= 0; i--) {
+    const f = frames[i]
+    if (i < index && !connected(f, frames[i + 1])) break
+    const p = one(f, player.id)
+    if (!p && pending.length && pending.at(-1).f.t - f.t <= 0.1) continue
+    if (!located(p) || p.outside || p.estimated || p.side !== player.side) break
+    turn = cache.get(f)?.get(p.id)
+    if (turn) break
+    pending.push({ f, p, i })
+  }
+  while (pending.length) {
+    const { f, p, i } = pending.pop()
+    let start = p,
+      since = f.t
+    for (let j = i - 1; !still && j >= 0 && f.t - since < 0.28; j--) {
+      if (!connected(frames[j], frames[j + 1])) break
+      const q = one(frames[j], p.id)
+      if (!q && since - frames[j].t <= 0.1) continue
+      if (!located(q) || q.outside || q.estimated || q.side !== p.side) break
+      start = q
+      since = frames[j].t
+    }
+    // A floor ray cannot supply the ball's position in the air. Use an
+    // observed contact if present, otherwise fall back to the team direction.
+    const ball = f.ball?.ray ? one(f, f.contact?.id) : f.ball
+    const { x, y, look } = direction(p, b, f, ball, start, f.t - since)
+    const angle = turn ? advance(turn, f.t) : look
+    const target = x || y ? Math.atan2(y, x) : angle
+    const delta = Math.atan2(Math.sin(target - angle), Math.cos(target - angle))
+    // Opposing gaze and movement cancel near a shuffle. Ease through that
+    // ambiguity. Limit the pivot to 540 degrees/s, halved for reduced motion.
+    const maxRate = (still ? 0.75 : 1.5) * tau
+    const duration = Math.max(0.1 / Math.max(0.25, Math.hypot(x, y)), Math.abs(delta) / maxRate)
+    turn = { angle, rate: delta / duration, duration, t: f.t, start, since }
+    if (!cache.has(f)) cache.set(f, new Map())
+    cache.get(f).set(p.id, turn)
+  }
+  if (!turn) return
+  let angle = advance(turn, time)
+  const { frame } = view
+  // Open towards a loose ball without normalizing a cancelling vector.
+  // Read the same earlier sample even when paused with trails disabled.
+  if (frame.t <= time && !frame.control && !frame.ball?.estimated && located(frame.ball)) {
+    const distance = Math.hypot(frame.ball.x - player.x, frame.ball.y - player.y)
+    const close = clamp((2.4 - distance) / 1.6, 0, 1)
+    if (close) {
+      const { x, y } = direction(player, b, frame, frame.ball, turn.start, still ? 0 : time - turn.since)
+      angle += 0.55 * close * (y * Math.cos(angle) - x * Math.sin(angle))
+    }
+  }
+  return angle
+}
+
 // The stride and racket stance are illustrative. They follow continuous
 // court movement, never supplying hit, pass or scoring evidence.
-function stride(p, b, frame, path, time) {
+function direction(p, b, frame, ball, origin, dt) {
   const otherEnd = p.x < b.w / 2 ? 1 : -1
   const facing =
     b.sport === 'tennis'
@@ -552,23 +625,29 @@ function stride(p, b, frame, path, time) {
       : p.side === '?'
         ? otherEnd
         : (frame.attack || otherEnd) * (p.side === 'B' ? -1 : 1)
-  const origin = path.find((q) => q.t >= time - 0.31)
-  const dt = time - origin?.t
   const vx = dt > 0.045 ? (p.x - origin.x) / dt : 0,
     vy = dt > 0.045 ? (p.y - origin.y) / dt : 0
   const speed = Math.hypot(vx, vy)
   const move = clamp((speed - 0.24) / 4.4, 0, 1)
-  const dx = located(frame.ball) ? frame.ball.x - p.x : facing * 3
-  const dy = located(frame.ball) ? frame.ball.y - p.y : b.h * 0.5 - p.y
+  const dx = located(ball) ? ball.x - p.x : facing * 3
+  const dy = located(ball) ? ball.y - p.y : b.h * 0.5 - p.y
   const look = b.sport === 'tennis' ? Math.atan2(dy * 0.5, facing * 6) : Math.atan2(dy, dx + facing * 1.28)
   const priority = b.playback && b.sport === 'tennis' ? move * 0.3 : Math.min(1, move * 1.9)
   const x = Math.cos(look) * (1 - priority) + (priority * vx) / Math.max(speed, 0.15)
   const y = Math.sin(look) * (1 - priority) + (priority * vy) / Math.max(speed, 0.15)
+  return { x, y, look, speed, vx, vy, move }
+}
+
+function stride(p, b, frame, path, time) {
+  const origin = path.find((q) => q.t >= time - 0.31)
+  const { x, y, look, speed, vx, vy, move } = direction(p, b, frame, frame.ball, origin, time - origin?.t)
   const angle = Math.hypot(x, y) > 0.15 ? Math.atan2(y, x) : look
   let seed = 0
   for (const digit of p.id) seed = (seed * 31 + digit.charCodeAt(0)) % 997
   const phase = time * 1.83 * tau + seed
   return {
+    vx: vx / Math.max(speed, 0.15),
+    vy: vy / Math.max(speed, 0.15),
     lateral: (vx * Math.sin(angle) - vy * Math.cos(angle)) / Math.max(speed, 0.15),
     move,
     wave: Math.sin(phase),
@@ -672,12 +751,35 @@ function playerRig(b, p, view, path, history, still, display) {
       pose.guard = clamp((4.5 - Math.hypot(x, y)) / 2.5, 0, 1) * (1 - move)
     }
   }
+  let shuffle = 0,
+    forward = move
+  if (
+    b.playback &&
+    !tennis &&
+    !view.decision &&
+    !p.estimated &&
+    frame.control !== p.id &&
+    frame.contact?.id !== p.id &&
+    grip?.id !== p.id &&
+    pose.extend === undefined
+  ) {
+    let angle = basketballHeading(history.frames, view, p, b, still)
+    if (angle !== undefined) {
+      if (pose.pass) angle = Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - pose.pass)
+      dx = Math.cos(angle)
+      dy = Math.sin(angle)
+      // Resolve the step in body axes. Keep a narrow gap between the shoes
+      // at full lateral speed, and reverse the step when backing up.
+      shuffle = 0.6 * move * (strideNow.vx * dy - strideNow.vy * dx)
+      forward = move * (strideNow.vx * dx + strideNow.vy * dy)
+    }
+  }
   const weight = tennis && pose.side ? pose.swing : 0
   const drive = pose.drive || 0
   // Keep the plant through impact while the racket starts its follow-through.
   const stance = pose.drive === undefined ? weight * (1 - 0.8 * (pose.finish || 0)) : weight
   const split = pose.split || 0
-  const slide = b.playback && tennis ? lateral * move * (1 - weight) : 0
+  const slide = b.playback && tennis ? lateral * move * (1 - weight) : shuffle
   if (slide) pose.slide = slide
   // The drill's foot marker doubles as the contact spot. Plant the lead
   // foot there and open the stance behind it, without changing the track.
@@ -714,7 +816,7 @@ function playerRig(b, p, view, path, history, still, display) {
   const bend = pose.bend || 0
   const lean =
     0.08 +
-    move * 0.162 +
+    Math.max(0, forward) * 0.162 +
     (b.playback && tennis ? 0.095 : 0) -
     (pose.extend || 0) * 0.08 +
     bend * 0.5 +
@@ -731,7 +833,7 @@ function playerRig(b, p, view, path, history, still, display) {
   const legs = [-1, 1]
     .map((sign) => {
       const step =
-        wave * (move - Math.abs(slide)) * sign * (1 - weight) +
+        wave * (tennis ? move - Math.abs(slide) : forward) * sign * (1 - weight) +
         sign * (pose.side || 0) * weight * (pose.volley ? 0.79 : 0.55)
       const spread =
         (b.playback && tennis ? 0.12 : guard * 0.135) +
