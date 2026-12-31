@@ -435,8 +435,18 @@ export function liveCourtMap(cue, visual) {
   }
   const ball = point(frame.ball)
   const trail = track ? track.map(point) : ball ? [...(board.trail || []), ball] : []
+  // The mini-map may render many times per observation. Keep its motion
+  // history on the original sample clock, with the same freshness as sameField.
+  const at = cue.captured ?? cue.t ?? time
+  const size = screen ? [16, 9] : courtShapes[cue.sport]?.size
+  const observed = frame.scene != null && !('observedBoard' in board) &&
+    Number.isFinite(board.time) && board.time >= 0 && Number.isFinite(time) && Number.isFinite(at) &&
+    board.time <= Math.min(time, at) + 0.00001 && Math.max(time, at) - board.time <= 0.4 &&
+    (!visual.chart || (!!visual.chart.screen === !!screen && visual.chart.sport === cue.sport)) &&
+    (!board.size || size?.every((n, i) => board.size[i] === n))
   return {
     ...board,
+    observedBoard: observed ? board : undefined,
     time,
     players,
     ball,

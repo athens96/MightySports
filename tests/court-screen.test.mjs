@@ -137,3 +137,33 @@ for (const sport of ['basketball', 'tennis']) {
     }
   })
 }
+
+for (const sport of ['basketball', 'tennis'])
+  test(sport + ' · 미니맵에 보간 위치를 그려도 이동 경로에는 직접 관측 한 장만 전달한다', () => {
+    const history = sample(sport, [
+      raw(0, [tracked('P01', 0.4, 0.5)], ball(0.45, 0.45)),
+      raw(0.1, [tracked('P01', 0.42, 0.5)], ball(0.48, 0.46))
+    ])
+    const cue = courtWatch(history, 0)
+    const original = structuredClone(cue)
+    const render = (t) => renderCourt(drawing().canvas, history, t, { playback: true, playing: true })
+    for (const t of [0.02, 0.05, 0.08]) {
+      const view = render(t)
+      const map = liveCourtMap(cue, view)
+      assert.equal(map.time, t)
+      assert.equal(map.observedBoard, cue.board)
+      assert.notEqual(map.observedBoard, map)
+      assert.notDeepEqual(map.ball, cue.board.ball)
+      assert.notDeepEqual(map.players[0].xy, cue.board.players[0].xy)
+      assert.equal(map.observedBoard.time, 0)
+      assert.equal(liveCourtMap({ ...cue, board: map }, view).observedBoard, undefined)
+    }
+    assert.deepEqual(cue, original)
+    const view = render(0.05)
+    const observed = (changes) => liveCourtMap({ ...cue, board: { ...cue.board, ...changes } }, view)?.observedBoard
+    for (const time of [NaN, Infinity, -1, 0.1]) assert.equal(observed({ time }), undefined)
+    assert.equal(observed({ size: [28, 15] }), undefined)
+    assert.equal(observed({ screen: false }), undefined)
+    assert.equal(liveCourtMap(cue, { ...view, time: 1 }).observedBoard, undefined)
+    assert.equal(liveCourtMap({ ...cue, scene: 'image/2' }, view), null)
+  })

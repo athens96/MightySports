@@ -363,8 +363,9 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
   $('fps').value = basket ? 10 : 25
   $('startAt').step = $('stopAt').step = 'any'
   for (const key of ['fps', 'stopAt', 'camera', 'attack', 'mode', 'screenOnly', 'match', 'watchAtStart']) $(key).onchange = paint
-  $('setupMore').ontoggle = () => {
-    if (!$('setupMore').open) pick = null
+  $('setupMore').ontoggle = ({ currentTarget }) => {
+    if (!currentTarget.isConnected) return
+    if (!currentTarget.open) pick = null
     paint()
   }
   $('stopAt').oninput = paint
@@ -504,6 +505,7 @@ export function sourceControls({ doc, sport, reader, fail, tip, guard, start, ba
     resize,
     dispose: () => {
       observer?.disconnect()
+      $('setupMore').ontoggle = null
       video.removeEventListener('resize', resize)
       jobId++
       reader.stop()

@@ -427,6 +427,7 @@ export function mountCourt(doc, options = {}) {
     const liveTennis = Boolean(!basket && sharing() && s.job && !s.hideVideo)
     watch.update(at, commentary, {
       smooth,
+      pictureReady: !sharing() || !!(s.job?.synced && !$('frozen').hidden),
       liveBall: liveTennis,
       liveMap: smooth && moving && visual ? cue=>liveCourtMap(cue,visual) : null,
       ballLight: liveTennis ? liveLight : hasSource() && !s.hideVideo && !s.job

@@ -869,10 +869,10 @@ for (const sport of ['basketball', 'tennis']) {
       assert.match($('#phaseCaption').textContent, /1명/)
       assert.equal($('#watchBallToggle').hidden, sport !== 'tennis')
       if (sport === 'tennis') {
-        const wasOn = $('#watchBallToggle').getAttribute('aria-pressed') === 'true'
+        assert.equal($('#watchBallToggle').getAttribute('aria-pressed'), 'false')
         await click('#watchBallToggle')
         await click('[data-watch-view="flat"]')
-        assert.equal($('#watchBallToggle').getAttribute('aria-pressed'), String(!wasOn))
+        assert.equal($('#watchBallToggle').getAttribute('aria-pressed'), 'true')
       }
       assert.equal($('#adjustView').disabled, true)
       await click('[data-watch-view="follow"]')
@@ -1084,4 +1084,173 @@ for (const sport of ['basketball', 'tennis'])
     await tick()
     assert.equal(stops, 3)
     assert.equal(app.active(), false)
+  })
+
+for (const sport of ['basketball', 'tennis'])
+  test(sport + ' · 관전 설정에서 선수와 공 표시를 요청한 동안만 선택 영역을 지연 재생한다', async (t) => {
+    const tennis = sport === 'tennis'
+    const game = courtDemo(sport)
+    let now = 0, respond, samples = 0, stops = 0, copies = 0, ballVisible = false
+    const reader = {
+      async screen() { this.type = 'screen' },
+      freeze() { this.region = [0.25, 0, 0.5, 1] },
+      async grab(t) { return t },
+      stop() {
+        if (this.type) stops++
+        this.type = null
+      }
+    }
+    const client = {
+      async start() { return sport },
+      async stop() {},
+      frame(key, time, data, signal) {
+        const frame = structuredClone(game.frames[Math.round(time * 20)])
+        frame.t = time
+        frame.players.forEach((p, i) => Object.assign(p, { u: 0.2 + 0.06 * i, v: 0.6, w: 0.05, h: 0.15 }))
+        if (tennis) frame.contact = null
+        if (tennis) frame.ball = ballVisible
+          ? { u: 0.4, v: 0.45, w: 0.02, h: 0.02, source: 'tennis', q: 0.95, x: null, y: null }
+          : null
+        return new Promise((resolve) => {
+          const finish = () => resolve(frame)
+          signal.addEventListener('abort', finish, { once: true })
+          respond = () => {
+            signal.removeEventListener('abort', finish)
+            samples++
+            finish()
+          }
+        })
+      }
+    }
+    const { w, $, click, app } = await launch(t, sport, { reader, client })
+    const video = reader.video = $('#video')
+    const frozen = $('#frozen')
+    const rect = { left: 0, top: 0, width: 960, height: 540 }
+    for (const id of ['#media', '#watchBroadcast']) $(id).getBoundingClientRect = () => rect
+    Object.defineProperties($('#media'), { clientWidth: { value: 960 }, clientHeight: { value: 540 } })
+    Object.defineProperties(video, {
+      readyState: { value: 3 }, videoWidth: { value: 1920 }, videoHeight: { value: 1080 },
+      currentTime: { get: () => now / 1000 }
+    })
+    // Drive the real stream and watch controls with a deterministic 20 Hz source.
+    w.performance.now = () => now
+    const pending = new Map()
+    let serial = 0
+    w.requestAnimationFrame = (callback) => { pending.set(++serial, callback); return serial }
+    w.cancelAnimationFrame = (id) => pending.delete(id)
+    const present = (milliseconds) => {
+      now += milliseconds
+      const callbacks = [...pending.values()]
+      pending.clear()
+      for (const callback of callbacks) callback(now)
+    }
+    const advance = async (count) => {
+      for (let i = 0; i < count; i++) {
+        present(50)
+        const release = respond
+        respond = null
+        assert.ok(release, $('#fault').textContent || '다음 분석 표본 대기')
+        release()
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+    }
+    const original = () => {
+      assert.equal(video.style.visibility, '')
+      assert.equal(video.style.clipPath, 'inset(0% 25% 0% 25%)')
+      assert.equal(frozen.hidden, true)
+      assert.equal(frozen.width, 0)
+      for (const id of ['#overlay', '#watchMarks', '#watchBall']) assert.ok($(id).hidden, id)
+    }
+    await app.open({ view: 'screen' })
+    await click('#shareNow')
+    $('#fps').value = 20
+    const create = w.document.createElement.bind(w.document)
+    w.document.createElement = (tag, ...options) => {
+      const el = create(tag, ...options)
+      if (tag === 'canvas') el.getContext = () => ({
+        drawImage(source, ...args) {
+          if (source !== video) return
+          assert.deepEqual(args.slice(0, 4), [480, 0, 960, 1080])
+          copies++
+          el.when = now
+        }
+      })
+      return el
+    }
+    frozen.getContext = () => ({ drawImage(source) { frozen.when = source.when } })
+    try {
+      await click('#begin')
+      await advance(3)
+      original()
+      await click('#watchShare')
+      assert.match($('#watchShareHelp').textContent, /원본 실시간/)
+      await click('#watchShare')
+      await click('#watchSettings')
+      assert.equal($('#watchSettings').getAttribute('aria-expanded'), 'true')
+      await click('#watchMapToggle')
+      await click('#watchMapToggle')
+      await advance(3)
+      original()
+      assert.equal(samples, 6)
+      assert.equal(copies, 0)
+      assert.equal($('#watchLocate').getAttribute('aria-pressed'), 'false')
+      assert.equal($('#watchBallToggle').hidden, !tennis)
+      assert.equal($('#watchBallToggle').getAttribute('aria-pressed'), 'false')
+      await click('#watchLocate')
+      original()
+      let marked = false
+      for (let i = 0; i < 110 && !marked; i++) {
+        await advance(1)
+        marked = !$('#watchMarks').hidden
+      }
+      assert.ok(marked, $('#watchSpeech').textContent)
+      assert.ok(!frozen.hidden && frozen.when < now && copies > 0)
+      assert.ok($('#overlay').hidden)
+      // The video clock keeps moving while the analyzer stops responding.
+      present(1200)
+      original()
+      await advance(10)
+      assert.ok(!frozen.hidden && frozen.when < now)
+      await click('#watchLocate')
+      original()
+      const previous = copies
+      await advance(3)
+      assert.equal(copies, previous)
+      ballVisible = true
+      await click(tennis ? '#watchBallToggle' : '#watchLocate')
+      original()
+      await advance(10)
+      assert.ok(!frozen.hidden && frozen.when < now)
+      if (tennis) assert.equal($('#watchBall').hidden, false)
+      await click('#watchClean')
+      original()
+      await click('#watchClean')
+      await advance(10)
+      assert.equal(frozen.hidden, false)
+      await click('#watchLeave')
+      assert.ok($('#watchBroadcast').hidden)
+      await advance(4)
+      assert.ok(!frozen.hidden && !$('#overlay').hidden)
+      await click('#overlayButton')
+      original()
+      await click('#watchEnter')
+      assert.equal($('#watchLocate').getAttribute('aria-pressed'), 'false')
+      await click('#watchSettings')
+      await click('#watchLocate')
+      await advance(10)
+      assert.ok(!frozen.hidden)
+      await click('#watchShare')
+      await click('#watchSharePause')
+      original()
+      assert.equal(stops, 0)
+      await click('#watchShare')
+      await click('#watchShareStop')
+      assert.equal(stops, 1)
+      assert.equal(app.sharing(), false)
+      assert.equal(app.active(), false)
+      assert.ok(frozen.hidden && $('#videoHome').hidden)
+    } finally {
+      app.stopSharing()
+      await tick()
+    }
   })
