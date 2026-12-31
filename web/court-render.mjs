@@ -420,6 +420,35 @@ function basketTrail(history, view, chart, samples, still) {
   return trace.reverse()
 }
 
+// Bound the visible tail in screen space too. Foreshortening differs across
+// lenses, and a fitted flight may span a gap in the source observations.
+function paintMeasuredTennisTrail(ctx, c, view, frames) {
+  const ball = view.frame.ball
+  if (c.ballEdge || !located(ball) || !frames[view.index]?.ball) return
+  const span = 0.18
+  const samples = view.track ?? trail(frames, view.index, 'ball', span)
+  let start = view.index
+  while (start > 0 && view.time - frames[start - 1].t <= span &&
+         frames[start - 1].ball && connected(frames[start - 1], frames[start])) start--
+  const project = (p) => c.project(p, ball.aerial ? Math.max(0, p.z ?? 0) : 0)
+  const trace = [project(ball)]
+  let remaining = c.width * 0.16
+  for (let i = samples.length - 1; i >= 0; i--) {
+    const p = samples[i]
+    if (p.t > view.time || p.t < frames[start].t) break
+    if (!ball.aerial && ball.projection === 'floor-ray' && !insideCourt(c, p)) break
+    const at = project(p)
+    remaining -= dist(at, trace.at(-1))
+    if (remaining < 0) break
+    trace.push(at)
+  }
+  const width = Math.max(1, c.width * 0.005)
+  ctx.save()
+  ctx.globalAlpha = 0.8
+  line(ctx, trace, '#eaff94', width, ball.estimated ? [width * 2, width * 2] : [])
+  ctx.restore()
+}
+
 // A short incoming tail fades after contact. Only trace connected samples
 // already behind the ball, at the same display height as the racket.
 function paintTennisTrail(ctx, history, view, chart, samples, still, r) {
@@ -945,14 +974,41 @@ function dot(ctx, c, p, selected, focus, label, r, signal = false) {
   if (selected && label?.length > 4) badge(ctx, { x, y: y - 1.99 * r }, label.slice(0, 14), r * 0.86)
 }
 
+function insideCourt(c, p) {
+  return p.x >= 0 && p.x <= c.w && p.y >= 0 && p.y <= c.h
+}
+
+// A floor ray can land in the stands but still fit in the end-on view.
+// Keep the same bearing convention as the camera, independent of cropping.
+function tennisBearing(c, ball) {
+  if (!located(ball) || ball.aerial || ball.projection !== 'floor-ray' ||
+      Number.isFinite(ball.z) || insideCourt(c, ball)) return
+  const p = c.place(ball)
+  const cx = c.width / 2, cy = c.height / 2
+  const dx = p.x - cx, dy = p.y - cy
+  const radius = Math.max(5, c.width * 0.032)
+  const inset = radius * 1.3
+  const scale = Math.min((cx - inset) / Math.abs(dx), (cy - inset) / Math.abs(dy))
+  if (!Number.isFinite(scale) || scale <= 0) return
+  c.ballUncertain = true
+  c.ballEdge = { x: cx + dx * scale, y: cy + dy * scale, angle: Math.atan2(dy, dx), radius }
+}
+
 // An outlined chevron shows direction only. Never clamp the measured
 // position itself, since projection and picking share the same geometry.
-function ballDirection(ctx, c, ball) {
+function ballDirection(ctx, c, ball, measuredTennis) {
   const { x, y, angle, radius: r } = c.ballEdge
   const tint = c.sport === 'tennis' ? '#ecff64' : '#ffab44'
   ctx.save()
   ctx.translate(x, y)
   ctx.rotate(angle)
+  if (measuredTennis && c.ballUncertain) {
+    const tip = [{ x: -r * 0.4, y: -r * 0.7 }, { x: r * 0.48, y: 0 }, { x: -r * 0.4, y: r * 0.7 }]
+    line(ctx, tip, ink, r * 0.92)
+    line(ctx, tip, tint, r * 0.49)
+    ctx.restore()
+    return
+  }
   circle(ctx, { x: 0, y: 0 }, r, '#09202fe8')
   if (ball.estimated || c.ballUncertain) ctx.setLineDash([r * 0.48, r * 0.34])
   circle(ctx, { x: 0, y: 0 }, r, null, tint, r * 0.14)
@@ -971,12 +1027,20 @@ function ballDirection(ctx, c, ball) {
   ctx.restore()
 }
 
-function ballDot(ctx, c, ball, r, projection) {
+function ballDot(ctx, c, ball, r, projection, measuredTennis = false) {
   if (c.screen ? !onScreen(ball) : !located(ball)) return
   const p = projection ?? c.place(ball)
   if (p.x < 1 || p.x > c.width || p.y < 1 || p.y > c.height) return
   const tennis = c.sport === 'tennis'
-  const radius = r * (tennis ? 0.41 : 0.52)
+  const radius = Math.max(r * (tennis ? 0.41 : 0.52), measuredTennis ? c.width * 0.016 : 0)
+  if (measuredTennis && ball.estimated) {
+    ctx.save()
+    ctx.globalAlpha = ball.opacity ?? 1
+    circle(ctx, p, radius * 1.48, ink)
+    circle(ctx, p, radius, null, '#edff67', radius * 0.54)
+    ctx.restore()
+    return
+  }
   if (ball.estimated || c.ballUncertain) {
     ctx.save()
     ctx.globalAlpha = .84 * (ball.opacity ?? 1)
@@ -1217,6 +1281,9 @@ export function renderCourt(canvas, history, t, options = {}) {
     basketballCoordinateHeight(ball) === undefined
   const visual = invalidHeight ? { ...view, frame: { ...f, ball: { ...ball, z: undefined } } } : view
   const c = spatial ? perspective(sport, w, h, visual, options) : chart(sport, w, h)
+  const measuredTennis = spatial && c.playback && sport === 'tennis' && history.record.source !== 'demo' &&
+    options.compare === undefined && !options.design && !options.place && !decision && f.status === 'play'
+  if (measuredTennis) tennisBearing(c, ball)
   const focus = options.focus,
     side = options.side || 'A'
   const selected = f.players.find((o) => o.id === focus)
@@ -1343,6 +1410,10 @@ export function renderCourt(canvas, history, t, options = {}) {
       }
       if (q.estimated) continue
       const isBall = q.id === 'ball'
+      if (isBall && measuredTennis) {
+        paintMeasuredTennisTrail(ctx, c, view, history.frames)
+        continue
+      }
       let samples = isBall && view.track
         ? view.track
         : trail(history.frames, index, q.id, isBall ? 0.85 : focus ? 3.5 : 1.05)
@@ -1394,12 +1465,12 @@ export function renderCourt(canvas, history, t, options = {}) {
       ctx.restore()
     }
     const point = arenaPlay(ctx, c, view, paths, history, focus, options.smooth === false)
-    if (c.ballEdge) ballDirection(ctx, c, f.ball)
+    if (c.ballEdge) ballDirection(ctx, c, f.ball, measuredTennis)
     else if (point) {
       const size = c.playback
         ? Math.max(5.6, c.width * 0.022, point.k * 0.51)
         : Math.max(c.width * 0.015, point.k * 0.457)
-      ballDot(ctx, c, f.ball, size, point)
+      ballDot(ctx, c, f.ball, size, point, measuredTennis)
     }
   } else if (f.status === 'play') {
     for (const p of courtOrder(f.players))
