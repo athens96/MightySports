@@ -82,7 +82,7 @@
             <svg aria-hidden="true"><use href="#i-folder" /></svg>녹화 파일 열기
           </button>
           <button id="shareScreen" hidden>
-            <svg aria-hidden="true"><use href="#i-share" /></svg>화면 공유
+            <svg aria-hidden="true"><use href="#i-share" /></svg>중계 창 연결
           </button>
         </div>
       </div>
@@ -146,8 +146,9 @@
           <div class="monitor" id="monitor">
             <div class="image" id="image">
               <video id="video" muted playsinline preload="auto" aria-label="경기 영상"></video>
-              <canvas id="shareMotion" aria-label="관전 중인 공유 영상" hidden></canvas>
-              <canvas id="liveFrame" aria-label="분석을 마친 공유 화면 표본" hidden></canvas>
+              <div id="shareLive" aria-label="중계 원본" hidden></div>
+              <canvas id="shareMotion" aria-label="분석 시점에 맞춘 중계 영상" hidden></canvas>
+              <canvas id="liveFrame" aria-label="분석을 마친 중계 표본" hidden></canvas>
               <canvas id="overlay" aria-label="선수와 공 추적 표시"></canvas>
               <canvas
                 id="footZoom"

@@ -13,28 +13,37 @@ export function selection(a, b) {
 }
 const whole = [0, 0, 1, 1]
 const local = { 'X-Soccer-Local': '1' }
-export async function chooseShare(video, devices = navigator.mediaDevices, sound = { audio: false }) {
-  if (!devices?.getDisplayMedia) throw Error('화면 공유를 지원하는 브라우저에서 로컬 주소를 열어 주세요.')
+export async function chooseShare(video, devices = navigator.mediaDevices, sound = { audio: false }, signal) {
+  if (!devices?.getDisplayMedia) throw Error('중계 창 연결을 지원하는 브라우저에서 로컬 주소를 열어 주세요.')
   let stream
   try {
     stream = await devices.getDisplayMedia({
-      video: { width: { ideal: 1920 }, frameRate: { ideal: 30, max: 30 } },
+      video: true,
       ...sound,
       selfBrowserSurface: 'exclude',
       monitorTypeSurfaces: 'exclude'
     })
+    signal?.throwIfAborted()
     video.muted = true
     video.playsInline = true
     video.srcObject = stream
-    await video.play()
+    const cancel = () => { video.srcObject = null }
+    signal?.addEventListener('abort', cancel, { once: true })
+    try {
+      await video.play()
+      signal?.throwIfAborted()
+    } finally {
+      signal?.removeEventListener('abort', cancel)
+    }
+    if (stream.getVideoTracks()[0]?.readyState === 'ended') throw Error('ended')
     return new ScreenSource(stream, video)
   } catch (err) {
     if (stream) {
       for (const track of stream.getTracks()) track.stop()
       video.srcObject = null
     }
-    if (err.name === 'NotAllowedError') throw Error('화면 선택을 취소했거나 공유가 허용되지 않았습니다.')
-    throw Error('화면을 열 수 없습니다. 선택한 탭과 브라우저의 공유 상태를 확인하세요.')
+    if (err.name === 'NotAllowedError') throw Error('화면 선택을 취소했거나 연결이 허용되지 않았습니다.')
+    throw Error('화면을 열 수 없습니다. 선택한 탭과 브라우저의 연결 상태를 확인하세요.')
   }
 }
 
@@ -71,10 +80,45 @@ export class ScreenSource {
     clearInterval(this.timer)
     clearInterval(this.ping)
     for (const track of this.stream.getTracks()) track.stop()
+    if (this.viewport) {
+      this.track.removeEventListener('mute', this.syncVisibility)
+      this.track.removeEventListener('unmute', this.syncVisibility)
+      this.viewport.hidden = true
+      this.video.remove()
+      this.viewport = null
+    }
     this.video.srcObject = null
     this.stopFilm()
     this.recent.clear()
     if (this.canvas) this.canvas.width = 0
+  }
+  // Keep a single muted decoder for playback and sampling. The crop is
+  // relative to the source, so it follows window and monitor resizes.
+  mount(viewport) {
+    const { video, track, rect: [x, y, w, h] } = this
+    viewport.hidden = true
+    this.viewport = viewport
+    video.disablePictureInPicture = true
+    video.disableRemotePlayback = true
+    Object.assign(video.style, {
+      width: 100 / w + '%',
+      height: 100 / h + '%',
+      left: -100 * x / w + '%',
+      top: -100 * y / h + '%'
+    })
+    this.syncVisibility = () => { video.hidden = track.muted }
+    track.addEventListener('mute', this.syncVisibility)
+    track.addEventListener('unmute', this.syncVisibility)
+    this.syncVisibility()
+    viewport.replaceChildren(video)
+  }
+  displayLive(enabled) {
+    if (!this.viewport) return
+    if (enabled) {
+      this.stopFilm()
+      this.seeking = null
+    }
+    this.viewport.hidden = !enabled
   }
   crop(rect = whole) {
     if (
@@ -90,7 +134,7 @@ export class ScreenSource {
     return size
   }
   async start(request, cfg, onEnd) {
-    if (!this.alive) throw Error('공유가 끝났습니다. 탭을 다시 선택하세요.')
+    if (!this.alive) throw Error('연결이 끝났습니다. 탭을 다시 선택하세요.')
     const canvas = this.video.ownerDocument.createElement('canvas')
     const [width, height] = this.crop(this.rect)
     canvas.width = width
@@ -112,7 +156,7 @@ export class ScreenSource {
     this.url = '/api/current/' + this.id + '/'
     if (!this.alive) {
       await request(this.url + 'stop', { method: 'POST', headers: local })
-      throw Error('분석을 시작하기 전에 화면 공유가 끝났습니다.')
+      throw Error('분석을 시작하기 전에 중계 창 연결이 끝났습니다.')
     }
     this.onEnd = onEnd
     this.begin = performance.now()
@@ -136,14 +180,14 @@ export class ScreenSource {
       if (res.phase === 'stopping') return this.release()
       if (this.control===version && this.paused!==(res.phase==='paused')) this.paused=res.phase==='paused'
     } catch {
-      if (this.control===version) this.end('공유 서버 연결이 끊겨 수집을 멈췄습니다.')
+      if (this.control===version) this.end('분석 서버 연결이 끊겨 수집을 멈췄습니다.')
     }
   }
   async sample() {
     if (this.pending || this.paused || !this.alive || this.video.readyState < 2 || this.track.muted) return
     const tick = this.cursor()
     if (tick <= this.last) return
-    if (tick >= 28800 * this.fps - 1) return this.end('공유 입력의 최대 분석 시간에 도달했습니다.')
+    if (tick >= 28800 * this.fps - 1) return this.end('중계 입력의 최대 분석 시간에 도달했습니다.')
     this.pending = true
     const version=this.control
     const v = this.video
@@ -189,12 +233,10 @@ export class ScreenSource {
       const position = timeline()
       if (!position) return this.stopFilm()
       const ready = film.time != null
-      const previewing = !!film.previewing
       let at
       try {
         const now=(milliseconds - this.begin) / 1000
-        if(position.preview)film.preview(now)
-        else at = film.step(now, position.head, position.floor)
+        at = film.step(now, position.head, position.floor)
       } catch {
         this.filmFailed = true
         this.stopFilm()
@@ -204,7 +246,7 @@ export class ScreenSource {
       if (at != null) {
         this.seeking = null
         present(at)
-      } else if ((ready && film.time == null) || previewing!==!!film.previewing) present(null)
+      } else if (ready && film.time == null) present(null)
       if (this.film === film) film.token = requestAnimationFrame(advance)
     }
     film.token = requestAnimationFrame(advance)
@@ -273,7 +315,6 @@ export class ScreenFilm {
     if (this.screen.width) this.screen.width = 0
     this.cursor = this.time = null
     this.last = -Infinity
-    this.previewing = false
   }
   capture(now, delay) {
     // A slow detector can fall behind a queue of full-rate frames.
@@ -338,19 +379,7 @@ export class ScreenFilm {
         height
       )
   }
-  // Direct display during an explicit pause. No image enters the analysis
-  // buffer and there is no playhead for labels to attach to.
-  preview(now) {
-    const s=this.source
-    if(!s.paused || !s.alive || s.track.muted || s.video.readyState<2 || this.stopped)return this.clear()
-    if(!this.previewing)this.clear()
-    if(now-this.last<1/32)return
-    this.copyImage(this.screen)
-    this.previewing=true
-    this.last=now
-  }
   step(now, head, floor = -Infinity) {
-    if(this.previewing)this.clear()
     const { source, screen, frames } = this
     if (this.head !== head) {
       this.head = head
@@ -442,9 +471,9 @@ export function preview(source, canvas, describe) {
   function set(rect) {
     try {
       const size = source.crop(rect)
-      describe('선택한 영역 · ' + size.join(' × '))
+      describe('분석 표본 · ' + size.join(' × '), true)
     } catch (err) {
-      describe(err.message)
+      describe(err.message, false)
     }
     paint(source.rect)
   }
@@ -504,9 +533,9 @@ export function screenHealth() {
     }
     const age=Math.max(0,at-t).toFixed(1)
     const label=delayed?'분석 지연':gaps?'최근 공백':reduced.size?'보조 분석 조절':''
-    const source='공유 · '+age+'초 전'
-    const detail=['공유 화면보다 약 '+age+'초 늦게 보고 있어요.',
-      delayed?'분석이 밀려 있어요. 선수와 공은 보고 있는 시점에 맞춰 표시해요.':'',
+    const source=sample.direct ? '중계 원본' : '중계 · '+age+'초 전'
+    const detail=[sample.direct ? '원본 영상보다 분석이 약 '+age+'초 늦어요.' : '중계 화면보다 약 '+age+'초 늦게 보고 있어요.',
+      delayed && !sample.direct?'분석이 밀려 있어요. 선수와 공은 보고 있는 시점에 맞춰 표시해요.':'',
       gaps?`최근 5초 안에 ${gaps}장이 비어 있어요. 비어 있는 구간에는 움직임을 추정하지 않아요.`:'',
       reduced.size?`최근 5초 중 ${limited}장은 ${[...reduced].join(' · ')} 검사를 일부 줄였어요.`:'']
       .filter(Boolean).join(' ')

@@ -51,6 +51,7 @@ test('화면 선택은 사용자 입력에서만 이루어지고 소리나 모�
   t.after(() => src.release())
   assert.equal(calls.length, 1)
   assert.equal(calls[0].audio, false)
+  assert.equal(calls[0].video, true)
   assert.equal(calls[0].monitorTypeSurfaces, 'exclude')
   assert.equal(calls[0].selfBrowserSurface, 'exclude')
   assert.equal(actions.length, 0)
@@ -163,6 +164,27 @@ test('사용자 취소, 미지원 환경, 미리보기 실패 시 전송하지 �
   }
   await assert.rejects(chooseShare(video, devices), /열 수 없/)
   assert.equal(track.stopped, true)
+})
+
+test('대화상자를 닫은 뒤 도착한 선택 결과와 종료된 영상은 음성 트랙까지 해제한다', async () => {
+  for (const cancelled of [true, false]) {
+    const { video, track } = fixture()
+    const controller = new AbortController()
+    let stopped = 0
+    const sound = { stop: () => stopped++ }
+    const devices = {
+      async getDisplayMedia() {
+        return { getTracks: () => [track, sound], getVideoTracks: () => [track] }
+      }
+    }
+    const pending = chooseShare(video, devices, { audio: true }, controller.signal)
+    if (cancelled) controller.abort()
+    else track.readyState = 'ended'
+    await assert.rejects(pending)
+    assert.equal(video.srcObject, null)
+    assert.equal(track.stopped, true)
+    assert.equal(stopped, 1)
+  }
 })
 
 function filmFixture() {
@@ -404,41 +426,44 @@ test('분석이 계속 진행 중이면 3초 넘는 처리 지연과 한꺼번�
   }
 })
 
-test('분석을 멈춘 동안에는 선택한 범위를 그대로 비추고, 재개하면 분석과 맞춘 영상만 다시 표시한다',async()=>{
- const {devices,screen,video,track,samples}=filmFixture()
- const {ScreenFilm}=await import('../web/screen.mjs')
- const source=await chooseShare(video,devices)
- source.crop([.2,.3,.6,.5])
- const film=source.film=new ScreenFilm(source,screen)
- for(let i=1;i<45;i++)film.step(video.time=i/30,i/30)
- assert.ok(film.time>0)
- source.paused=true
- const expected=samples.at(-1)
- for(let i=45;i<125;i++){
-   video.time=i/30
-   film.preview(video.time)
-   assert.equal(film.time,null)
-   assert.equal(film.frames.length,0)
-   assert.ok(film.previewing)
-   assert.equal(screen.time,video.time)
-   assert.deepEqual(samples.at(-1),expected)
- }
- track.muted=true
- film.preview(4.2)
- assert.ok(!film.previewing)
- assert.equal(screen.width,0)
- track.muted=false
- film.preview(4.3)
- source.paused=false
- film.step(video.time=4.4,4.3)
- assert.ok(!film.previewing)
- assert.equal(film.time,null)
- assert.equal(screen.width,0)
- for(let i=135;i<180;i++)film.step(video.time=i/30,i/30-.25)
- assert.ok(film.time>=4.4)
- assert.equal(film.time,screen.time)
- source.release()
- assert.equal(screen.width,0)
+test('원본으로 전환하면 지연 버퍼를 비우고 선택한 영역만 같은 비디오로 재생한다', async () => {
+  const { devices, screen, video, track, samples } = filmFixture()
+  const { ScreenFilm } = await import('../web/screen.mjs')
+  const source = await chooseShare(video, devices)
+  const viewport = { replaceChildren(node) { this.child = node } }
+  video.style = {}
+  video.remove = () => { viewport.child = null }
+  source.crop([0.25, 0.125, 0.5, 0.5])
+  source.mount(viewport)
+  assert.equal(viewport.hidden, true)
+  const film = source.film = new ScreenFilm(source, screen)
+  for (let i = 1; i < 45; i++) film.step(video.time = i / 30, i / 30)
+  assert.ok(film.time > 0)
+  const count = samples.length
+  source.paused = true
+  source.displayLive(true)
+  assert.equal(source.film, null)
+  assert.equal(film.frames.length, 0)
+  assert.equal(screen.width, 0)
+  assert.equal(viewport.hidden, false)
+  assert.equal(viewport.child, video)
+  assert.equal(video.srcObject, source.stream)
+  assert.equal(video.muted, true)
+  assert.deepEqual(video.style, { width: '200%', height: '200%', left: '-50%', top: '-25%' })
+  track.muted = true
+  track.dispatchEvent(new Event('mute'))
+  assert.ok(video.hidden)
+  track.muted = false
+  track.dispatchEvent(new Event('unmute'))
+  assert.ok(!video.hidden)
+  source.paused = false
+  source.displayLive(false)
+  assert.ok(viewport.hidden)
+  assert.equal(samples.length, count)
+  assert.equal(film.step(4, 3.9), undefined)
+  source.release()
+  assert.equal(viewport.child, null)
+  assert.equal(video.srcObject, null)
 })
 
 test('일시정지 중 요청한 확인이나 오래 걸린 영상 응답은 새 재개 상태를 덮지 않는다', async t=>{
@@ -500,6 +525,10 @@ test('중계 따라보기는 화면 버퍼와 분석 지연을 가르고 최근 
   const lag=sample(11.4,14.3,11.9)
   assert.equal(lag.label,'분석 지연')
   assert.match(lag.source,/2.9초 전/)
+  const live=sample(11.9,14.3,11.9,{direct:true})
+  assert.equal(live.source,'중계 원본')
+  assert.equal(live.label,'분석 지연')
+  assert.match(live.detail,/분석이 약 2.4초/)
   assert.equal(sample(12.5,14.4,13.1).label,'분석 지연')
   assert.equal(sample(13.7,14.6,14.1).label,'')
   const gap=sample(19.5,20.7,20,{lost:[0,22,25,38]})

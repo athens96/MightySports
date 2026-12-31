@@ -466,7 +466,7 @@ function liveHealth(){
   const current=sharing?.alive && !sharing.paused && follow && job?.started &&
     record?.info.source==='screen' && sharing.id===key
   return shareProgress(current?{
-    token:sharing,at:(performance.now()-sharing.begin)/1000,t:timeNow,frames:record.frames,fps:record.fps
+    token:sharing,direct:!$('shareLive').hidden,at:(performance.now()-sharing.begin)/1000,t:timeNow,frames:record.frames,fps:record.fps
   }:null)
 }
 const watch = createWatch({
@@ -474,7 +474,10 @@ const watch = createWatch({
   stage: $('monitor'),
   motion: c=>soccerMotion(record,edits,c),
   miniature: (canvas, mode, view) => watchPitch(canvas, record, edits, mode, view),
-  image: (c,p)=>({node:$('image'),point:p?p.spot:c.point}),
+  image: (c,p)=>$('shareLive').hidden ? {node:$('image'),point:p?p.spot:c.point} : null,
+  onDetectionChange: () => {
+    if (followingScreen()) paint(true)
+  },
   sport: 'soccer',
   seek: holdMoment,
   follow: () => $('followJob').click(),
@@ -572,27 +575,32 @@ document.addEventListener('keydown', (e) => {
 function describeCurrent(t, focus) {
   return describeMatch(record, edits, t, focus)
 }
-function filmTime() {
-  // Share a single bounded picture buffer across both layouts. Editing,
-  // disabling motion or pausing in the desk returns to the measured JPEG.
-  if((!watch.active && (!options.smooth || sharing?.paused || job?.phase==='paused')) ||
-      !record?.frames?.length || !follow || !job?.started ||
-      !sharing?.alive || sharing.id!==key || document.hidden)return
-  return {head:record.frames.at(-1).t,floor:timeNow,preview:!!sharing.paused}
+function followingScreen() {
+  return !!(sharing?.alive && sharing.id === key && follow && job?.started && record?.frames.length)
 }
-function updateFilm() {
+function directScreen() {
+  if (!followingScreen()) return false
+  return watch.active ? sharing.paused || !watch.detectionRequested : !$('overlayOn').checked
+}
+function filmTime() {
+  if (!followingScreen() || directScreen() || document.hidden || sharing.paused ||
+      job.phase === 'paused' || (!watch.active && !options.smooth)) return
+  return {head:record.frames.at(-1).t,floor:timeNow}
+}
+function updateFilm(direct) {
+  if (direct && $('shareLive').hidden) timeNow = record.frames.at(-1).t
+  sharing?.displayLive(direct)
   if(!filmTime()){
     sharing?.stopFilm()
     show('shareMotion',false)
     return false
   }
-  if(sharing.film?.previewing && !sharing.paused)sharing.stopFilm()
   sharing.watchFilm($('shareMotion'),filmTime,t=>{
     if(!filmTime())return
     timeNow=t??record.frames.at(-1).t
     paint(t==null || $('shareMotion').hidden)
   })
-  const visible=!!sharing.film?.previewing || sharing.film?.time!=null && sharing.film.time===timeNow
+  const visible=sharing.film?.time!=null && sharing.film.time===timeNow
   show('shareMotion',visible)
   return visible
 }
@@ -604,12 +612,13 @@ document.addEventListener('visibilitychange',()=>{
 
 function paint(force = false, pausedHere = false) {
   if (!record || (!force && Math.abs(timeNow - lastDraw) < 0.0001)) return
-  const film = updateFilm()
+  const direct = directScreen()
+  const film = updateFilm(direct)
   lastDraw = timeNow
   const t = timeNow,
     limited = showTime || !!(job?.started && follow),
     current = limited || coach.active || watch.active ? atPlayhead(edits, t) : edits,
-    f = watch.active && (film || movie) ? null : interpolate(record, current, t)
+    f = watch.active && (direct || film || movie) ? null : interpolate(record, current, t)
   clock.value = t
   const amount = (t - record.settings.start) / (record.settings.end - record.settings.start)
   $('played').style.width = Math.min(100, Math.max(0, amount * 100)) + '%'
@@ -625,9 +634,9 @@ function paint(force = false, pausedHere = false) {
   text('pCount', f?.state === 'play' ? f.p.filter((p) => p[2] !== 'ref').length + '명' : '–')
   text('ballState', ballLabel(f))
   const inset = $('footZoom')
-  const available = film ||
+  const available = direct || film ||
     (record.info.source === 'screen' && sharing?.id === key && sharing.present(f, $('liveFrame'), () => paint(true)))
-  show('liveFrame', !!available && !film)
+  show('liveFrame', !!available && !film && !direct)
   show('missing', !movie && !available)
   $('image').classList.toggle('tracking-only', !movie && !available)
   options.positionsOnly = !movie && !available
@@ -639,8 +648,11 @@ function paint(force = false, pausedHere = false) {
     pauseForChoice: !job && !sharing?.alive ? pauseForChoice : null,
     kits: (edits.kitPalette || measuredKits(record,t)) && !record.settings.colors && record.projection?.method!=='coordinates'
       ? {confirmed:!!(edits.kitConfirmed || edits.swap),confirm:confirmKits} : null,
-    pictureReady: movie ? video.readyState>=2 && !video.seeking && Math.abs(video.currentTime-t)<=.05 : !!available,
-    ballLight: movie || film ? (at,running)=>soccerLight(record,edits,at,running,film?null:video) : null,
+    pictureReady: movie ? video.readyState>=2 && !video.seeking && Math.abs(video.currentTime-t)<=.05 : !!available && !direct,
+    // Keep the ball control available while waiting for a matching picture.
+    ballLight: movie || followingScreen()
+      ? (at, running) => movie || film ? soccerLight(record, edits, at, running, film ? null : video) : null
+      : null,
     playing: moving,
     smooth: options.smooth,
     sampleAt: watch.active && moving && options.smooth ? record.frames[frameIndex(record.frames,t)]?.t : null,
@@ -650,8 +662,8 @@ function paint(force = false, pausedHere = false) {
     endLabel: !job && !clip && !playing && t>=endTime()-.006 ?
       record.info.source === 'screen' ? '수집 구간 끝' : '분석 구간 끝' : '',
     canReturn: !!(job?.started && !follow),
-    source: sharing?.paused && follow ? '분석 멈춤' : film ? '공유 · '+Math.max(0,(performance.now()-sharing.begin)/1000-t).toFixed(1)+'초 전' :
-      job?.started && follow ? (record.info.source === 'screen' ? '공유 분석' : '분석 중')
+    source: sharing?.paused && follow ? '분석 멈춤' : direct ? '중계 원본' : film ? '중계 · '+Math.max(0,(performance.now()-sharing.begin)/1000-t).toFixed(1)+'초 전' :
+      job?.started && follow ? (record.info.source === 'screen' ? '중계 분석' : '분석 중')
       : isExercise(key) ? '모의 훈련' : ['demo', 'kick'].includes(key) ? '예시 영상' : '다시보기',
     force, pausedHere
   })
@@ -2650,37 +2662,39 @@ function newMatch(initialFile = null, voiceExample = false, watchWhenReady = fal
 }
 on('start', () => newMatch())
 
-function shareScreen(watchWhenReady = false) {
+function shareScreen(watchWhenReady = true) {
   if (job || preparing || offline) return
   stop()
-  let source = null
+  let source = null, valid = false
+  const lifetime = new AbortController()
   editor(
-    watchWhenReady === true ? '중계로 관전' : '축구 중계 화면 공유',
+    '중계 창 연결',
     `
     <section class="sv-setup-scene" aria-label="경기 화면">
       <div class="sv-setup-title"><h3>경기 화면</h3></div>
       <div class="sv-connect">
-        <b>경기 화면을 연결하세요</b>
-        <p>재생이 허용된 경기 화면을 선택하세요. 중계 자막은 탭 소리를 함께 공유할 때 사용할 수 있습니다.</p>
+        <b>OTT나 YouTube가 재생 중인 탭 또는 창을 선택하세요</b>
+        <p>보호된 영상은 검게 보일 수 있습니다. 음성 자막을 원하면 연결 전에 언어를 고르고 브라우저에서 탭 오디오 공유를 허용하세요.</p>
         <div class="row">
-          <button type="button" id="chooseShare" class="sv-connect-action">공유할 화면 선택</button>
+          <button type="button" id="chooseShare" class="sv-connect-action">중계 창 연결</button>
           <button type="button" id="allShare" hidden>영역 초기화</button>
         </div>
       </div>
       <canvas id="shareCrop" aria-label="분석할 경기 영역 드래그" hidden></canvas>
       <div class="sv-setup-body">
-        <small id="shareHelp">보호된 영상은 검은 화면으로 보일 수 있습니다. 미리보기에서 경기 영역을 드래그하세요.</small>
+        <small id="shareHelp">연결 후 미리보기에서 관전할 영역을 드래그할 수 있습니다.</small>
       </div>
     </section>
     <section id="matchSettings" class="sv-setup-controls" aria-label="축구 경기 준비">
       <div class="sv-setup-title"><h3 id="setupTitle">분석 준비</h3></div>
       <div id="voiceSetup"></div>
+      <small>시작하면 선택한 영역을 분석해 경기 기록을 저장합니다. 원본 영상과 소리는 녹화하지 않습니다. 확정 자막은 기록에 포함됩니다.</small>
       <details id="setupMore" class="sv-setup-more"><summary>분석 설정</summary><div class="sv-setup-list">
       <div class="grid">
         <label>홈팀 · 왼쪽 점수<input name="home" maxlength="45" placeholder="자막에서 탐색"></label>
         <label>원정팀 · 오른쪽 점수<input name="away" maxlength="45" placeholder="자막에서 탐색"></label>
       </div>
-      <label>처리 속도<select name="mode">
+      <label>분석 표본 속도<select name="mode">
         <option value="fast">빠르게 · 초당 4장</option>
         <option value="standard" selected>표준 · 초당 6장</option>
         <option value="detail">정밀 · 초당 10장</option>
@@ -2689,12 +2703,13 @@ function shareScreen(watchWhenReady = false) {
       <label class="check"><input type="checkbox" name="ocr" checked>점수판과 득점 자막 읽기</label>
       <label class="check"><input type="checkbox" name="shirts">등번호 후보 찾기</label>
       <label class="check"><input id="watchAtStart" type="checkbox" name="watchAtStart" ${watchWhenReady===true?'checked':''}>준비되면 전체창으로 관전</label>
-      <small>분석 창을 보이게 두세요. 지연되거나 멈춘 구간은 공백으로 남습니다. 원본 화면과 소리는 녹화하지 않습니다. 확정 자막은 경기 기록에 보관할 수 있습니다.</small>
+      <small>분석 창을 보이게 두세요. 지연되거나 멈춘 구간은 공백으로 남습니다.</small>
       </div></details>
     </section>`,
     '분석 시작',
     async (d) => {
-      if (!source?.alive) throw Error('먼저 공유할 탭을 선택하세요.')
+      if (button.disabled) return false
+      if (!valid || !source?.alive) throw Error('먼저 중계 창을 연결하고 영역을 확인하세요.')
       if (d.home.trim() && d.home.trim() === d.away.trim()) throw Error('두 팀 이름을 다르게 입력하세요.')
       const input = source
       const cfg = {
@@ -2705,14 +2720,24 @@ function shareScreen(watchWhenReady = false) {
         ocr: !!d.ocr,
         shirts: !!d.shirts
       }
-      const id = await input.start(request, cfg, (message) => {
-        if (message) notice(message)
-        if (job?.id === input.id) signal('stop')
-      })
+      button.disabled = true
+      area.inert = $('allShare').disabled = true
+      let id
+      try {
+        id = await input.start(request, cfg, (message) => {
+          if (message) notice(message)
+          if (job?.id === input.id) signal('stop')
+        })
+      } catch (err) {
+        button.disabled = area.inert = false
+        if (button.isConnected) $('allShare').disabled = false
+        throw err
+      }
+      input.mount($('shareLive'))
       sharing = input
       pendingShare = null
       source = null
-      monitor(id, '공유한 축구 중계', null, !!d.watchAtStart, audio.settings())
+      monitor(id, '축구 중계', null, !!d.watchAtStart, audio.settings())
       bindAudio(null, id)
       watch.audio.begin(audio.settings())
     }
@@ -2725,30 +2750,33 @@ function shareScreen(watchWhenReady = false) {
   submit.disabled = true
   button.onclick = async () => {
     if (!button.isConnected || button.disabled) return
-    button.disabled = true
+    button.disabled = submit.disabled = true
     show('formError', false)
     try {
-      const input = await chooseShare(document.createElement('video'), navigator.mediaDevices, audio.capture())
+      const input = await chooseShare(document.createElement('video'), navigator.mediaDevices, audio.capture(), lifetime.signal)
       if (!dialog.open || !button.isConnected) return input.release()
       source?.release()
+      valid = false
       pendingShare = source = input
       audio.stream(input.stream)
       input.onEnd = () => {
         if (!button.isConnected || source !== input) return
         submit.disabled = true
-        text('shareHelp', '공유가 종료됐습니다. 탭을 다시 선택하세요.')
+        text('shareHelp', '연결이 종료됐습니다. 중계 창을 다시 선택하세요.')
+        area.width = 0
         show('shareCrop', false)
         show('allShare', false)
         pendingShare = source = null
         audio.stream(null)
       }
-      const reset = sharePreview(input, area, (n) =>
-        text('shareHelp', n + ' · 경기 영상 부분을 드래그하면 해당 영역만 분석합니다.')
-      )
+      const reset = sharePreview(input, area, (n, ok) => {
+        valid = ok
+        submit.disabled = !valid
+        text('shareHelp', n + ' · 드래그한 영역만 관전하고 분석합니다.')
+      })
       $('allShare').onclick = reset
       show('allShare', true)
       show('shareCrop', true)
-      submit.disabled = !input.alive
     } catch (err) {
       if (dialog.open && button.isConnected) {
         text('formError', err.message)
@@ -2756,20 +2784,24 @@ function shareScreen(watchWhenReady = false) {
       }
     } finally {
       button.disabled = false
+      submit.disabled = !source?.alive || !valid
     }
   }
   dialog.addEventListener(
     'close',
     () => {
+      lifetime.abort()
       if (pendingShare === source) pendingShare = null
       source?.release()
+      area.onpointerdown = area.onpointermove = area.onpointerup = area.onpointercancel = null
       area.width = 0
+      if (button.isConnected) $('allShare').onclick = null
     },
     { once: true }
   )
 }
 show('shareScreen', !offline)
-on('shareScreen', shareScreen)
+on('shareScreen', () => shareScreen())
 function endShare() {
   if (sharing) watch.audio.endLive()
   sharing?.release()
@@ -2826,7 +2858,7 @@ function monitor(id, name, file = null, watchAtStart = false, audio = null) {
   job = { id, name, file, audio, watchAtStart, control: 0, n: 0, phase: 'running', started: false, backlog: [], timings: [] }
   text('work', '분석 모델 준비 중')
   text('stage', '첫 번째 프레임을 기다리고 있습니다.')
-  text('stopJob', sharing ? '공유 종료 · 저장' : '여기까지 저장')
+  text('stopJob', sharing ? '연결 종료 · 저장' : '여기까지 저장')
   $('bar').value = 0
   poll()
 }
@@ -2884,8 +2916,8 @@ async function poll() {
           phase === 'paused'
             ? '분석 일시 정지'
             : phase === 'stopping'
-              ? '공유 기록 저장 중'
-              : '공유 화면 분석 중 · ' + time(pos)
+              ? '중계 기록 저장 중'
+              : '중계 분석 중 · ' + time(pos)
         )
         text(
           'stage',
@@ -2994,10 +3026,12 @@ async function poll() {
     }
     nextPoll = setTimeout(poll, sharing ? 320 : 1050)
   } catch (e) {
+    const wasSharing = !!sharing
     if (sharing) endShare()
     else if (task.started) watch.audio.cancelFile()
     busy(false)
     job = null
+    if (wasSharing && task.started) paint(true)
     notice('작업 상태를 읽지 못했습니다. 기록 열기에서 저장 여부를 확인하세요. ' + e.message)
   }
 }
@@ -3008,6 +3042,7 @@ async function signal(name) {
   if (sharing && name === 'stop') {
     headers['X-Last-Sample'] = String(sharing.cursor())
     endShare()
+    if (task.started) paint(true)
   }
   try {
     const res = await request('/api/current/' + job.id + '/' + name, {
@@ -3020,7 +3055,7 @@ async function signal(name) {
       job.phase = res.phase
       watch.audio.pause(res.phase === 'paused')
       text('pauseJob', res.phase === 'paused' ? '다시 시작' : '일시 정지')
-      if (coach.active || watch.active) paint(true)
+      if (coach.active || watch.active || task.started) paint(true)
     }
   } catch (e) {
     notice(e.message)

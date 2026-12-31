@@ -307,6 +307,7 @@ h2 {
   max-height: 65vh;
 }
 video,
+#shareLive,
 #liveFrame,
 #shareMotion,
 #overlay,
@@ -319,6 +320,16 @@ video,
 }
 video {
   object-fit: contain;
+}
+#shareLive {
+  overflow: hidden;
+  overflow: clip;
+  pointer-events: none;
+}
+#shareLive video {
+  object-fit: fill;
+  max-width: none;
+  max-height: none;
 }
 #overlay {
   cursor: crosshair;

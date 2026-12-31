@@ -1183,8 +1183,11 @@ test('화면 공유 대화상자는 미리보기와 기록 시작을 구분하�
   click('shareScreen')
   assert.equal(choices, 0)
   assert.ok($('editor').querySelector('.sv-setup-scene').contains($('chooseShare')))
-  assert.equal($('chooseShare').textContent, '공유할 화면 선택')
+  assert.equal($('chooseShare').textContent, '중계 창 연결')
   assert.ok($('matchSettings').contains($('commit')))
+  assert.equal($('setupMore').open, false)
+  assert.equal($('commit').textContent, '관전 시작')
+  assert.match($('editor').textContent, /OTT나 YouTube/)
   assert.equal($('commit').disabled, true)
   click('chooseShare')
   await new Promise((resolve) => setTimeout(resolve, 0))
@@ -2366,7 +2369,8 @@ test('중계 관전은 전체창 안에서 현재까지의 전술만 해설하�
   assert.ok(!doc.getElementById('watchDesk').hidden)
 })
 
-for(const mode of ['default','auto','manual'])test((mode==='auto'?'첫 분석 · ':mode==='default'?'공유 영상 기본 모드 · ':'')+'공유 관전석은 분석 중인 화면에 맞춰 움직이고 이전 장면 복기에서 해제된다',async t=>{
+for (const [mode, name] of [['desk', '분석 데스크'], ['auto', '기본 관전'], ['manual', '수동 관전']])
+test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 전환한다', async t => {
  const auto=mode==='auto'
  const r=JSON.parse(read('demo.json')),id='5'.repeat(20)
  let end=1, stopped=0, phase='running', defer
@@ -2404,16 +2408,31 @@ for(const mode of ['default','auto','manual'])test((mode==='auto'?'첫 분석 ·
    return later(fn,d,...rest)
  }
  click('shareScreen')
- assert.equal($('watchAtStart').checked,false)
- if(auto) click('watchAtStart')
+ assert.equal($('watchAtStart').checked,true)
+ if(!auto) click('watchAtStart')
  click('chooseShare')
  await new Promise(resolve=>setTimeout(resolve,0))
  assert.ok($('watchBroadcast').hidden)
+ assert.equal($('shareLive').childElementCount,0)
+ const crop=$('shareCrop')
+ crop.getBoundingClientRect=()=>({left:0,top:0,width:400,height:200})
+ crop.onpointerdown({clientX:100,clientY:50})
+ crop.onpointerup({clientX:102,clientY:52})
+ assert.ok($('commit').disabled)
+ crop.onpointerdown({clientX:100,clientY:50})
+ crop.onpointerup({clientX:300,clientY:150})
+ assert.ok(!$('commit').disabled)
  await submit()
  assert.equal($('formError').textContent,'')
  assert.equal(!$('watchBroadcast').hidden,auto)
  if(mode==='manual')click('watchEnter')
- assert.equal($('watchBroadcast').hidden,mode==='default')
+ assert.equal($('watchBroadcast').hidden,mode==='desk')
+ const live=$('shareLive'), original=live.firstElementChild
+ assert.equal(original.srcObject,stream)
+ assert.equal(original.muted,true)
+ assert.equal(original.style.width,'200%')
+ assert.equal(original.style.top,'-50%')
+ assert.equal(live.hidden,mode==='desk')
  const displayed=[]
  for(let n=1;n<90;n++){
    wall=n*1000/60
@@ -2427,15 +2446,27 @@ for(const mode of ['default','auto','manual'])test((mode==='auto'?'첫 분석 ·
    }
    if(!$('shareMotion').hidden)displayed.push(+$('time').value)
  }
- assert.ok(displayed.length>48)
- assert.ok(new Set(displayed).size>16)
- assert.ok(displayed.at(-1)<=r.frames[end-1].t)
+ if(mode==='desk'){
+   assert.ok(displayed.length>48)
+   assert.ok(new Set(displayed).size>16)
+   assert.ok(displayed.at(-1)<=r.frames[end-1].t)
+ } else {
+   assert.equal(displayed.length,0)
+   assert.ok(!$('shareLive').hidden)
+   assert.ok($('overlay').hidden)
+   assert.equal(+$('time').value,r.frames[end-1].t)
+ }
  assert.ok($('liveFrame').hidden)
  assert.ok(!$('image').classList.contains('tracking-only'))
- if(mode==='default'){
+ if(mode==='desk'){
    assert.ok(!$('overlay').hidden)
    assert.equal($('watchBroadcast').hidden,true)
    assert.ok(displayed.every((t,i)=>i===0 || t>=displayed[i-1]))
+   click('overlayOn')
+   assert.ok(!live.hidden && $('shareMotion').hidden && $('overlay').hidden)
+   assert.equal($('shareMotion').width,0)
+   click('overlayOn')
+   assert.ok(live.hidden)
    click('smoothMotion')
    assert.ok($('shareMotion').hidden)
    assert.equal($('shareMotion').width,0)
@@ -2451,8 +2482,8 @@ for(const mode of ['default','auto','manual'])test((mode==='auto'?'첫 분석 ·
  assert.ok($('watchSpeech').hidden && $('watchMap').hidden)
  assert.equal(stopped,0)
  for(const [k,fn] of [...animation]){animation.delete(k);fn(wall+17)}
- assert.equal($('shareMotion').hidden,false)
- assert.ok($('shareMotion').width>0)
+ assert.ok($('shareMotion').hidden && !live.hidden)
+ assert.equal(original.srcObject,stream)
  let respond
  defer=packet=>new Promise(resolve=>respond=()=>resolve(packet))
  const slow=fetchPage()
@@ -2464,18 +2495,21 @@ for(const mode of ['default','auto','manual'])test((mode==='auto'?'첫 분석 ·
  await slow
  defer=null
  assert.match($('pauseJob').textContent,/일시 정지/)
- assert.match($('watchShare').textContent,/공유 중/)
- assert.ok($('watchSpeech').hidden)
+ assert.match($('watchShare').textContent,/공유 중|연결 중|중계/)
+ assert.ok(!live.hidden)
  assert.ok($('shareMotion').hidden)
  assert.equal($('shareMotion').width,0)
  $('time').value=.1
  $('time').dispatchEvent(event('input'))
  assert.ok($('shareMotion').hidden)
  assert.equal($('shareMotion').width,0)
+ assert.ok(live.hidden)
  assert.ok(!$('watchReturn').hidden)
  click('watchReturn')
+ assert.ok(!live.hidden)
  for(const [k,fn] of [...animation]){animation.delete(k);fn(wall+34)}
  click('watchLeave')
+ assert.ok(live.hidden)
  assert.ok($('shareMotion').hidden)
  assert.equal($('shareMotion').width,0)
  assert.equal(stopped,0)
@@ -2486,6 +2520,8 @@ for(const mode of ['default','auto','manual'])test((mode==='auto'?'첫 분석 ·
  assert.equal(phase,'stopping')
  assert.ok($('watchBroadcast').hidden)
  assert.equal(stopped,1)
+ assert.equal(original.srcObject,null)
+ assert.equal(live.childElementCount,0)
  win.dispatchEvent(new win.Event('pagehide'))
  assert.equal(stopped,1)
 })
