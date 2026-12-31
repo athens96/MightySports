@@ -116,10 +116,10 @@ export function playerMotion(rows,screen=false) {
 // The ball crosses an entire racket face or a boot in one or two pictures.
 // A modest fade can cover that interval. It cannot establish a trajectory,
 // a touch, a subsequent owner or a new position for the ball finder.
-export function ballMotion(rows,fraction,sport,screen=false) {
+export function ballMotion(rows,fraction,sport,screen=false,maxGap=.24) {
   const a=rows.at(-2), b=rows.at(-1)
   const p=a?.ball, q=b?.ball
-  if(!a || !b || !(b.time>a.time) || b.time-a.time>.24)return q
+  if(!a || !b || !(b.time>a.time) || b.time-a.time>maxGap)return q
   const expire={tennis:.09,baseball:.09,soccer:.16,basketball:.145}[sport]??.1
   const speed=screen ? 14 : {tennis:68,baseball:55,soccer:42,basketball:32}[sport]??36
   function follows(u,v) {
@@ -219,4 +219,57 @@ export function pictureClock(video) {
     return !video.seeking && video.readyState >= 2 && Math.abs(video.currentTime - time) <= 0.09
   }
   return { start, at, stop, aligned }
+}
+
+// Wall time drives presentation only. Each segment owns its received endpoints.
+// If the next sample arrives early, finish the visible segment before crossing
+// the new one. The deadline always starts at arrival, never at the old deadline.
+export function miniClock(win, canvas) {
+  let request, arrival, cursor, cadence = 0, segments = [], generation = 0
+  function cancel() {
+    generation++
+    if (request != null) win.cancelAnimationFrame(request)
+    request = null
+  }
+  function reset() {
+    cancel()
+    arrival = cursor = undefined
+    cadence = 0
+    segments = []
+  }
+  function present(time, delta, draw) {
+    const now = win.performance.now()
+    const elapsed = now - arrival
+    cancel()
+    arrival = now
+    // Already moving at video cadence, or a discontinuity. Don't delay a
+    // recorded frame that's already interpolated on the media timeline.
+    if (!(delta >= .04) || !(elapsed >= 45 || cadence > 0) || elapsed > 1150 || !win.requestAnimationFrame) {
+      cadence = 0
+      segments = []
+      cursor = time
+      return draw(1)
+    }
+    // Decay the longest recent interval to cover uneven worker responses.
+    cadence = Math.min(760, delta * 4100, Math.max(elapsed, cadence * .9))
+    // Bound backlog even if a burst arrives while animation frames stall.
+    const start = Math.max(cursor, time - .32)
+    segments.push({time, delta, draw})
+    const key = generation
+    function paint(stamp) {
+      if (key !== generation) return
+      request = null
+      if (canvas.isConnected === false) return reset()
+      const fraction = win.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 1 : unit((stamp-now)/cadence)
+      cursor = fraction === 1 ? time : mix(start,time,fraction)
+      while (segments.length > 1 && cursor >= segments[0].time) segments.shift()
+      const segment = segments[0]
+      const result = segment.draw(unit(1-(segment.time-cursor)/segment.delta))
+      if (fraction < 1) request = win.requestAnimationFrame(paint)
+      else segments = []
+      return result
+    }
+    return paint(now)
+  }
+  return {present, reset}
 }

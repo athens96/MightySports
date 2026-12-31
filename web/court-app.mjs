@@ -164,9 +164,10 @@ export function mountCourt(doc, options = {}) {
         miniCamera = null
         return null
       }
-      // Share the current tracking sample and trails, keeping only the mini camera independent.
+      // Reuse the main view at the playhead. Only the mini court samples intermediate times.
       const mini = renderCourt(canvas, s.history, t, {
-        view: visual,
+        view: t === visual.time ? visual : undefined,
+        analyzing: Boolean(s.job),
         camera: mode,
         priorCamera: smooth ? miniCamera : null,
         playback: true,

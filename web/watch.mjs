@@ -7,7 +7,7 @@ import { broadcastWait, lacking, plainCaption, plainPhase, pointedPlayer, rowNam
 import { layoutPanel, watchLayout } from './watch-layout.mjs'
 import { watchNotes } from './watch-notes.mjs'
 import { voicePanel } from './watch-voice.mjs'
-import { watchRadar, followPointed, labelOverlap, motionBoard, questionBoard, sameField, deskComparison, deskPlayers, comparisonArea, comparisonStart, routeOverlay } from './watch-map.mjs'
+import { watchScene, watchRadar, followPointed, labelOverlap, motionBoard, questionBoard, sameField, deskComparison, deskPlayers, comparisonArea, comparisonStart, routeOverlay } from './watch-map.mjs'
 
 const svg = (path) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`
 const stand = svg('M2 13h5l3-9 4 16 3-10 2 3h3')
@@ -992,6 +992,7 @@ export function createWatch({
   let pointed = null
   const pointing = () => (pointed?.shown ? pointed : null)
   const radar = watchRadar(win, $('Canvas'), () => mini.camera === 'follow', pointing, () => mini.automatic)
+  const sceneView = watchScene(win, $('Scene'), miniature, pointing)
   const mini = miniControls($, text, sport, () => {
     radar(null, false)
     updateMap()
@@ -1339,6 +1340,7 @@ export function createWatch({
     stage.removeEventListener('dblclick', videoDoubleClick)
     player.removeEventListener('pointerdown',outsideSettings)
     player.removeEventListener('focusin',outsideSettings)
+    sceneView.reset()
     radar(null,false)
     for(const type of gestures)player.removeEventListener(type,wakeControls)
     measured?.disconnect()
@@ -2034,6 +2036,7 @@ export function createWatch({
     memories.clear()
     overlayCue = null
     lastMap = null
+    sceneView.reset()
     radar(null, false)
     wrapKey = ''
     $('WrapList').replaceChildren()
@@ -2552,7 +2555,7 @@ export function createWatch({
   }
   function updateMap() {
     const cue = current || {}
-    const playing = Boolean(source?.options.playing)
+    const playing = Boolean(source?.options.playing && !source.options.endLabel && !doc.hidden && !suspended)
     const visible = active && showMap && !bare
     // When explaining raw image positions, the annotated frame stays
     // labelled with its own time. Never attach these marks to a later picture.
@@ -2577,12 +2580,15 @@ export function createWatch({
         : null
     // Team counts can fail for one detector sample on a calibrated pitch.
     // Age the last real observation, never the last animation or held draw.
-    const field = lastMap?.board?.observedBoard ?? lastMap?.board
+    const field = lastMap?.board
+    const observedAt = field?.time ?? lastMap?.t
     const teamWait = mini.automatic && cue.sport === 'soccer' && cue.wait === '팀 구분 확인 중'
     const hold =
       visible &&
       playing &&
       cue.soft &&
+      !cue.gapped && !lastMap?.gapped && cue.revision === lastMap?.revision &&
+      !cue.leadIn && !cue.delayed && !lastMap?.obscured && !lastMap?.leadIn && !lastMap?.delayed &&
       !cue.obscured &&
       !cue.board &&
       lastMap?.board.players?.length &&
@@ -2590,13 +2596,12 @@ export function createWatch({
       cue.period === lastMap.period &&
       cue.t >= lastMap.t &&
       (teamWait
-        ? cue.scene != null && cue.revision === lastMap.revision && !cue.gapped && !lastMap.gapped &&
-          !cue.leadIn && !cue.delayed && !lastMap.obscured && !lastMap.leadIn && !lastMap.delayed && !suspended &&
+        ? cue.scene != null &&
           !field.screen && !field.relative && !field.fromProjection &&
           field.size[0] === 105 && field.size[1] === 68 &&
           field.time <= cue.t && source.t >= cue.t && source.t - field.time <= .34 &&
           field.players.some(p => !p.estimated && !p.outside)
-        : cue.t - lastMap.t <= 0.24)
+        : source.t >= observedAt && source.t - observedAt <= .26)
     const keepPitch = hold && teamWait
     const map = $('Map')
     // A mini camera reads the same media clock, independently of the speech
@@ -2610,17 +2615,17 @@ export function createWatch({
       miniature &&
       source &&
       (mode !== 'flat' || !cue.board || sport === 'baseball') &&
-      miniature($('Scene'), mode, {
+      sceneView.show(mode, {
         t: source.t,
         cue,
         playing,
         focus,
-        pointed: pointing(),
         smooth:
           playing &&
           source.options.smooth !== false &&
           !win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       })
+    if (!sceneCaption) sceneView.reset()
     const shownBoard = hold ? lastMap.board : cue.board
     const cropped = !sceneCaption && mode === 'follow' && !!shownBoard?.screen
     const fallback = !sceneCaption && !cropped && mode !== 'flat'
@@ -2640,7 +2645,9 @@ export function createWatch({
     if ($('Canvas').getAttribute('aria-label') !== title) $('Canvas').setAttribute('aria-label', title)
     displayDirection('MapDirection', !map.hidden && !hold ? cue : null, focus || 'H', true)
     if (sceneCaption) {
-      lastMap = null
+      // Keep the original field available for a short drop during a view
+      // switch. Neither the perspective frame nor its display time is evidence.
+      lastMap = cue.board && sport !== 'baseball' ? cue : null
       radar(null, false)
       mapCaption(reviewingGoal ? '현재 영상 · ' + stamp(source.t) : sceneCaption)
       return
@@ -2658,16 +2665,17 @@ export function createWatch({
       return
     }
     if (hold) {
-      const { players, size, screen, diamond, foul } = lastMap.board
+      const { players, size, screen, diamond, foul } = field
       const still = keepPitch
         ? {size: field.size, players: field.players.filter(p => !p.estimated && !p.outside)}
         : {players, size, screen, diamond, foul}
-      radar({ ...lastMap, board: still }, false, false, keepPitch)
+      radar({ ...lastMap, board: still }, false, false, true)
       mapCaption(fallback ? '직전 위치 · 2D' : '직전 선수 위치')
     } else {
       const board = playing && source?.options.liveMap?.(cue)
-      lastMap = board ? { ...cue, board } : cue
-      radar(lastMap, !board && playing && source?.options.smooth !== false)
+      lastMap = board?.observedBoard ? { ...cue, board: board.observedBoard } : cue
+      const smooth = playing && source?.options.smooth !== false && (!board || !!board.observedBoard)
+      radar(board ? { ...cue, board } : cue, smooth)
       mapCaption(
         cropped || fallback
           ? title
@@ -2765,8 +2773,7 @@ export function createWatch({
       if (
         active &&
         showMap &&
-        (options.liveMap || (miniature && (mini.camera !== 'flat' || sport === 'baseball'))) &&
-        t !== lastTime
+        (options.liveMap || (t !== lastTime && miniature && (mini.camera !== 'flat' || sport === 'baseball')))
       )
         updateMap()
       return

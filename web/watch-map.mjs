@@ -1,4 +1,4 @@
-import { ballMotion, memory, playerMotion, visibleRoster, courtOrder } from './watch-motion.mjs'
+import { miniClock, ballMotion, memory, playerMotion, visibleRoster, courtOrder } from './watch-motion.mjs'
 
 function measuredGap(board) {
   const m=board.measure
@@ -445,18 +445,20 @@ const pointOK = p => Array.isArray(p) && p.length===2 && p.every(Number.isFinite
 const gap = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1])
 const lerp = (a,b,u) => [a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u]
 
-export function frameGap(from,to) {
+// Four samples per second plus ten milliseconds for timestamp rounding.
+const miniGap = .26
+export function frameGap(from,to,limit=.24) {
   const a=from?.board, b=to?.board
   if(!sameCamera(from,to))return 0
   if (from.gapped || to.gapped || from.obscured || to.obscured || to.t < from.t) return 0
   const elapsed=(b.time ?? to.t)-(a.time ?? from.t)
-  return elapsed>0 && elapsed<=.24 ? elapsed : 0
+  return elapsed>0 && elapsed<=limit ? elapsed : 0
 }
 
 // Smooth the short interval between two *received* observations. Never
 // extrapolate a lost dot or interpolate a reassigned tracker, cut or zoom.
-export function tweenWatchMap(from,to,fraction) {
-  const seconds=frameGap(from,to), b=to?.board
+export function tweenWatchMap(from,to,fraction,limit=.24) {
+  const seconds=frameGap(from,to,limit), b=to?.board
   if (!seconds || fraction>=1 || !Number.isFinite(fraction)) return b
   const u=Math.max(0,fraction), a=from.board
   const index=new Map()
@@ -466,18 +468,30 @@ export function tweenWatchMap(from,to,fraction) {
   const players=(b.players || []).map(p=>{
     const prev=index.get(p.id)
     if (!prev || prev.side!==p.side || prev.label!==p.label || prev.unstable || p.unstable ||
-        prev.corrected || p.corrected || b.players.some(q=>q!==p && q.id===p.id) || !pointOK(prev.xy) || !pointOK(p.xy) ||
+        prev.estimated || p.estimated || prev.outside || p.outside || prev.corrected || p.corrected ||
+        (b.observedBoard && (p.side==='?' || labelOverlap(b,p,a))) ||
+        b.players.some(q=>q!==p && q.id===p.id) || !pointOK(prev.xy) || !pointOK(p.xy) ||
         gap(prev.xy,p.xy) > (b.screen ? .24+seconds*5 : .75+seconds*13)) return p
     return {...p,xy:lerp(prev.xy,p.xy,u)}
   })
   const next={...b,players}
-  if (!pointOK(a.ball) || !pointOK(b.ball) || !b.trail?.length) return next
+  if (!pointOK(a.ball) || !pointOK(b.ball) || a.ballEstimated || b.ballEstimated ||
+      a.measured === false || b.measured === false || a.aerial !== b.aerial || a.ballCorrected || b.ballCorrected) return next
+  if (b.observedBoard && (b.screen || to.sport!=='soccer') && !b.trail?.some(p=>pointOK(p) && gap(a.ball,p)<.001)) {
+    const ball = ballMotion([observation(from),observation(to)],u,to.sport,!!b.screen,limit)
+    if (ball && ball.xy !== b.ball) {
+      next.ball = ball.xy
+      next.trail = []
+    }
+    return next
+  }
+  if (!b.trail?.length) return next
   const start=b.trail.findLastIndex(p=>pointOK(p) && gap(a.ball,p)<.001)
   if (start<0 || start===b.trail.length-1 || !pointOK(b.trail.at(-1)) || gap(b.ball,b.trail.at(-1))>.001) return next
   const count=b.trail.length-1-start
-  const speed={soccer:42,basketball:36,baseball:58,tennis:76}[to.sport] ?? 40
+  const speed=b.screen ? 14 : {soccer:42,basketball:36,baseball:58,tennis:76}[to.sport] ?? 40
   for(let j=start+1;j<b.trail.length;j++){
-    if (!pointOK(b.trail[j]) || gap(b.trail[j-1],b.trail[j])>1.2+seconds*speed/count) return next
+    if (!pointOK(b.trail[j]) || gap(b.trail[j-1],b.trail[j])>(b.screen ? .16 : 1.2)+seconds*speed/count) return next
   }
   const offset=u*count, left=start+Math.floor(offset)
   next.ball=lerp(b.trail[left],b.trail[left+1], offset%1)
@@ -491,7 +505,7 @@ function sameCamera(from,to) {
     from.period===to.period && from.revision===to.revision &&
     a.size[0]===b.size[0] && a.size[1]===b.size[1] && a.screen===b.screen &&
     a.registration===b.registration && a.fromProjection===b.fromProjection && (!a.aspect || !b.aspect || a.aspect===b.aspect) &&
-    a.relative===b.relative && a.period===b.period && a.segment===b.segment)
+    a.attack===b.attack && a.relative===b.relative && a.period===b.period && a.segment===b.segment)
 }
 
 function observation(c) {
@@ -506,7 +520,7 @@ export function radarStep(rows,from,to) {
   const screen=!!to.board.screen
   const move=playerMotion(rows,screen)
   return f=>{
-    const frame=tweenWatchMap(from,to,f)
+    const frame=tweenWatchMap(from,to,f,miniGap)
     const players=visibleRoster(move(f),to.board.players??[],to.board.limit)
     const next={...frame,players}
     // Keep an observed path exact (including bounces). Only use the short
@@ -553,7 +567,7 @@ export function mapFlow() {
     const b = cue?.board
     const time = b?.time ?? cue?.t
     const prev = last
-    const dt = frameGap(prev, cue)
+    const dt = frameGap(prev, cue, miniGap)
     if (!b || !Number.isFinite(cue.t) || !Number.isFinite(time) || time > cue.t + .00001 || cue.gapped || cue.obscured ||
         cue.sport === 'baseball') {
       last = null
@@ -621,7 +635,7 @@ export function pitchFraming() {
     const continuing = last && sameCamera(last, cue) && cue.t >= last.t &&
       (resumed
         ? cue.t - last.t <= .51 && b.time > last.board.time && b.time - last.board.time <= .51
-        : cue.t - last.t <= .34 && (frameGap(last, cue) || b.time === last.board.time))
+        : cue.t - last.t <= .34 && (frameGap(last, cue, miniGap) || b.time === last.board.time))
     const active = continuing && area?.live
     const wide = () => {
       last = cue
@@ -665,6 +679,43 @@ export function pitchFraming() {
   }
 }
 
+// Perspective views have their own projection and motion model. Sample that
+// model inside the received interval, without running the commentary reader.
+export function watchScene(win,canvas,miniature,pointing) {
+  const clock=miniClock(win,canvas)
+  let last, displayed
+  function reset() {
+    clock.reset()
+    last=displayed=null
+  }
+  function show(mode,view) {
+    const {cue,t,smooth}=view
+    const draw=time=>{
+      displayed=time
+      return miniature(canvas,mode,{...view,t:time,pointed:pointing()})
+    }
+    // Baseball receives a separate delayed stream from LiveScene, including
+    // new frames while the scoreboard clock stands still.
+    if(!smooth || cue.sport==='baseball' || !cue.board || cue.obscured || cue.gapped ||
+       cue.delayed || cue.leadIn || cue.scene==null) {
+      reset()
+      return draw(t)
+    }
+    const same=last && mode===last.mode && sameCamera(last.cue,cue)
+    const dt=same ? t-last.t : 0
+    if(same && dt===0 && last.cue.board.time===cue.board.time)return draw(displayed)
+    const delta=dt>0 && dt<=miniGap && frameGap(last.cue,cue,.34) ? dt : 0
+    last={cue,t,mode}
+    const caption=clock.present(t,delta,f=>draw(t-delta*(1-f)))
+    if(!caption) {
+      reset()
+      if(delta)return draw(t)
+    }
+    return caption
+  }
+  return {show,reset}
+}
+
 export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automatic=()=>true) {
   const frame=pitchFraming()
   let crop=null, held=false
@@ -676,42 +727,46 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automati
       flow, highlight, area: close ? screenCrop(cue.board) : crop, pointed: highlight ? null : pointed()
     })
   }
-  let prior=null, previousAt, scheduled=null, fixed=false
+  const clock=miniClock(win,canvas)
+  let priorCrop
+  let prior=null, previousAt, fixed=false
   let rows=[], running=false
   // The sentence can change while the picture stays the same.
   const repoint=()=>{
-    if(scheduled==null && shown && shown.id!==pointed()?.id)draw(shown.cue,shown.highlight)
+    if(shown && shown.id!==pointed()?.id)draw(shown.cue,shown.highlight)
   }
-  return function present(cue,playing,highlight=false,keepPitch=false) {
+  return function present(cue,playing,highlight=false,hold=false) {
     const camera=follow()
     if (camera!==close) {
       close=camera
       prior=null
       advance(null)
     }
-    if(prior===cue && fixed===highlight && (playing || highlight))return repoint()
+    const reduced=win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if(prior===cue && fixed && highlight)return repoint()
     const first=fixed?null:prior
-    // The HUD may receive several updates carrying the very same analysis
-    // frame. A repeated timestamp must not stop an in-flight transition.
-    if(playing && running && !highlight && sameCamera(first,cue) &&
-       Number.isFinite(cue.board.time) && cue.board.time===first.board.time && cue.t>=first.t)return repoint()
-    if(scheduled!=null)win.cancelAnimationFrame(scheduled)
-    scheduled=null
+    const continuous=playing && !reduced && !highlight && cue?.board && !cue.gapped &&
+      !cue.obscured && !cue.delayed && !cue.leadIn
+    // A repeat can change the sentence but must not restart the display clock.
+    if(continuous && running && sameCamera(first,cue) &&
+       (cue.board.time??cue.t)===(first.board.time??first.t) && cue.t>=first.t &&
+       cue.board.observedBoard?.time===first.board.observedBoard?.time)return repoint()
+    if(!continuous)clock.reset()
     const resumed=held
-    held=keepPitch
-    if (keepPitch) {
+    held=hold
+    if (hold) {
       // Only the camera survives. No held point can seed a continuation,
       // ball flight, ownership ring or an interpolated player on return.
       prior=shown=null
       rows=[]
       running=false
       flow=advance(null)
-      drawWatchMap(canvas,cue,{area:crop,flow:{runs:[],ball:[]}})
+      drawWatchMap(canvas,cue,{area:close ? screenCrop(cue.board) : crop,flow:{runs:[],ball:[]}})
       return
     }
     fixed=highlight
     prior=cue
-    running=playing && !highlight && !!cue?.board
+    running=!!continuous
     if (!cue?.board) {
       rows=[]
       flow=advance(null)
@@ -721,36 +776,45 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automati
       return
     }
     const at=win.performance.now()
-    const delta=frameGap(first,cue)
-    const elapsed=at-previousAt
-    const ms=Math.min(760,elapsed,delta*4100)
-    previousAt=at
-    const reduced=win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     const measured=cue.board.observedBoard
-    if (elapsed>1150) {
+    const before=first?.board?.observedBoard
+    const source=measured ? {...cue,board:measured} : cue
+    const stale=at-previousAt>1150
+    previousAt=at
+    if (stale || first?.board?.attack!==cue.board.attack) {
       advance(null)
       frame(null)
     }
-    const source=measured ? {...cue,board:measured} : cue
-    crop=frame(!highlight && !close && !reduced && automatic() ? source : null, resumed)
-    flow=advance(highlight ? null : measured ? {...cue,board:measured} : running ? cue : null)
-    const row=observation(cue)
-    if(!running || reduced || !delta || elapsed>1150)rows=[]
-    rows=rows.filter(r=>r.time<row.time && row.time-r.time<=memory)
-    rows.push(row)
-    if (!running || !(ms>16) || !win.requestAnimationFrame || reduced || rows.length<2) {
-      draw(cue, highlight)
-      return
+    const compatible=measured
+      ? before && sameCamera({...first,board:before},source) && measured.time>=before.time &&
+        measured.time-before.time<=.34 && cue.board.time>=measured.time && cue.board.time-measured.time<=.34
+      : !before
+    const connected=first && !stale && compatible && running && !first.leadIn && !first.delayed &&
+      cue.t-first.t<=.34
+    const delta=connected ? frameGap(first,cue,miniGap) : 0
+    const startCrop=priorCrop
+    const target=frame(!highlight && !close && !reduced && automatic() ? source : null, resumed)
+    priorCrop=target
+    const path=advance(!highlight && (measured || running) ? source : null)
+    // Live renderers have already resolved occlusions. Their display points
+    // must never enter the raw history used to infer a missing player.
+    if(!delta || measured)rows=[]
+    if(!measured) {
+      const row=observation(cue)
+      rows=rows.filter(r=>r.time<row.time && row.time-r.time<=memory)
+      rows.push(row)
     }
-    const apply=radarStep(rows,first,cue)
-    const paint=when=>{
-      if (canvas.isConnected===false || prior!==cue) return
-      scheduled=null
-      const f=Math.max(0,Math.min(1,(when-at)/ms))
-      draw({ ...cue, board: apply(f) })
-      if(f<1) scheduled=win.requestAnimationFrame(paint)
+    const apply=delta && (measured ? f=>tweenWatchMap(first,cue,f,miniGap) : radarStep(rows,first,cue))
+    const paint=f=>{
+      flow=path
+      crop=target
+      if (f<1 && startCrop && target) {
+        crop={live:true}
+        for(const key of ['scale','left','top'])crop[key]=startCrop[key]+(target[key]-startCrop[key])*f
+      }
+      draw(!apply || (f===1 && measured) ? cue : {...cue,board:apply(f)}, highlight)
     }
-    paint(at)
+    clock.present(cue.board.time??cue.t,delta,paint)
   }
 }
 

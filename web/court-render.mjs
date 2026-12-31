@@ -430,6 +430,8 @@ export function liveCourtMap(cue, visual) {
       xy,
       estimated: p.estimated,
       opacity: p.opacity,
+      ...(p.corrected ? { corrected: true } : {}),
+      ...(p.unstable ? { unstable: true } : {}),
       ...(p.outside ? { outside: true } : {})
     })
   }
@@ -447,6 +449,8 @@ export function liveCourtMap(cue, visual) {
   return {
     ...board,
     observedBoard: observed ? board : undefined,
+    attack: frame.attack,
+    ballCorrected: !!(frame.ball?.corrected || frame.ball?.unstable),
     time,
     players,
     ball,
