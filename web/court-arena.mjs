@@ -691,13 +691,15 @@ function direction(p, b, frame, ball, origin, dt) {
   return { x, y, look, speed, vx, vy, move }
 }
 
+const strideHz = 1.83
+
 function stride(p, b, frame, path, time) {
   const origin = path.find((q) => q.t >= time - 0.31)
   const { x, y, look, speed, vx, vy, move } = direction(p, b, frame, frame.ball, origin, time - origin?.t)
   const angle = Math.hypot(x, y) > 0.15 ? Math.atan2(y, x) : look
   let seed = 0
   for (const digit of p.id) seed = (seed * 31 + digit.charCodeAt(0)) % 997
-  const phase = time * 1.83 * tau + seed
+  const phase = time * strideHz * tau + seed
   return {
     vx: vx / Math.max(speed, 0.15),
     vy: vy / Math.max(speed, 0.15),
@@ -708,6 +710,35 @@ function stride(p, b, frame, path, time) {
     dx: Math.cos(angle),
     dy: Math.sin(angle),
     seed
+  }
+}
+
+// Sample a fixed interval of the visible trail. Interpolate its start so a
+// sample leaving the window doesn't snap the shoe back during a turn.
+function runningStep(path, time, dx, dy, scale, wave, width) {
+  const span = 0.25 / strideHz
+  const end = path.at(-1)
+  let i = path.length - 2
+  while (i > 0 && path[i].t > time - span) i--
+  const a = path[i]
+  const b = path[i + 1]
+  const u = time - span > a.t ? (time - span - a.t) / (b.t - a.t) : 0
+  const vx = (end.x - a.x - u * (b.x - a.x)) / span
+  const vy = (end.y - a.y - u * (b.y - a.y)) / span
+  const speed = Math.hypot(vx, vy)
+  const active = clamp((speed - 0.24) / 0.7, 0, 1)
+  // Near mid-stance the derivative of sin(phase) cancels court velocity.
+  // Flatten the speed through the plant, limiting reach at a full sprint.
+  const length = active / Math.max(scale * strideHz * tau, speed / 0.44)
+  const forward = (vx * dx + vy * dy) * length
+  const side = clamp((vx * dy - vy * dx) * length, -0.225, 0.225)
+  const reach = wave * (1 + 0.2 * wave * wave)
+  const move = clamp((speed - 0.24) / 4.4, 0, 1)
+  return {
+    travel: forward * reach,
+    // Keep the shoes apart through the inside step of a lateral shuffle.
+    spread: side * wave + Math.max(0, Math.abs(side) + 0.105 - width),
+    lift: move * (1 - 1.4 * Math.abs(side))
   }
 }
 
@@ -874,34 +905,43 @@ function playerRig(b, p, view, path, history, still, display) {
     weight * (pose.serve ? 0.22 * pose.strike - 0.11 : 0.13 * (pose.finish ?? 0) - 0.055) -
     split * 0.045 -
     bend
+  const stanceWidth = b.playback && tennis ? 0.12 : guard * 0.135
+  const width = 0.206 + stanceWidth + (mini ? 0.05 : 0) - 0.068 * move
+  const run =
+    b.playback &&
+    !still &&
+    !view.decision &&
+    path.length > 1 &&
+    runningStep(path, time, dx, dy, scale, wave, width)
+  // Blend the moving feet into the authored strike. Keep the upper body
+  // on its original rhythm so the hands and racket meet the same ball.
+  const plant = (pose.side || 0) * weight * (pose.volley ? 0.79 : 0.55)
+  const shuffleStep = run ? run.spread * (1 - weight) : slide * wave * 0.18
+  const spread =
+    stanceWidth + shuffleStep + (mini ? 0.05 : 0) + 0.14 * split + weight * (pose.serve ? -0.08 : 0.15)
   const legs = [-1, 1]
     .map((sign) => {
-      const step =
-        wave * (tennis ? move - Math.abs(slide) : forward) * sign * (1 - weight) +
-        sign * (pose.side || 0) * weight * (pose.volley ? 0.79 : 0.55)
-      const spread =
-        (b.playback && tennis ? 0.12 : guard * 0.135) +
-        slide * wave * 0.18 +
-        (mini ? 0.05 : 0) +
-        0.14 * split +
-        weight * (pose.serve ? -0.08 : 0.15)
+      const step = wave * (tennis ? move - Math.abs(slide) : forward) * sign * (1 - weight) + sign * plant
+      const leg = run ? sign * ((run.travel / 0.505) * (1 - weight) + plant) : step
       const push = sign === -pose.side ? drive : 0
+      // The recovering leg moves in the direction of travel (positive
+      // derivative), with the toe trailing the heel just after push-off.
+      const swing = run ? Math.max(0, lift * sign) * run.lift : Math.max(0, -lift * sign) * move
       const rise =
-        Math.max(0, -lift * sign) * move * (1 - weight) +
-        (pose.jump || 0) * (sign > 0 ? 0.7 : 0.32) +
-        push * (pose.serve ? 0.56 : 0.24)
+        swing * (1 - weight) + (pose.jump || 0) * (sign > 0 ? 0.7 : 0.32) + push * (pose.serve ? 0.56 : 0.24)
       const hip = pos(sign * 0.135 + sway, -0.066 * step, 0.894 + bounce)
       const bent = 0.07 + 0.255 * rise
       const knee = pos(
         sign * (0.174 + spread * 0.6 + bend * 0.29) + sway * 0.71,
-        0.116 + 0.273 * step + bent * 0.4 + bend * 0.88,
+        0.116 + 0.273 * leg + bent * 0.4 + bend * 0.88,
         0.48 + bent * 0.51 - bend * 0.32
       )
-      const foot = pos(sign * (0.206 + spread - 0.068 * move), step * 0.505 - 0.12 * rise, 0.093 + 0.305 * rise)
+      const toeRoll = run ? 0.145 * wave * sign * swing * (1 - weight) : 0
+      const foot = pos(sign * (0.206 + spread - 0.068 * move), leg * 0.505 - 0.12 * rise, 0.093 + 0.305 * rise)
       const toe = pos(
         sign * (0.223 + spread - 0.068 * move),
-        step * 0.505 + (mini ? 0.245 : 0.155) - 0.12 * rise,
-        0.069 + 0.238 * rise
+        leg * 0.505 + (mini ? 0.245 : 0.155) - 0.12 * rise,
+        0.069 + 0.238 * rise + toeRoll
       )
       const shoulder = pos(
         0.218 * sign + sway,
