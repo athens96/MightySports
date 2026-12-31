@@ -1,7 +1,7 @@
 import { platePose } from './park-pose.mjs'
 import { watchHead, watchMitt, watchShirt, watchKit } from './park-uniform.mjs'
 import { fence } from './defense-map.mjs'
-import { base, bases, mound, plateGuide, baseDetail, nearBase } from './park-scene.mjs'
+import { base, bases, mound, plateGuide, baseDetail, nearBase, watchReference } from './park-scene.mjs'
 import { pointRing } from '../../../web/watch-map.mjs'
 
 const W = 440,
@@ -702,6 +702,88 @@ function watchSample(frame) {
   return people.length || ball.length ? { ...frame, people, ball } : null
 }
 
+// A relative track has no common origin with the diamond. Give it its own
+// small, unmarked view. The main projection never depends on its extent.
+function relativeBox(project, field, mode, count) {
+  // The wider diamond in tilt leaves less room beside second base.
+  const w = mode === 'tilt' && count < 3 ? 112 : 126
+  const h = 108, pad = 7
+  const obstacles = [...field.people, ...field.ball].map((p) => {
+    const [x, y, k] = project(p.x, p.y, p.z)
+    const size = p.role ? watchSize(k, mode === 'real') : 16
+    return { x, y, width: p.role ? size * 0.72 : size, above: size * 1.35, below: size * 0.45 + 9 }
+  })
+  for (const [bx, bz] of bases) {
+    const [x, y] = project(bx, 0, bz)
+    obstacles.push({ x, y, width: 22, above: 18, below: 18, base: true })
+  }
+  // In a plate view prefer the high corner away from home even when
+  // the catcher drops out. Search other slots before covering a base.
+  const right = W - w - pad
+  const corners = mode === 'real' && project(0, 0, 0)[0] > W / 2 ? [pad, right] : [right, pad]
+  const positions = [...corners, (W - w) / 4, 3 * (W - w) / 4, (W - w) / 2]
+  let best
+  for (const y of [pad, H - h - pad, (H - h) / 2]) {
+    for (const x of positions) {
+      let hits = 0
+      for (const p of obstacles) {
+        if (p.x + p.width > x && p.x - p.width < x + w && p.y + p.below > y && p.y - p.above < y + h)
+          hits += p.base ? 1 : 10
+      }
+      if (!hits) return { x, y, w, h }
+      if (!best || hits < best.hits) best = { x, y, w, h, hits }
+    }
+  }
+  return best
+}
+
+function relativeWindow(c, project, field, local, mode, pointed) {
+  const box = relativeBox(project, field, mode, local.people.length)
+  const { x, y, w, h } = box
+  const points = [...local.people, ...local.ball]
+  const mid = (axis) => {
+    const values = points.map((p) => p[axis])
+    return 4 * Math.round((Math.min(...values) + Math.max(...values)) / 8)
+  }
+  const lens = {
+    ox: mid('x'), focus: mid('z'), angle: 0.6, elev: 0.63, distance: 360,
+    scale: 1, cx: x + w / 2, cy: y + 78, detail: 0
+  }
+  const unit = perspective(lens)
+  // Leave headroom below the caption and room for the full ball halo.
+  lens.scale = mode === 'real' ? 10 : 8
+  for (const p of points) {
+    const [u, v] = unit(p.x, p.y, p.z)
+    lens.scale = Math.min(lens.scale, (w / 2 - 23) / Math.abs(u - lens.cx), 15 / Math.abs(v - lens.cy))
+  }
+  const view = perspective(lens)
+  view.bounds = { x, y: y + 26, w, h: h - 26 }
+  setup(c)
+  c.beginPath()
+  if (c.roundRect) c.roundRect(x, y, w, h, 10)
+  else c.rect(x, y, w, h)
+  c.fillStyle = '#082b32'
+  c.fill()
+  c.strokeStyle = '#a2ffdf'
+  c.lineWidth = 2
+  c.stroke()
+  c.clip()
+  c.fillStyle = gradient(c, y + 26, y + h, '#195355', '#39836c')
+  c.fillRect(x, y + 26, w, h - 26)
+  c.fillStyle = '#ddfff8'
+  c.font = 'bold 19px "Apple SD Gothic Neo", system-ui, sans-serif'
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.fillText('상대 위치', x + w / 2, y + 13)
+  c.beginPath()
+  c.rect(x, y + 26, w, h - 26)
+  c.clip()
+  ringRole(c, view, local.people, pointed)
+  paintPlay(c, view, local, undefined, { watch: mode })
+  c.restore()
+  return box
+}
+
 const watchFields = new WeakMap()
 export function watchPark(canvas, mode, frame, pointed, options = {}) {
   const scene = watchSample(frame)
@@ -722,9 +804,18 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
     watchFields.set(canvas, park)
   }
   const flat = mode === 'flat'
-  const actors = [...scene.people, ...scene.ball.slice(-1)]
-  const relative = actors.some((p) => p.layout === 'relative')
-  const uncalibrated = !flat && actors.every((p) => p.layout === 'relative')
+  const isLocal = (p) => p.layout === 'relative'
+  const samples = [...scene.people, ...scene.ball.slice(-1)]
+  const relative = samples.some(isLocal)
+  const uncalibrated = !flat && samples.every(isLocal)
+  const mixed = !flat && relative && !uncalibrated
+  const group = (local) => ({
+    people: scene.people.filter((p) => isLocal(p) === local),
+    ball: scene.ball.filter((p) => isLocal(p) === local)
+  })
+  const field = mixed ? group(false) : scene
+  const actors = mixed ? samples.filter((p) => !isLocal(p)) : samples
+  const reference = watchReference(frame)
   const smooth = !flat && options.playing !== false && (options.smooth ?? scene.smooth)
   const elapsed = scene.ms - park.ms
   const continuing =
@@ -732,17 +823,21 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
     park.smooth &&
     mode === park.mode &&
     scene.shot === park.shot &&
+    reference && reference.key === park.key &&
     uncalibrated === park.uncalibrated &&
     elapsed >= 0 &&
     elapsed <= 250
   // Keep the side of the shot through a brief loss of the hitter. Never
   // hold a player or ball, or carry a previous angle through a seek.
-  const hitter = scene.people.find((p) => p.role === 'batter')
-  const side = hitter ? (hitter.x > 0 ? -1 : 1) : continuing ? park.side : 1
-  const lens = flat ? null : framedLens(mode, scene, actors, side, uncalibrated)
-  if (mode !== park.mode || (lens && Object.keys(lens).some((k) => lens[k] !== park.target.lens[k])))
-    park.target = flat ? flatPark() : perspective(lens)
-  let next = continuing ? approachCamera(park.project, park.target, elapsed) : park.target
+  const hitter = field.people.find((p) => p.role === 'batter')
+  const observedSide = hitter ? (hitter.x > 0 ? -1 : 1) : undefined
+  const side = uncalibrated ? 1 : reference?.side ?? observedSide ?? 1
+  const lens = flat ? null : framedLens(mode, field, actors, side, uncalibrated)
+  const changed = mode !== park.mode || (lens && Object.keys(lens).some((k) => lens[k] !== park.target.lens[k]))
+  if (changed) park.target = flat ? flatPark() : perspective(lens)
+  let next = continuing && side === park.side && (elapsed || !changed)
+    ? approachCamera(park.project, park.target, elapsed)
+    : park.target
   if (
     next !== park.target &&
     actors.some((p) => {
@@ -758,7 +853,7 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
     else paintPark(floor, next, true)
     park.project = next
   }
-  Object.assign(park, { mode, smooth, side, uncalibrated, ms: scene.ms, shot: scene.shot })
+  Object.assign(park, { mode, smooth, side, uncalibrated, ms: scene.ms, shot: scene.shot, key: reference?.key })
   ctx.drawImage(park.floor, 0, 0)
   if (!flat && !relative && typeof options.drawTactics === 'function') {
     const ground = (x, z) => (Number.isFinite(x) && Number.isFinite(z) ? next(x, 0, z).slice(0, 2) : null)
@@ -773,13 +868,16 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
     paintDiamondPlay(ctx, next, scene)
     ringRole(ctx, next, scene.people, pointed)
   } else {
-    ringRole(ctx, next, scene.people, pointed)
     if (options.smooth === false) {
       // With reduced motion retain measured poses, but suppress the
       // procedural run cycle when the tracker provided only a heading.
       for (const p of scene.people) if (p.running && p.gait == null) p.gait = Math.PI / 2
     }
-    paintPlay(ctx, next, scene, undefined, { watch: mode })
+    const role = roles[pointed?.role]
+    const focus = mixed && role && scene.people.filter(role).length !== 1 ? null : pointed
+    const inset = mixed && relativeWindow(ctx, next, field, group(true), mode, focus)
+    ringRole(ctx, next, field.people, focus)
+    paintPlay(ctx, next, field, undefined, { watch: mode, inset })
   }
   const basis = relative ? '상대 위치 추정' : '선수·심판'
   return [basis + ' ' + scene.people.length + '명', scene.ball.length ? '공 표시' : '공 미확인'].join(' · ')
@@ -1081,7 +1179,7 @@ function player(c, project, p, watch) {
 
 // Keep each tag outside all of the projected players. Recompute the side
 // after an orbit, using the same perspective camera as the rig and ball.
-function paintNames(c, project, scene, names, watch) {
+function paintNames(c, project, scene, names, watch, inset) {
   const obstacles = scene.people.map((p) => {
     const [x, y, k] = project(p.x, 0, p.z)
     const s = watch ? watchSize(k, watch === 'real') : rigSize(k)
@@ -1107,6 +1205,8 @@ function paintNames(c, project, scene, names, watch) {
       }
     }
   }
+  if (inset) obstacles.push(inset)
+  const bounds = project.bounds
   c.font = 'bold 13px system-ui, sans-serif'
   c.textAlign = 'left'
   c.textBaseline = 'middle'
@@ -1114,7 +1214,7 @@ function paintNames(c, project, scene, names, watch) {
     scene.people.find((p) => p.role === role),
     name
   ])
-  for (const p of scene.people) if (p.number) tags.push([p, '등번호 #' + p.number])
+  for (const p of scene.people) if (p.number) tags.push([p, (bounds ? '' : '등번호 #') + p.number])
   for (const [p, name] of tags) {
     if (!p || p.estimated || p.opacity < .58) continue
     const role = p.role
@@ -1122,11 +1222,14 @@ function paintNames(c, project, scene, names, watch) {
     const s = watch ? watchSize(k, watch === 'real') : rigSize(k)
     if (x < 0 || x > W || y < 0 || y > H) continue
     const nearEdge = Math.min(x, W - x) - s * 0.56 - 38
-    const w = Math.ceil(Math.min(Math.max(124, Math.min(164, nearEdge)), c.measureText(name).width)) + 22,
-      h = 24
+    const padding = bounds ? 6 : 22
+    const w = Math.ceil(Math.min(Math.max(124, Math.min(164, nearEdge)), c.measureText(name).width)) + padding
+    const h = bounds ? 17 : 24
     const left = role === 'pitcher' ? x < W * 0.63 : x < W / 2
     const choices = []
     const clear = (a, b) =>
+      (!bounds || (a >= bounds.x + 2 && a + w <= bounds.x + bounds.w - 2 &&
+        b >= bounds.y + 2 && b + h <= bounds.y + bounds.h - 2)) &&
       a >= 5 &&
       a + w <= W - 5 &&
       b >= 5 &&
@@ -1134,7 +1237,7 @@ function paintNames(c, project, scene, names, watch) {
       !obstacles.some((r) => a < r.x + r.w + 3 && a + w > r.x - 3 && b < r.y + r.h + 3 && b + h > r.y - 3)
     for (const first of [left, !left])
       for (const delta of [0, -28, 28, -56, 56, 84, -84]) {
-        const edge = x + (first ? -1 : 1) * (s * 0.56 + 9)
+        const edge = x + (first ? -1 : 1) * (bounds ? s * 0.5 + 4 : s * 0.56 + 9)
         const a = first ? edge - w : edge,
           b = Math.max(6, Math.min(H - h - 6, y - s * 0.69 - h / 2 + delta))
         if (!clear(a, b)) continue
@@ -1176,9 +1279,9 @@ function paintNames(c, project, scene, names, watch) {
     if (c.roundRect) c.roundRect(a, b, w, h, 8)
     else c.rect(a, b, w, h)
     c.fill()
-    dot(c, [a + 9, b + h / 2], 3, color)
+    if (!bounds) dot(c, [a + 9, b + h / 2], 3, color)
     c.fillStyle = '#f8fffc'
-    c.fillText(name, a + 16, b + h / 2 + 0.5, w - 22)
+    c.fillText(name, a + (bounds ? 3 : 16), b + h / 2 + 0.5, w - padding)
     obstacles.push({ x: a, y: b, w, h })
   }
 }
@@ -1217,7 +1320,7 @@ function estimatedRing(c, center, r, color, ratio = 1) {
   c.stroke()
   c.restore()
 }
-export function paintPlay(c, project, scene, names, { lines = true, watch } = {}) {
+export function paintPlay(c, project, scene, names, { lines = true, watch, inset } = {}) {
   setup(c)
   const onScreen = (p) => project(p.x, p.y, p.z)
   const people = [...scene.people].sort((a, b) => onScreen(b)[3] - onScreen(a)[3])
@@ -1273,7 +1376,7 @@ export function paintPlay(c, project, scene, names, { lines = true, watch } = {}
     drawPlateGuide(c, project)
     c.restore()
   }
-  if (names || scene.people.some((p) => p.number)) paintNames(c, project, scene, names, watch)
+  if (names || scene.people.some((p) => p.number)) paintNames(c, project, scene, names, watch, inset)
   if (last) {
     c.globalAlpha *= last.opacity ?? 1
     const end = onScreen(last)

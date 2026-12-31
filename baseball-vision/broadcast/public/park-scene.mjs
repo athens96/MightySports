@@ -680,6 +680,21 @@ function leavingPlate(e, ms) {
   }
 }
 
+// Keep camera continuity out of the analysis data. A shot timestamp alone
+// cannot distinguish different recordings rendered on the same canvas.
+const watchReferences = new WeakMap()
+const sourceKeys = new WeakMap()
+export function watchReference(frame) {
+  return watchReferences.get(frame)
+}
+function referenceFrame(frame, source, side) {
+  if (source) {
+    if (!sourceKeys.has(source)) sourceKeys.set(source, Symbol())
+    watchReferences.set(frame, { key: sourceKeys.get(source), side })
+  }
+  return frame
+}
+
 export function replayScene(events, ms, { smooth = false } = {}) {
   const people = new Map()
   let ball = [],
@@ -688,7 +703,8 @@ export function replayScene(events, ms, { smooth = false } = {}) {
     const boundary = e.shotStart ?? (e.kind === 'inplay' && e.signals?.includes('cutToField') ? e.ms : 0)
     if (boundary <= ms) start = Math.max(start, boundary)
   }
-  const visible = events.filter((e) => e.startMs >= start && e.startMs <= ms && motionEnd(e) + 450 >= ms)
+  const observed = events.filter((e) => e.startMs >= start && e.startMs <= ms)
+  const visible = observed.filter((e) => motionEnd(e) + 450 >= ms)
   // In the same plate view all runners share the direction and scale of
   // the shot. A subsequent pan or cut uses its own frame of reference.
   const departure = visible.find((e) => e.kind === 'run' && e.signals?.includes('batterRun') && e.player.length)
@@ -699,8 +715,8 @@ export function replayScene(events, ms, { smooth = false } = {}) {
   // Pick a side only with evidence available when the batter arrives.
   // Reusing the current catcher's x would reverse the box when he moves
   // or leaves the picture. Linked runs keep the same point of departure.
-  const plateSide = (e, points) => {
-    if (!smooth) return
+  const plateSide = (e, points, enabled = smooth) => {
+    if (!enabled) return
     const pitch =
       e.related != null && events.find((a) => a.id === e.related && a.startMs >= start && a.startMs <= ms)
     const source = pitch || e
@@ -808,7 +824,13 @@ export function replayScene(events, ms, { smooth = false } = {}) {
     if (path.length && (!ball.length || ball.at(-1).ms <= path.at(-1).ms)) ball = path
   }
   buntPose(people.get('batter'), batAt(visible, ms))
-  return { ms, people: [...people.values()], ball, ...(smooth ? { shot: start, smooth } : {}) }
+  // Resolve the angle from this delivery even on a cold seek after the
+  // hitter disappeared. Do not resurrect the hitter or inspect a later pitch.
+  const pitch = observed.findLast((e) => e.kind === 'pitch')
+  const linked = pitch && visible.some((e) => e === pitch || (pitch.id != null && e.related === pitch.id))
+  const side = linked ? plateSide(pitch, [], true) : undefined
+  const scene = { ms, people: [...people.values()], ball, ...(smooth ? { shot: start, smooth } : {}) }
+  return referenceFrame(scene, pitch ?? observed[0], side && -side)
 }
 
 function bodySample(p, frame) {
@@ -872,9 +894,10 @@ export class LiveScene {
   present(ms) {
     if (!this.smooth) return this.at(ms)
     if (this.lastShown?.ms === ms && this.lastShown.smooth) return this.lastShown
-    const scene = followDisplay(this.lastShown, this.at(ms))
+    const sample = this.at(ms)
+    const scene = followDisplay(this.lastShown, sample)
     this.lastShown = scene
-    return scene
+    return referenceFrame(scene, this.references, watchReference(sample)?.side)
   }
   at(ms, smooth = this.smooth) {
     const { frames } = this
@@ -1008,7 +1031,20 @@ export class LiveScene {
       for (const f of frames) {
         if (f.events?.length) buntPose(hitter, batAt(f.events, ms))
       }
-    return { ms, people, ball, ...(smooth ? { shot: current.camera?.start ?? 0, smooth: true } : {}) }
+    // The live buffer may already contain a later batter. Only a recent
+    // observation on this side of the display clock may orient the view.
+    const prior = !hitter && frames.findLast((f) => f.ms <= ms && ms - f.ms <= 340 &&
+      f.view === current.view && f.people.some((q) => q.role === 'batter'))
+    let side
+    if (prior) {
+      const p = prior.people.find((q) => q.role === 'batter')
+      const c = prior.people.find((q) => q.role === 'catcher')
+      const center = p.backstopHome ?? (c ? c.x + c.w / 2 : 480)
+      side = this.references.samples.get(p)?.side ??
+        (p.x + p.w / 2 < center ? 1 : -1) * (p.backstopHome != null ? -1 : 1)
+    }
+    const scene = { ms, people, ball, ...(smooth ? { shot: current.camera?.start ?? 0, smooth: true } : {}) }
+    return referenceFrame(scene, this.references, side && -side)
   }
 }
 
@@ -1063,13 +1099,15 @@ export function watchPlayers() {
     const frame = buffer.at(ms)
     const people = frame.people.filter(stable)
     if (!people.length) return original
-    if (ms < interrupted) return { ...frame, people, ball: original?.ball ?? [] }
+    if (ms < interrupted)
+      return referenceFrame({ ...frame, people, ball: original?.ball ?? [] }, buffer.references, watchReference(frame)?.side)
     // The main park acquired a new relative origin on reset. Switching
     // origins every other packet would make a runner jump backwards.
-    return { ...original, people: original.people.map(p => {
+    const scene = { ...original, people: original.people.map(p => {
       if (p.layout !== 'relative' || p.estimated) return p
       return people.find(q => q.layout === p.layout && q.id === p.id && q.role === p.role) ?? p
     }) }
+    return referenceFrame(scene, buffer.references, watchReference(original)?.side)
   }
   return {
     observe, at, reset,
