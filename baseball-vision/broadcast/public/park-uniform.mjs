@@ -10,9 +10,9 @@ const kits = {
   neutral: { shade: '#3289ec', jersey: '#a2e4ff', cap: '#123772' }
 }
 
-export function watchKit({ umpire, offense, defense, catcher, real, back }) {
+export function watchKit({ umpire, offense, defense, catcher, real, facing }) {
   const colors = umpire ? kits.official : offense ? kits.attack : defense ? kits.defense : kits.neutral
-  return { ...colors, real, back, catcher, helmet: offense || catcher }
+  return { ...colors, real, facing, back: Math.cos(facing) > 0, catcher, helmet: offense || catcher }
 }
 
 function oval(c, x, y, rx, ry, color, rotation = 0) {
@@ -89,9 +89,10 @@ export function watchHead(c, center, radius, facing, { cap, shade, jersey, helme
   c.restore()
 }
 
-export function watchMitt(c, hand, r) {
+export function watchMitt(c, hand, r, angle) {
   c.save()
   c.translate(hand[0], hand[1])
+  c.rotate(angle)
   c.scale(r, r)
   oval(c, 0, 0, 1.15, 1.21, ink)
   oval(c, 0, 0, 1, 1.04, gloss(c, '#ffd288', '#d77d33', '#70341c'))
@@ -101,13 +102,14 @@ export function watchMitt(c, hand, r) {
   c.restore()
 }
 
-export function watchShirt(c, belt, shoulder, size, { jersey, shade, cap, catcher, real, back }) {
+export function watchShirt(c, belt, shoulder, size, { jersey, shade, cap, catcher, real, back, facing }) {
   c.save()
   c.translate(belt[0], belt[1])
   const dx = shoulder[0] - belt[0],
     dy = shoulder[1] - belt[1]
   c.rotate(Math.atan2(dx, -dy))
-  const width = size * (real ? 0.125 : 0.16)
+  const profile = Math.sin(facing)
+  const width = size * (real ? 0.137 : 0.17) * (1 - 0.21 * profile ** 2)
   c.scale(width, Math.max(width, Math.hypot(dx, dy)))
   const tint = c.createLinearGradient(-1, 0, 1, 0)
   tint.addColorStop(0, shade)
@@ -124,13 +126,27 @@ export function watchShirt(c, belt, shoulder, size, { jersey, shade, cap, catche
   c.strokeStyle = ink
   c.stroke()
   c.fill()
+  if (real) {
+    for (const x of [-0.54, -0.18, 0.18, 0.54]) {
+      stripe(c, '#fafaec74', 0.035, [x * 1.22, -0.92], [x, -0.1])
+    }
+    stripe(c, cap, 0.12, [-0.93, -0.98], [profile * 0.5, -1.04], [0.93, -0.98])
+  }
   stripe(c, cap, 0.14, [-0.74, 0], [0.74, 0])
+  stripe(c, '#d4e0dc', 0.08, [profile * 0.51 - 0.1, 0], [profile * 0.51 + 0.1, 0])
   if (back) {
     stripe(c, cap, 0.12, [-0.86, -0.9], [0, -0.82], [0.86, -0.9])
     stripe(c, jersey, 0.08, [-0.78, -0.82], [0, -0.74], [0.78, -0.82])
   } else {
-    stripe(c, cap, 0.1, [-0.38, -1.08], [0, -0.72], [0.38, -1.08])
-    stripe(c, '#ffffffaa', 0.07, [0, -0.73], [0, -0.15])
+    stripe(
+      c,
+      cap,
+      0.1,
+      [profile * 0.52 - 0.38, -1.08],
+      [profile * 0.52, -0.72],
+      [profile * 0.52 + 0.38, -1.08]
+    )
+    stripe(c, '#ffffffaa', 0.07, [profile * 0.52, -0.73], [profile * 0.43, -0.15])
   }
   if (catcher && back) {
     for (const sign of [-1, 1]) stripe(c, cap, 0.22, [sign * 0.64, -1], [-sign * 0.63, -0.14])

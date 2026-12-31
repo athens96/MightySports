@@ -1,3 +1,4 @@
+import { platePose } from './park-pose.mjs'
 import { watchHead, watchMitt, watchShirt, watchKit } from './park-uniform.mjs'
 import { fence } from './defense-map.mjs'
 import { base, bases, mound, plateGuide, baseDetail, nearBase } from './park-scene.mjs'
@@ -170,6 +171,7 @@ export function paintPark(c, project, watch = false) {
   setup(c)
   c.fillStyle = gradient(c, 0, H, '#082c32', '#123f42')
   c.fillRect(0, 0, W, H)
+  const broadcast = watch && Math.cos(project.lens.angle) < 0
   const level = (points, h = 0) => points.map(([x, z]) => project(x, h, z))
   const floor = (points, color, edge, w) => path(c, level(points), color, edge, w)
   // Fixed seeds and world coordinates keep the infield texture in place
@@ -179,7 +181,7 @@ export function paintPark(c, project, watch = false) {
   function grain(x1, x2, z1, z2, n) {
     // A moving inset repaints the ground. Sample fewer flecks there, and
     // keep the seed fixed in world space through camera moves.
-    if (watch) n = Math.ceil(n / 8)
+    if (watch) n = Math.ceil(n / (broadcast && n < 700 ? 2 : 8))
     for (const tone of ['#281b1821', '#fffed525']) {
       c.fillStyle = tone
       for (let i = 0; i < n; i++) {
@@ -243,7 +245,9 @@ export function paintPark(c, project, watch = false) {
   c.fillRect(0, 0, W, H)
   grain(-78, 78, -9, 119, 6000)
   c.restore()
-  const dirt = gradient(c, 36, 279, '#a3613f', '#d5986c')
+  const dirt = broadcast
+    ? gradient(c, 36, 279, '#b77349', '#c98655')
+    : gradient(c, 36, 279, '#a3613f', '#d5986c')
   const cutout = range(49, (i) => {
     const a = (i / 48 - 0.5) * 3.46
     return [Math.sin(a) * 27.8, mound + Math.cos(a) * 27.8]
@@ -321,6 +325,11 @@ export function paintPark(c, project, watch = false) {
   if (watch) floor(circle(0, mound, 3.7), null, '#51290f57', 1.5)
   floor(circle(0, mound + 0.25, 3.5), '#c78952')
   floor(circle(0, mound + 0.6, 2.7), '#d99c6c')
+  if (broadcast) {
+    // Raked bands follow the mound ellipse in world space.
+    for (let i = 0; i < 6; i++)
+      floor(circle(0, mound + 0.23, 2.3 + i * 0.19), null, i % 2 ? '#80402746' : '#ffe0a976', 1.2)
+  }
   c.save()
   floor(circle(0, mound, 3.5), null)
   c.clip()
@@ -413,14 +422,27 @@ export function paintPark(c, project, watch = false) {
     c.setLineDash([])
   }
   // Padded wall behind the catcher in the centre-field broadcast shot.
-  if (watch && Math.cos(project.lens.angle) < 0) {
+  if (broadcast) {
     for (let i = 1; i < backstop.length; i++) {
       const segment = [backstop[i - 1], backstop[i]]
-      path(c, [...level(segment), ...level(segment, 1.28).reverse()], '#0b4149', '#082b37', 1.6)
-      path(c, level(segment, 1.28), null, '#86b9ab', 1.6)
+      const [a, b] = segment
+      const pieces = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)
+      path(c, [...level(segment), ...level(segment, 1.28).reverse()], '#10535a', '#082b37', 1.6)
+      for (let j = 0; j < pieces; j++) {
+        const x = a[0] + (b[0] - a[0]) * j / pieces
+        const z = a[1] + (b[1] - a[1]) * j / pieces
+        const bottom = project(x, 0.06, z)
+        if (bottom[0] < -5 || bottom[0] > W + 5) continue
+        const top = project(x, 1.2, z)
+        path(c, [bottom, top], null, '#082e38', 2)
+        path(c, [[bottom[0] + 1, bottom[1]], [top[0] + 1, top[1]]], null, '#5c9891', 0.8)
+      }
+      path(c, level(segment, 1.28), null, '#97cbbe', 2.1)
       path(c, level(segment, 0.14), null, '#092a3c', 2.4)
+      path(c, level(segment, 1.6), null, '#1c444e', 3.4)
+      path(c, level(segment, 1.66), null, '#78a3a4', 0.8)
     }
-    path(c, level(backstop, 0.96), null, '#367072', 1.3)
+    path(c, level(backstop, 1.12), null, '#77afa981', 1.6)
   }
   c.restore()
 }
@@ -513,9 +535,57 @@ function ringRole(c, project, people, pointed) {
   c.restore()
 }
 
+// Screen-relative tracks have no reliable relation to a fence, bag or
+// baseline. Continue the turf under their original projected coordinates
+// without placing landmarks that would imply a calibrated position.
+function relativeTurf(c, project) {
+  setup(c)
+  c.fillStyle = gradient(c, 0, H, '#266c48', '#54994e')
+  c.fillRect(0, 0, W, H)
+  const { ox, focus, scale } = project.lens
+  const radius = Math.min(120, 530 / scale)
+  const cell = 8
+  const x0 = Math.floor((ox - radius) / cell)
+  const z0 = Math.floor((focus - radius) / cell)
+  const count = Math.ceil((2 * radius) / cell) + 1
+  const at = (x, z) => project(x * cell, 0, z * cell)
+  for (let i = 0; i < count; i++) {
+    const x = x0 + i
+    const z = z0 + i
+    if (x % 2) path(c, [at(x, z0), at(x + 1, z0), at(x + 1, z0 + count), at(x, z0 + count)], '#c8ee701e')
+    if (z % 2) path(c, [at(x0, z), at(x0, z + 1), at(x0 + count, z + 1), at(x0 + count, z)], '#113a2e20')
+  }
+  // Seed short flecks by field cell so the texture stays fixed in a pan.
+  for (let i = 0; i < count; i++) {
+    for (let j = 0; j < count; j++) {
+      const x = x0 + i,
+        z = z0 + j
+      let seed = Math.imul(x, 73856093) ^ Math.imul(z, 19349663)
+      const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+      const center = at(x + 0.5, z + 0.5)
+      if (
+        Math.abs(center[0] - W / 2) > W / 2 + cell * scale ||
+        Math.abs(center[1] - H / 2) > H / 2 + cell * scale
+      )
+        continue
+      c.fillStyle = (x + z) % 2 ? '#f0ffa729' : '#042f282b'
+      for (let n = 0; n < 28; n++) {
+        const [u, v] = at(x + rand(), z + rand())
+        c.fillRect(u, v, 2, 0.85)
+      }
+    }
+  }
+  const shade = c.createRadialGradient(W / 2, H / 2, 16, W / 2, H / 2, W * 0.6)
+  shade.addColorStop(0, '#edff8a17')
+  shade.addColorStop(1, '#00333170')
+  c.fillStyle = shade
+  c.fillRect(0, 0, W, H)
+  c.restore()
+}
+
 // Use only the visible sample for framing. Never pan ahead to the end of a
 // route. Fixed shots keep the turf cache useful during a pitch or a close play.
-function watchLens(mode, scene, actors, side) {
+function watchLens(mode, scene, actors, side, relative) {
   const real = mode === 'real'
   const wide = mode === 'tilt'
   const plate =
@@ -544,7 +614,7 @@ function watchLens(mode, scene, actors, side) {
   const [x, z] = bases[bag] ?? [0, base]
   const near = (u, v, r) => actors.every((p) => Math.hypot(p.x - u, p.z - v) <= r)
   const close = !wide && bag != null && near(x, z, 12)
-  const field = near(0, base, 25)
+  const field = !relative && near(0, base, 25)
   const bearing = close ? (bag % 2 ? -34 : 34) : wide ? 26 * side : 16
   const angle = (((real ? 180 : 0) + bearing) * tau) / 360
   const elev = ((real ? 28 : wide ? 38 : 32) * tau) / 360
@@ -555,7 +625,7 @@ function watchLens(mode, scene, actors, side) {
     ox = x
     focus = z
     scale = near(x, z, 7) ? 22 : baseDetail(scene, bag) ? 17 : 13
-  } else if (!wide && near(0, 0, 10)) {
+  } else if (!relative && !wide && near(0, 0, 10)) {
     focus = 1
     scale = 16
   } else if (!field && actors.length >= 7 && near(0, 42, 57)) {
@@ -569,15 +639,16 @@ function watchLens(mode, scene, actors, side) {
     ox = mid(actors.map((p) => p.x))
     focus = mid(actors.map((p) => p.z))
     const radius = Math.max(...actors.map((p) => Math.hypot(p.x - ox, p.z - focus)))
-    scale = (wide ? [5, 3.3, 2.2] : [12, 8, 5, 3.3, 2.2]).find((k) => k * radius <= 157) ?? 1.45
+    const scales = wide ? [relative ? 9 : 5, 3.3, 2.2] : [relative ? 17 : 12, 8, 5, 3.3, 2.2]
+    scale = scales.find((k) => k * radius <= 157) ?? 1.45
   }
   return { ox, focus, distance: 240, detail: scale >= 12 ? 1 : 0, angle, elev, scale, cx: 220, cy: 174 }
 }
 
 // Account for elevated balls and edge-of-frame runners. Quantise the
 // correction to avoid a small zoom on every sample of the same flight.
-function framedLens(mode, scene, actors, side) {
-  const lens = watchLens(mode, scene, actors, side)
+function framedLens(mode, scene, actors, side, relative) {
+  const lens = watchLens(mode, scene, actors, side, relative)
   const project = perspective(lens)
   let fit = 1
   for (const p of actors) {
@@ -651,16 +722,24 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
     watchFields.set(canvas, park)
   }
   const flat = mode === 'flat'
+  const actors = [...scene.people, ...scene.ball.slice(-1)]
+  const relative = actors.some((p) => p.layout === 'relative')
+  const uncalibrated = !flat && actors.every((p) => p.layout === 'relative')
   const smooth = !flat && options.playing !== false && (options.smooth ?? scene.smooth)
   const elapsed = scene.ms - park.ms
   const continuing =
-    smooth && park.smooth && mode === park.mode && scene.shot === park.shot && elapsed >= 0 && elapsed <= 250
+    smooth &&
+    park.smooth &&
+    mode === park.mode &&
+    scene.shot === park.shot &&
+    uncalibrated === park.uncalibrated &&
+    elapsed >= 0 &&
+    elapsed <= 250
   // Keep the side of the shot through a brief loss of the hitter. Never
   // hold a player or ball, or carry a previous angle through a seek.
   const hitter = scene.people.find((p) => p.role === 'batter')
   const side = hitter ? (hitter.x > 0 ? -1 : 1) : continuing ? park.side : 1
-  const actors = [...scene.people, ...scene.ball.slice(-1)]
-  const lens = flat ? null : framedLens(mode, scene, actors, side)
+  const lens = flat ? null : framedLens(mode, scene, actors, side, uncalibrated)
   if (mode !== park.mode || (lens && Object.keys(lens).some((k) => lens[k] !== park.target.lens[k])))
     park.target = flat ? flatPark() : perspective(lens)
   let next = continuing ? approachCamera(park.project, park.target, elapsed) : park.target
@@ -672,16 +751,15 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
     })
   )
     next = park.target
-  if (park.project !== next) {
+  if (park.project !== next || park.uncalibrated !== uncalibrated) {
     const floor = park.floor.getContext('2d')
     if (flat) paintDiamond(floor, next)
+    else if (uncalibrated) relativeTurf(floor, next)
     else paintPark(floor, next, true)
     park.project = next
   }
-  Object.assign(park, { mode, smooth, side, ms: scene.ms, shot: scene.shot })
+  Object.assign(park, { mode, smooth, side, uncalibrated, ms: scene.ms, shot: scene.shot })
   ctx.drawImage(park.floor, 0, 0)
-  const relative =
-    scene.people.some((p) => p.layout === 'relative') || scene.ball.at(-1)?.layout === 'relative'
   if (!flat && !relative && typeof options.drawTactics === 'function') {
     const ground = (x, z) => (Number.isFinite(x) && Number.isFinite(z) ? next(x, 0, z).slice(0, 2) : null)
     setup(ctx)
@@ -794,15 +872,16 @@ function player(c, project, p, watch) {
             ? 0.045
             : 0.05 + Math.abs(p.lean ?? 0) * 0.18 + 0.12 * drive + 0.19 * gather + 0.13 * receive
   const arms = p.arms ?? 0
-  const head = at(0, hips + (mini ? 0.44 : 0.404), lean * 1.25)
-  const shoulder = at(0, hips + 0.29, lean)
-  const belt = at(0, hips, 0)
+  const pose = watch ? platePose(p, mini ? 0.4 : 0.47) : null
+  const head = pose ? at(...pose.head) : at(0, hips + (mini ? 0.44 : 0.404), lean * 1.25)
+  const shoulder = pose ? at(...pose.chest) : at(0, hips + 0.29, lean)
+  const belt = pose ? at(...pose.belt) : at(0, hips, 0)
   const ink = '#122530',
     trim = '#eff1e9'
   const offense = attack || hitter
   const kit = watch && watchKit({
     umpire, offense, catcher, real, defense: pitcher || catcher || p.squad === 'defense',
-    back: Math.cos(dir - project.lens.angle) > 0
+    facing: dir + (pose?.twist ?? 0) - project.lens.angle
   })
   const shade = kit ? kit.shade : umpire ? '#38445d' : attack ? '#c04144' : catcher ? '#9361c4' : blue ? '#117fc2' : '#08776e'
   const jersey = kit ? kit.jersey : umpire ? '#eff3ff' : attack ? '#ff967a' : catcher ? '#e3c6ff' : blue ? '#6fddff' : '#a2ffcd'
@@ -820,7 +899,7 @@ function player(c, project, p, watch) {
         if (width >= 0.055) {
           const shift = (p, k) => [p[0] + s * width * k, p[1]]
           path(c, [shift(a, 0.24), shift(b, 0.24)], null, '#1926374a', s * width * 0.4)
-          path(c, [shift(a, -0.2), shift(b, -0.2)], null, '#ffffff51', s * width * 0.22)
+          path(c, [shift(a, -0.2), shift(b, -0.2)], null, real ? '#ffffff36' : '#ffffff51', s * width * 0.22)
         }
       }
     })
@@ -834,6 +913,7 @@ function player(c, project, p, watch) {
       lean + 0.18 + 0.95 * Math.cos(p.bunt.tilt) * t
     )
   for (const side of [-1, 1]) {
+    const joints = pose?.limb(side)
     const step = stride * side
     const raise = pitcher && side === 1 ? (p.lift ?? 0) : 0
     // One leg extends ahead, the other flexes alongside the lowered
@@ -841,34 +921,43 @@ function player(c, project, p, watch) {
     const straight = side === 1
     const z =
       step * (watch ? 0.31 : 0.25) + raise * 0.2 + (pitcher ? side * arms * 0.16 : 0) + seated * (straight ? 0.402 : 0.17)
-    const knee = at(
+    const knee = joints ? at(...joints.knee) : at(
       side * (0.109 + (!straight ? 0.07 * seated : 0)),
       hips / 2 + 0.03 + raise * 0.23 + (straight ? 0.03 : 0.2) * seated,
       0.04 + z * (seated ? 0.42 : 0.63) + (catcher ? 0.21 : 0)
     )
     const heel = Math.max(0, side * Math.cos(phase)) * drive * 0.158 * (1 - dive - seated) ** 2
-    const stance = side * (catcher ? 0.17 : watch && hitter ? 0.18 : 0.115)
-    const ankle = at(stance, 0.052 + heel + raise * 0.22, z)
-    const toe = at(
+    const stance = side * (catcher ? 0.17 : 0.115)
+    const ankle = joints ? at(...joints.ankle) : at(stance, 0.052 + heel + raise * 0.22, z)
+    const toe = joints ? at(...joints.toe) : at(
       stance,
       0.045 + heel + raise * 0.22 + 0.067 * seated,
       z + 0.079 - 0.041 * seated
     )
-    limb(at(side * 0.055, hips, 0), knee, 0.101, trim)
+    const hip = joints ? at(...joints.hip) : at(side * 0.055, hips, 0)
+    if (pose) limb(belt, hip, 0.097, trim, 0.009)
+    limb(hip, knee, 0.101, trim)
     limb(knee, ankle, 0.076, catcher ? cap : '#d8e3e3')
     const cuff = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f)
     limb(cuff(knee, ankle, 0.63), ankle, 0.069, shade, 0.012)
+    if (joints && joints.ankle[1] < 0.09) {
+      const contact = at(joints.ankle[0], 0, joints.ankle[2])
+      if (pitcher) {
+        const under = at(pose.belt[0], 0, pose.belt[2])
+        path(c, [contact, under], null, '#14201c46', s * 0.125)
+      }
+      dot(c, contact, s * 0.1, '#20271984', 0.4)
+    }
     limb(ankle, toe, watch ? 0.072 : 0.058, cap)
     if (watch) {
       limb(cuff(knee, ankle, 0.58), cuff(knee, ankle, 0.65), 0.075, jersey, 0.004)
       limb(cuff(ankle, toe, 0.25), cuff(ankle, toe, 0.42), 0.074, shade, 0.004)
     }
     const hand = p.hand ?? 0
-    const box = p.x > 0 ? 1 : -1
     const xHand = (side > 0 ? p.leftX : p.rightX) ?? 0.14
     const yHand = (side > 0 ? p.leftY : p.rightY) ?? 0.06
     const raised = p.raised ?? 0
-    const elbow = seated
+    const elbow = joints ? at(...joints.elbow) : seated
       ? at(side * 0.22, hips + 0.18, lean - 0.1)
       : dive
         ? at(side * 0.18, hips + 0.15 + dive * 0.27, lean + 0.12)
@@ -888,7 +977,7 @@ function player(c, project, p, watch) {
                     step * 0.16 +
                     (side < 0 ? receive * 0.24 : toss * ((p.release ?? 0) * 0.38 - 0.15))
                 )
-    const handPos = seated
+    const handPos = joints ? at(...joints.hand) : seated
       ? at(
           side * 0.26,
           side === 1 ? hips + 0.23 + 0.2 * seated : Math.max(0.064, hips + 0.08 - 0.13 * seated),
@@ -907,9 +996,7 @@ function player(c, project, p, watch) {
             : hitter
               ? p.bunt
                 ? grip(side === Math.sign(p.x) ? 0 : 0.19)
-                : watch
-                  ? at(box * 0.13 + hand * 0.15, hips + 0.255 + side * 0.022, lean + 0.19)
-                  : at(hand * 0.23, hips + 0.24 + side * 0.02, lean + 0.21)
+                : at(hand * 0.23, hips + 0.24 + side * 0.02, lean + 0.21)
               : catcher && side === -1
                 ? at(0.34 * (p.reach ?? -0.3), hips + 0.29 + 0.25 * (p.glove ?? -0.4), lean + 0.36)
                 : at(
@@ -926,7 +1013,12 @@ function player(c, project, p, watch) {
                       (catcher ? 0.21 : 0) +
                       (side < 0 ? receive * 0.35 + gather * 0.1 : toss * ((p.release ?? 0) * 0.68 - 0.29))
                   )
-    limb(at(side * 0.095, hips + 0.27, lean), elbow, 0.084, shade)
+    const sleeve = joints ? at(...joints.shoulder) : at(side * 0.095, hips + 0.27, lean)
+    limb(sleeve, elbow, 0.084, shade)
+    if (real) {
+      limb(sleeve, cuff(sleeve, elbow, 0.46), 0.095, jersey, 0.011)
+      limb(cuff(sleeve, elbow, 0.51), cuff(sleeve, elbow, 0.57), 0.09, cap, 0.005)
+    }
     limb(elbow, handPos, 0.058, hitter ? trim : skin)
     if (watch) {
       limb(cuff(elbow, handPos, 0.7), cuff(elbow, handPos, 0.85), 0.063, cap, 0.006)
@@ -936,24 +1028,24 @@ function player(c, project, p, watch) {
       parts.push({
         depth: handPos[3],
         paint: () => {
-          if (watch) return watchMitt(c, handPos, s * (mini ? 0.116 : 0.089))
+          if (watch) {
+            const angle = Math.atan2(handPos[0] - elbow[0], Math.abs(handPos[1] - elbow[1]) + s * 0.06)
+            return watchMitt(c, handPos, s * (mini ? 0.116 : 0.089), angle)
+          }
           dot(c, handPos, (catcher ? 0.096 : 0.079) * s, ink)
           dot(c, handPos, (catcher ? 0.081 : 0.066) * s, '#a86633')
           dot(c, [handPos[0] - 0.017 * s, handPos[1]], 0.046 * s, '#6f3d21', 0.83)
         }
       })
-    if (hitter && side === 1 && p.bunt) {
+    if (pose?.shaft && side === 1) {
+      const knob = at(...pose.shaft(-0.055))
+      const neck = at(...pose.shaft(0.32))
+      const tip = at(...pose.shaft(0.68))
+      limb(knob, neck, 0.034, '#ffe4ad', 0.03)
+      limb(neck, tip, 0.06, '#ffc36a', 0.034)
+    } else if (hitter && side === 1 && p.bunt) {
       limb(grip(-0.05), grip(0.27), 0.035, '#ffe5aa', 0.038)
       limb(grip(0.27), grip(0.51), 0.054, '#ffac72', 0.04)
-    } else if (watch && hitter && side === 1) {
-      // Wrist displacement controls the bat. No contact animation is
-      // inferred from ball proximity, the clock or the result of the play.
-      const sweep = Math.max(0, -box * hand)
-      const tip = at(box * (0.61 - sweep * 0.92), hips + 0.78 - 0.43 * sweep,
-        lean + 0.02 + sweep * 0.62 + box * hand * 0.09)
-      const neck = cuff(handPos, tip, 0.46)
-      limb(handPos, neck, 0.034, '#ffe4ad', 0.03)
-      limb(neck, tip, 0.06, '#ffc36a', 0.034)
     } else if (hitter && side === 1) {
       const bat = at(0.31 + hand * 0.26, hips + 0.71 - Math.abs(hand) * 0.26, lean + 0.2 - hand * 0.47)
       limb(handPos, bat, 0.034, '#ffe5aa', 0.023)
@@ -1157,7 +1249,8 @@ export function paintPlay(c, project, scene, names, { lines = true, watch } = {}
       dot(c, spot, radius, tint, 0.55)
       c.restore()
     }
-    dot(c, spot, radius * 0.87, watch ? '#16261f77' : '#0a322d9e', 0.49)
+    if (!watch || p.role !== 'pitcher')
+      dot(c, spot, radius * 0.87, watch ? '#16261f77' : '#0a322d9e', 0.49)
     if (p.estimated) estimatedRing(c, spot, radius + 2, '#d4edff', 0.58)
     c.restore()
   }

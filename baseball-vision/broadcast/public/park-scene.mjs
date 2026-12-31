@@ -230,6 +230,15 @@ function stance(p, role, side, catcherX = 480, reverse = false) {
   const lean = valid(0, 12) ? clamp((facing * (s(0) - s(12))) / torso, -1, 1) : 0
   const pose = { arms, lift, lean, hand: clamp(hand, -1, 1) }
   const t = { ms: p.ms, y: 0, ...pose }
+  // Keep the wrist height and signed shoulder span for the watch rig.
+  // Missing wrists must not look like a sudden drop to the waist.
+  if ((role === 'batter' || role === 'pitcher') && valid(0, 1, 2, 3, 13)) {
+    if (role === 'batter') t.shoulderSpan = clamp(facing * (s(2) - s(0)) / torso, -1, 1)
+    if (valid(8, 9, 10, 11)) {
+      const high = role === 'pitcher' ? Math.min(s(9), s(11)) : (s(9) + s(11)) / 2
+      t.wristY = clamp(((s(1) + s(3)) / 2 - high) / torso, -1, 1)
+    }
+  }
   if (role === 'baseUmpire') {
     // The bag often leaves the shot before the signal. Use a fixed
     // display anchor beyond first. Only the arm movement comes from video.
@@ -429,6 +438,8 @@ function trail(points, ms, hold, gap = 0, flowing = false) {
       'lift',
       'lean',
       'hand',
+      'shoulderSpan',
+      'wristY',
       'glove',
       'reach',
       'raised',
@@ -523,6 +534,26 @@ function steadyInfield(path, samples) {
     return (prev = { ...p, x: prev.x + dx, z: prev.z + dz })
   })
 }
+// A single grip position cannot distinguish motion from a stationary
+// guard. Retain only the observed extent in this shot, tapering old
+// samples before they leave the existing 850 ms trail.
+function handRange(role, side, path) {
+  const last = path.at(-1)
+  if (!last) return
+  let forward = side * last.hand
+  let extent = 0
+  const pitcher = role === 'pitcher'
+  for (let i = path.length - 1; i >= 0; i--) {
+    const q = path[i]
+    if (!pitcher && q.wristY == null) break
+    forward = Math.max(forward, side * q.hand)
+    const age = last.ms - q.ms
+    const weight = clamp((850 - age) / (pitcher ? 180 : 350), 0, 1)
+    extent = Math.max(extent, weight * (pitcher ? q.arms : forward - side * q.hand))
+  }
+  if (extent > 0) return pitcher ? { armSpread: extent } : { gripTravel: extent }
+}
+
 function actor(
   id,
   role,
@@ -551,6 +582,11 @@ function actor(
   const path = trail(positions, ms, 450, smooth ? 420 : 0)
   if (!path.length) return null
   const p = path.at(-1)
+  // Anchor the joint window to the last displayed pose, not the fading
+  // trail. A held sample must not change posture as its history expires.
+  const hands = role === 'batter' || role === 'pitcher'
+    ? handRange(role, side, p.ms === ms ? path : trail(positions, p.ms, 450, smooth ? 420 : 0))
+    : null
   const from = path.find((q) => q.ms >= p.ms - 210) ?? p
   const dx = p.x - from.x,
     dz = p.z - from.z
@@ -575,6 +611,7 @@ function actor(
               : Math.PI
   return {
     ...p,
+    ...hands,
     ...(smooth ? presentation(path, ms) : {}),
     ...(alpha < 1 ? { estimated: true, opacity: alpha } : {}),
     role,
