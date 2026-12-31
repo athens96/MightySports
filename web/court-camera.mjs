@@ -2,6 +2,7 @@
 // use the inverse on the floor, never the apparent height of a marker.
 import { courtShapes } from './court-schema.mjs'
 import { clamp, located, one } from './court-math.mjs'
+import { basketballCoordinateHeight } from './court-poses.mjs'
 
 const rad = Math.PI / 180
 const bounded = (value, fallback, low, high) => (Number.isFinite(value) ? clamp(value, low, high) : fallback)
@@ -38,9 +39,9 @@ function framing(sport, view, opts, playback) {
   const allowed = tennis
     ? inTennisView
     : (q) => located(q) && q.x >= -1.5 && q.x <= w + 1.5 && q.y >= -1.4 && q.y <= h + 1.4
-  const trackable = (p) => allowed(p) && !(closePlay && p.outside)
-  const focused = opts.focus && one(frame, opts.focus)
   const rally = tennis && closePlay
+  const trackable = (p) => allowed(p) && !(closePlay && p.outside) && !(rally && p.estimated)
+  const focused = opts.focus && one(frame, opts.focus)
   const ball = allowed(frame.ball) ? frame.ball : null
   const handler = one(frame, frame.control || frame.contact?.id)
   const visible = frame.players.filter(trackable)
@@ -52,11 +53,20 @@ function framing(sport, view, opts, playback) {
       }
     : null
   const subject = trackable(focused) ? focused : ball || (trackable(handler) ? handler : group)
+  // Only use a baseline pair when both opponents are observed. Do not
+  // infer a doubles partner or a hitter from a passing floor ray.
+  const singles =
+    rally &&
+    !opts.focus &&
+    frame.players.length === 2 &&
+    visible.length === 2 &&
+    visible[0].side !== visible[1].side &&
+    Math.abs(visible[0].x - visible[1].x) > w / 2
   let at = centre
   const last = opts.priorCamera
   const dt = time - (last?.time ?? -Infinity)
   // The pause event can be delivered between two animation ticks.
-  const paused = mode === 'real' && !opts.playing && (dt === 0 || (last?.playing && dt < 0.08))
+  const paused = (mode === 'real' || closePlay) && !opts.playing && (dt === 0 || (last?.playing && dt < 0.08))
   const coasting =
     last?.mode === mode &&
     last.sport === sport &&
@@ -80,16 +90,23 @@ function framing(sport, view, opts, playback) {
     const target = closePlay && !tennis && !direct ? centre : subject || centre
     const [insetX, insetY] = rally ? [5, 2.5] : tennis ? [-1.4, -0.2] : broadcast ? [6.6, 4] : [4, 1.5]
     // A little look room keeps the goal, net or next passing lane in shot.
-    at = {
-      x: clamp(target.x, insetX, w - insetX),
-      y: clamp(target.y, insetY, h - insetY)
+    let x = target.x
+    if (singles) {
+      // Ease through midcourt without chasing every reversal. At the
+      // baselines allow a stronger pan, unless all we have is a player.
+      const offset = target.x - group.x
+      x = group.x + offset * (ball ? (offset / (w * 0.8)) ** 2 : 0.12)
     }
+    at = { x: clamp(x, insetX, w - insetX), y: clamp(target.y, insetY, h - insetY) }
     if (coasting) {
       // Do not recenter on all players for a few missing ball detections.
       // Bound travel in metres per second, independent of refresh rate.
-      const response = direct ? (rally ? 10 : broadcast ? 5 : subject === ball ? 12 : 8) : rally ? 3.6 : 1.65
+      // A ray crossing the run-off can briefly switch the target from
+      // ball to player. Ease back at group speed during that transition.
+      const trackingPlay = direct && !(singles && !ball)
+      const response = trackingPlay ? (rally ? 10 : broadcast ? 5 : subject === ball ? 12 : 8) : rally ? 3.6 : 1.65
       const distance = Math.hypot(at.x - last.at.x, at.y - last.at.y)
-      const maxStep = (rally ? (direct ? 27 : 16) : direct ? (tennis ? 36 : 18) : 7) * dt
+      const maxStep = (rally ? (trackingPlay ? 27 : 16) : direct ? (tennis ? 36 : 18) : 7) * dt
       const fraction =
         holding || paused ? 0 : Math.min(1 - Math.exp(-dt * response), maxStep / Math.max(distance, 1e-7))
       at = { x: last.at.x + (at.x - last.at.x) * fraction, y: last.at.y + (at.y - last.at.y) * fraction }
@@ -101,6 +118,8 @@ function framing(sport, view, opts, playback) {
     isNear,
     rally,
     closePlay,
+    pair: singles && (!ball || Math.abs(ball.x - group.x) < w * 0.38) ? visible : null,
+    handler: singles && trackable(handler) ? handler : null,
     nearest:
       rally && visible.length
         ? visible.reduce((a, p) => (Math.abs(p.x - at.x) < Math.abs(a.x - at.x) ? p : a))
@@ -129,6 +148,15 @@ export function perspective(sport, width, height, view, opts) {
   // its sampled view. Keep desk markers and correction targets unchanged.
   const analysis = opts.compare !== undefined || opts.design || opts.place || view.decision
   const playback = real || (!!opts.playback && !analysis)
+  const ball = view.frame.ball
+  const watchBasket = playback && !analysis && sport === 'basketball'
+  // Match arenaPlay's projection. Only raw coordinate feeds use feet.
+  const ballHeight =
+    ball?.aerial && Number.isFinite(ball.z)
+      ? Math.max(0, ball.z)
+      : watchBasket
+        ? (basketballCoordinateHeight(ball) ?? 0)
+        : 0
   const state = framing(sport, view, opts, playback)
   const { at, w, h } = state
   const near = state.isNear
@@ -170,7 +198,7 @@ export function perspective(sport, width, height, view, opts) {
     // gap widen before the opposite end comes back into view.
     if (state.rally) {
       const locked = state.tracking === 'ball' || (state.focus && state.tracking === state.focus)
-      desired = Math.min(locked ? 0.74 : 0.6, 0.49 + 0.45 * Math.exp(-lost * 4))
+      desired = Math.min(locked ? 0.74 : state.pair ? 0.52 : 0.6, 0.49 + 0.45 * Math.exp(-lost * 4))
     }
     const fit = (subject, peak) => {
       for (const z of [0, peak]) {
@@ -182,23 +210,33 @@ export function perspective(sport, width, height, view, opts) {
         desired = Math.min(desired, room / normal)
       }
     }
-    if (state.subject && !state.subject.members)
-      fit(state.subject, state.tracking === 'ball' ? Math.max(0, state.subject.z || 0) : 2.1)
+    if (state.subject && !state.subject.members) {
+      const peak = watchBasket ? (ballHeight <= 6.9 ? ballHeight : 0) : Math.max(0, state.subject.z || 0)
+      fit(state.subject, state.subject === ball ? peak : 2.1)
+    }
     // A paused doubles frame may have players on both baselines and no
     // ball. Framing only the centroid would show an empty net.
     if (playback && !real && (!opts.playing || opts.smooth === false) && state.subject?.members) {
       for (const player of state.subject.members) fit(player, 2.3)
     }
+    // Frame both ends through the exchange or a gap, without letting
+    // the far player force a wider shot than the blind rally view.
+    if (state.pair) {
+      const limit = Math.min(desired, 0.49)
+      for (const player of state.pair) fit(player, 2.55)
+      desired = Math.max(desired, limit)
+    }
+    if (state.handler) fit(state.handler, 2.55)
     if (state.nearest) fit(state.nearest, 2.45)
     state.framing = desired
     if (state.coasting && Number.isFinite(prior.framing)) {
       if (desired > prior.framing) state.framing = desired + (prior.framing - desired) * Math.exp(-state.dt * 3.7)
       // Limit relative zoom per second in both directions, independent of fps.
-      if (state.closePlay) {
+      if (state.closePlay || watchBasket) {
         const ratio = Math.exp(state.dt * 1.85)
         state.framing = clamp(state.framing, prior.framing / ratio, prior.framing * ratio)
       }
-      if (real && (!opts.playing || state.dt === 0)) state.framing = prior.framing
+      if ((real || state.closePlay) && (!opts.playing || state.dt === 0)) state.framing = prior.framing
     }
     scale = normal * state.framing * zoom
     oy += Math.min(height * 0.17, scale * front * 1.02)
@@ -236,12 +274,10 @@ export function perspective(sport, width, height, view, opts) {
       rx = px * (1 - (ry * front) / distance)
     return { x: at.x + cs * rx - sn * ry, y: at.y + sn * rx + cs * ry }
   }
-  const ball = view.frame.ball
-  const showBall = playback && state.play && located(ball)
+  const showBall =
+    playback && state.play && located(ball) && !(watchBasket && ball.source === 'synthetic' && ball.estimated)
   const uncertain = showBall && tennis && !ball.aerial && ball.projection === 'floor-ray' && !inTennisView(ball)
-  const ballEdge = showBall
-    ? edgeMarker(width, height, project(ball, ball.aerial ? Math.max(0, ball.z || 0) : 0), uncertain)
-    : null
+  const ballEdge = showBall ? edgeMarker(width, height, project(ball, ballHeight), uncertain) : null
   return {
     ...state,
     ballUncertain: uncertain,
