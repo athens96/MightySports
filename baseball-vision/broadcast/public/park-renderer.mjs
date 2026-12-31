@@ -1,3 +1,4 @@
+import { watchHead, watchMitt, watchShirt, watchKit } from './park-uniform.mjs'
 import { fence } from './defense-map.mjs'
 import { base, bases, mound, plateGuide, baseDetail, nearBase } from './park-scene.mjs'
 import { pointRing } from '../../../web/watch-map.mjs'
@@ -165,7 +166,7 @@ function setup(c) {
 
 // The ground, raised steps, rails and floodlights share one 3D camera. Cache
 // this layer between viewpoint changes. Video frames redraw only the actors.
-export function paintPark(c, project) {
+export function paintPark(c, project, watch = false) {
   setup(c)
   c.fillStyle = gradient(c, 0, H, '#082c32', '#123f42')
   c.fillRect(0, 0, W, H)
@@ -176,6 +177,9 @@ export function paintPark(c, project) {
   let seed = 1181
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
   function grain(x1, x2, z1, z2, n) {
+    // A moving inset repaints the ground. Sample fewer flecks there, and
+    // keep the seed fixed in world space through camera moves.
+    if (watch) n = Math.ceil(n / 8)
     for (const tone of ['#281b1821', '#fffed525']) {
       c.fillStyle = tone
       for (let i = 0; i < n; i++) {
@@ -188,11 +192,14 @@ export function paintPark(c, project) {
   const circle = (x, z, r) =>
     range(48, (i) => [x + Math.cos((tau * i) / 48) * r, z + Math.sin((tau * i) / 48) * r])
   const farSide = (d) => [[-82 - d, 62], ...arc(d), [82 + d, 62]]
+  // In tight shots most of the seating lies beyond the viewport, where
+  // tessellating the long dashed rows can cost more than the field itself.
+  const seats = !watch || project.lens.scale < 7
   // Tiered stands with breaks at stairwells.
   for (let i = 16; i >= 0; i--) {
     const front = level(farSide(2.4 + i * 1.5), 2.4 + i * 0.74)
     path(c, front, null, i === 7 ? '#648083' : i % 2 ? '#16424b' : '#21525b', 4)
-    if (i === 7) continue
+    if (i === 7 || !seats) continue
     c.setLineDash([1.2, 2.6])
     path(c, front, null, i % 3 === 0 ? '#6d908d' : '#396971', 1.2)
     c.setLineDash([])
@@ -276,7 +283,9 @@ export function paintPark(c, project) {
     [0, 2 * base - 3.2],
     [-base + 3.2, base]
   ]
-  floor(innerGrass, gradient(c, 48, 256, '#3f7e3d', '#548d40'))
+  floor(innerGrass, watch
+    ? gradient(c, 48, 256, '#38804a', '#68a247')
+    : gradient(c, 48, 256, '#3f7e3d', '#548d40'))
   c.save()
   c.clip()
   for (let i = -40; i < 30; i += 11)
@@ -289,18 +298,27 @@ export function paintPark(c, project) {
       ],
       '#bad95f33'
     )
+  if (watch) {
+    for (let i = -18; i < 55; i += 7.2)
+      floor([[i,0], [i+3.6,0], [i-36.4,40], [i-40,40]], '#0a512619')
+  }
   grain(-16, 16, 3, 35, 2100)
   c.restore()
   for (const [x, z] of diamond.slice(0, 4)) {
     const size = x === 0 && z === 0 ? 5.5 : 3.3
     c.save()
     floor(circle(x, z, size), dirt)
+    if (watch) {
+      floor(circle(x, z, size - 0.17), null, '#fbd79764', 1.4)
+      floor(circle(x, z, size - 0.32), null, '#7f361b35', 1.2)
+    }
     c.clip()
     grain(x - size, x + size, z - size, z + size, 410)
     for (const side of [-1, 1]) floor(circle(x + side * size * 0.34, z, 0.71), '#692e1617')
     c.restore()
   }
   floor(circle(0, mound, 3.7), '#77452e66')
+  if (watch) floor(circle(0, mound, 3.7), null, '#51290f57', 1.5)
   floor(circle(0, mound + 0.25, 3.5), '#c78952')
   floor(circle(0, mound + 0.6, 2.7), '#d99c6c')
   c.save()
@@ -322,9 +340,9 @@ export function paintPark(c, project) {
       ],
       null,
       chalk,
-      0.7
+      watch ? 1.55 : 0.7
     )
-    floor([[0, 0], wall(side)], null, chalk, 1.1)
+    floor([[0, 0], wall(side)], null, chalk, watch ? 1.8 : 1.1)
   }
   floor(
     [
@@ -336,7 +354,7 @@ export function paintPark(c, project) {
     chalk
   )
   for (const [x, z] of diamond.slice(1, 4)) {
-    const half = detailSize(project,1.6,.54)
+    const half = watch ? Math.max(0.59, 7.5 / project.lens.scale) : detailSize(project,1.6,.54)
     const bag = [
       [x - half, z],
       [x, z + half],
@@ -344,6 +362,7 @@ export function paintPark(c, project) {
       [x, z - half]
     ]
     floor(bag, '#734527')
+    if (watch) floor(bag, null, '#75442a', 2)
     path(c, level(bag, detailSize(project,.36,.1)), 'white', '#fff4db', 0.5)
   }
   floor(
@@ -388,17 +407,27 @@ export function paintPark(c, project) {
     const row = backstop.map(([x, z]) => [x + Math.sign(x) * i * 1.45, z - 1 - i * 1.45])
     const line = level(row, 1 + i * 0.25)
     path(c, line, null, i % 2 ? '#173b44' : '#0c3039', 4)
+    if (!seats) continue
     c.setLineDash([1.6, 2.5])
     path(c, line, null, i % 3 ? '#27505a' : '#386067', 1.6)
     c.setLineDash([])
+  }
+  // Padded wall behind the catcher in the centre-field broadcast shot.
+  if (watch && Math.cos(project.lens.angle) < 0) {
+    for (let i = 1; i < backstop.length; i++) {
+      const segment = [backstop[i - 1], backstop[i]]
+      path(c, [...level(segment), ...level(segment, 1.28).reverse()], '#0b4149', '#082b37', 1.6)
+      path(c, level(segment, 1.28), null, '#86b9ab', 1.6)
+      path(c, level(segment, 0.14), null, '#092a3c', 2.4)
+    }
+    path(c, level(backstop, 0.96), null, '#367072', 1.3)
   }
   c.restore()
 }
 
 // Rings stay fixed to the bags even when the camera rotates. They are
 // drawn before the people and ball and never count as player detections.
-// The analysis park and fullscreen inset share the same framing rules. Keep
-// motion history and the active camera local to each surface.
+// Keep analysis camera history local to each surface.
 export function parkView() {
   let project, target, scene = { ms: 0, people: [], ball: [] },
     lastSeen = -Infinity, plate = false, bag = null, detail = false, inner = false
@@ -484,36 +513,198 @@ function ringRole(c, project, people, pointed) {
   c.restore()
 }
 
-const watchFields = new WeakMap()
-export function watchPark(canvas, mode, frame, pointed) {
-  if (!frame || !(frame.people?.length || frame.ball?.length)) {
-    watchFields.delete(canvas)
-    return null
+// Use only the visible sample for framing. Never pan ahead to the end of a
+// route. Fixed shots keep the turf cache useful during a pitch or a close play.
+function watchLens(mode, scene, actors, side) {
+  const real = mode === 'real'
+  const wide = mode === 'tilt'
+  const plate =
+    actors.every((p) => Math.abs(p.x) <= 6 && p.z >= -5 && p.z <= 21) &&
+    actors.some(
+      (p) =>
+        ['batter', 'catcher', 'pitcher', 'umpire'].includes(p.role) ||
+        p.fromBatter ||
+        (!p.role && p.layout !== 'diamond' && p.layout !== 'relative')
+    )
+  if (plate) {
+    const angle = real ? 180 + 27 * side : (wide ? 26 : 58) * side
+    return {
+      ox: 0,
+      focus: wide ? 16 : 8,
+      distance: 174,
+      detail: wide ? 0.4 : 0.8,
+      angle: (angle * tau) / 360,
+      elev: ((real ? 16 : wide ? 38 : 24) * tau) / 360,
+      scale: real ? 25 : wide ? 8.7 : 18,
+      cx: 220,
+      cy: real ? 181 : 178
+    }
   }
+  const bag = nearBase(scene)
+  const [x, z] = bases[bag] ?? [0, base]
+  const near = (u, v, r) => actors.every((p) => Math.hypot(p.x - u, p.z - v) <= r)
+  const close = !wide && bag != null && near(x, z, 12)
+  const field = near(0, base, 25)
+  const bearing = close ? (bag % 2 ? -34 : 34) : wide ? 26 * side : 16
+  const angle = (((real ? 180 : 0) + bearing) * tau) / 360
+  const elev = ((real ? 28 : wide ? 38 : 32) * tau) / 360
+  let ox = 0,
+    focus = wide ? 16 : base,
+    scale = wide ? 8.7 : 7.4
+  if (close) {
+    ox = x
+    focus = z
+    scale = near(x, z, 7) ? 22 : baseDetail(scene, bag) ? 17 : 13
+  } else if (!wide && near(0, 0, 10)) {
+    focus = 1
+    scale = 16
+  } else if (!field && actors.length >= 7 && near(0, 42, 57)) {
+    // Preserve the field in a multi-player shot, even as a runner moves.
+    focus = 42
+    scale = wide ? 2.95 : 3.25
+  } else if (!field) {
+    // Centre on a coarse patch of grass so a moving track does not force
+    // a new background for every frame. Fit the entire active group.
+    const mid = (values) => 6 * Math.round((Math.max(...values) + Math.min(...values)) / 12)
+    ox = mid(actors.map((p) => p.x))
+    focus = mid(actors.map((p) => p.z))
+    const radius = Math.max(...actors.map((p) => Math.hypot(p.x - ox, p.z - focus)))
+    scale = (wide ? [5, 3.3, 2.2] : [12, 8, 5, 3.3, 2.2]).find((k) => k * radius <= 157) ?? 1.45
+  }
+  return { ox, focus, distance: 240, detail: scale >= 12 ? 1 : 0, angle, elev, scale, cx: 220, cy: 174 }
+}
+
+// Account for elevated balls and edge-of-frame runners. Quantise the
+// correction to avoid a small zoom on every sample of the same flight.
+function framedLens(mode, scene, actors, side) {
+  const lens = watchLens(mode, scene, actors, side)
+  const project = perspective(lens)
+  let fit = 1
+  for (const p of actors) {
+    const [u, v] = project(p.x, p.y, p.z)
+    const top = p.role ? watchSize(lens.scale, mode === 'real') + 5 : 13
+    fit = Math.min(
+      fit,
+      (W / 2 - (p.role ? 32 : 13)) / Math.abs(u - lens.cx),
+      v < lens.cy ? (lens.cy - top) / (lens.cy - v) : (H - lens.cy - 19) / (v - lens.cy)
+    )
+  }
+  if (fit < 1) lens.scale *= Math.max(0.1, Math.floor(fit * 10) / 10)
+  return lens
+}
+
+function watchSample(frame) {
+  if (!frame || !Number.isFinite(frame.ms)) return null
+  const visible = (p) =>
+    p &&
+    Number.isFinite(p.x) &&
+    Number.isFinite(p.z) &&
+    (p.y == null || Number.isFinite(p.y)) &&
+    (p.ms == null || (Number.isFinite(p.ms) && p.ms <= frame.ms && p.ms >= (frame.shot ?? 0))) &&
+    (p.opacity == null || p.opacity > 0)
+  // A missing point or camera cut breaks a trail. Do not connect a return
+  // to a pitch, or show an old ball in place of a missing current sample.
+  function trail(points, currentLayout) {
+    const past = points.filter((p) => p?.ms == null || p.ms <= frame.ms)
+    const layout = currentLayout ?? past.at(-1)?.layout
+    const start = Math.max(
+      past.findLastIndex((p) => !visible(p) || p.layout !== layout) + 1,
+      past.findLastIndex((p) => p?.cut)
+    )
+    return past.slice(start).map((p) => (p.y == null ? { ...p, y: 0 } : p))
+  }
+  const people = (frame.people ?? []).filter(visible).map((p) => ({
+    ...p,
+    y: p.y ?? 0,
+    ms: p.ms ?? frame.ms,
+    path: trail(p.path ?? [], p.layout),
+    direction: Number.isFinite(p.direction)
+      ? p.direction
+      : p.role === 'catcher' || p.role === 'umpire'
+        ? 0
+        : p.role === 'batter'
+          ? -Math.sign(p.x) * 1.3
+          : Math.PI,
+    bunt: p.bunt?.ms > frame.ms || !Number.isFinite(p.bunt?.tilt) ? undefined : p.bunt
+  }))
+  const ball = trail(frame.ball ?? [])
+  return people.length || ball.length ? { ...frame, people, ball } : null
+}
+
+const watchFields = new WeakMap()
+export function watchPark(canvas, mode, frame, pointed, options = {}) {
+  const scene = watchSample(frame)
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
+  if (!scene || !canvas.width || !canvas.height) {
+    watchFields.delete(canvas)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    return null
+  }
   let park = watchFields.get(canvas)
-  if (!park) {
-    const floor = canvas.ownerDocument.createElement('canvas')
+  if (!park || park.floor.width !== canvas.width || park.floor.height !== canvas.height) {
+    const floor =
+      canvas.ownerDocument?.createElement('canvas') ?? new canvas.constructor(canvas.width, canvas.height)
     floor.width = canvas.width
     floor.height = canvas.height
-    park = { floor, view: parkView() }
+    park = { floor }
     watchFields.set(canvas, park)
   }
   const flat = mode === 'flat'
-  const { next } = park.view(frame, mode, mode !== park.mode)
+  const smooth = !flat && options.playing !== false && (options.smooth ?? scene.smooth)
+  const elapsed = scene.ms - park.ms
+  const continuing =
+    smooth && park.smooth && mode === park.mode && scene.shot === park.shot && elapsed >= 0 && elapsed <= 250
+  // Keep the side of the shot through a brief loss of the hitter. Never
+  // hold a player or ball, or carry a previous angle through a seek.
+  const hitter = scene.people.find((p) => p.role === 'batter')
+  const side = hitter ? (hitter.x > 0 ? -1 : 1) : continuing ? park.side : 1
+  const actors = [...scene.people, ...scene.ball.slice(-1)]
+  const lens = flat ? null : framedLens(mode, scene, actors, side)
+  if (mode !== park.mode || (lens && Object.keys(lens).some((k) => lens[k] !== park.target.lens[k])))
+    park.target = flat ? flatPark() : perspective(lens)
+  let next = continuing ? approachCamera(park.project, park.target, elapsed) : park.target
+  if (
+    next !== park.target &&
+    actors.some((p) => {
+      const [x, y] = next(p.x, p.y, p.z)
+      return x < 12 || x > W - 12 || y < (p.role ? 38 : 12) || y > H - 12
+    })
+  )
+    next = park.target
   if (park.project !== next) {
-    const ground = flat ? paintDiamond : paintPark
-    ground(park.floor.getContext('2d'), next)
+    const floor = park.floor.getContext('2d')
+    if (flat) paintDiamond(floor, next)
+    else paintPark(floor, next, true)
     park.project = next
-    park.mode = mode
   }
+  Object.assign(park, { mode, smooth, side, ms: scene.ms, shot: scene.shot })
   ctx.drawImage(park.floor, 0, 0)
-  const draw = flat ? paintDiamondPlay : paintPlay
-  draw(ctx, next, frame)
-  ringRole(ctx, next, frame.people, pointed)
-  const basis = frame.people.some(p => p.layout === 'relative') ? '상대 위치 추정' : '선수·심판'
-  return [basis + ' ' + frame.people.length + '명', frame.ball.length ? '공 표시' : '공 미확인'].join(' · ')
+  const relative =
+    scene.people.some((p) => p.layout === 'relative') || scene.ball.at(-1)?.layout === 'relative'
+  if (!flat && !relative && typeof options.drawTactics === 'function') {
+    const ground = (x, z) => (Number.isFinite(x) && Number.isFinite(z) ? next(x, 0, z).slice(0, 2) : null)
+    setup(ctx)
+    try {
+      options.drawTactics(ctx, ground, scene.ms / 1000)
+    } finally {
+      ctx.restore()
+    }
+  }
+  if (flat) {
+    paintDiamondPlay(ctx, next, scene)
+    ringRole(ctx, next, scene.people, pointed)
+  } else {
+    ringRole(ctx, next, scene.people, pointed)
+    if (options.smooth === false) {
+      // With reduced motion retain measured poses, but suppress the
+      // procedural run cycle when the tracker provided only a heading.
+      for (const p of scene.people) if (p.running && p.gait == null) p.gait = Math.PI / 2
+    }
+    paintPlay(ctx, next, scene, undefined, { watch: mode })
+  }
+  const basis = relative ? '상대 위치 추정' : '선수·심판'
+  return [basis + ' ' + scene.people.length + '명', scene.ball.length ? '공 표시' : '공 미확인'].join(' · ')
 }
 
 export function paintOccupancy(c, project, mask) {
@@ -544,11 +735,19 @@ function trace(c, points, color, width) {
 const rigSize = (k) =>
   k > 24 ? Math.min(85, Math.max(49, 1.75 * k)) : Math.min(49, Math.max(20, Math.min(31, k * 6.7), k * 3.8))
 
-function player(c, project, p) {
+function watchSize(scale, real) {
+  return real
+    ? Math.min(86, Math.max(29, 16 + scale * 2.58))
+    : Math.min(77, Math.max(28, Math.min(scale * 6, 25 + scale * 2.35)))
+}
+
+function player(c, project, p, watch) {
   // Oversize the rig for a small inset. Feet stay at the field coordinates.
   // Rotate each joint around the athlete's vertical axis before projection.
   const foot = project(p.x, 0, p.z)
-  const s = detailSize(project,rigSize(foot[2]),Math.min(48, Math.max(28, foot[2] * 1.94)))
+  const real = watch === 'real'
+  const mini = watch && !real
+  const s = watch ? watchSize(foot[2], real) : detailSize(project,rigSize(foot[2]),Math.min(48, Math.max(28, foot[2] * 1.94)))
   const size = s / foot[2]
   const dir = p.direction
   const right = Math.cos(dir),
@@ -582,7 +781,7 @@ function player(c, project, p) {
     toss = p.toss ?? 0,
     receive = p.receive ?? 0
   const crouch = catcher ? 0.24 : p.bunt ? 0.065 : gather * 0.21 + receive * 0.05
-  const hips = 0.47 - crouch - 0.34 * seated + 0.025 * Math.abs(stride)
+  const hips = (mini ? 0.4 : 0.47) - crouch - 0.34 * seated + 0.025 * Math.abs(stride)
   const lean = seated
     ? 0.13 - 0.26 * seated
     : dive
@@ -595,17 +794,24 @@ function player(c, project, p) {
             ? 0.045
             : 0.05 + Math.abs(p.lean ?? 0) * 0.18 + 0.12 * drive + 0.19 * gather + 0.13 * receive
   const arms = p.arms ?? 0
-  const head = at(0, hips + 0.404, lean * 1.25)
+  const head = at(0, hips + (mini ? 0.44 : 0.404), lean * 1.25)
   const shoulder = at(0, hips + 0.29, lean)
   const belt = at(0, hips, 0)
   const ink = '#122530',
     trim = '#eff1e9'
-  const shade = umpire ? '#38445d' : attack ? '#c04144' : catcher ? '#9361c4' : blue ? '#117fc2' : '#08776e'
-  const jersey = umpire ? '#eff3ff' : attack ? '#ff967a' : catcher ? '#e3c6ff' : blue ? '#6fddff' : '#a2ffcd'
+  const offense = attack || hitter
+  const kit = watch && watchKit({
+    umpire, offense, catcher, real, defense: pitcher || catcher || p.squad === 'defense',
+    back: Math.cos(dir - project.lens.angle) > 0
+  })
+  const shade = kit ? kit.shade : umpire ? '#38445d' : attack ? '#c04144' : catcher ? '#9361c4' : blue ? '#117fc2' : '#08776e'
+  const jersey = kit ? kit.jersey : umpire ? '#eff3ff' : attack ? '#ff967a' : catcher ? '#e3c6ff' : blue ? '#6fddff' : '#a2ffcd'
   const skin = '#d29b70'
-  const cap = umpire ? '#1c2238' : attack ? '#942e4d' : catcher ? '#522e7e' : blue ? '#154787' : '#094238'
+  const cap = kit ? kit.cap : umpire ? '#1c2238' : attack ? '#942e4d' : catcher ? '#522e7e' : blue ? '#154787' : '#094238'
   const parts = []
   function limb(a, b, width, color, edge = 0.023) {
+    if (mini) width *= 1.26
+    if (real) edge *= 0.7
     parts.push({
       depth: (a[3] + b[3]) / 2,
       paint: () => {
@@ -634,16 +840,17 @@ function player(c, project, p) {
     // pelvis. Keep both knees and the heel above the dirt.
     const straight = side === 1
     const z =
-      step * 0.25 + raise * 0.2 + (pitcher ? side * arms * 0.16 : 0) + seated * (straight ? 0.402 : 0.17)
+      step * (watch ? 0.31 : 0.25) + raise * 0.2 + (pitcher ? side * arms * 0.16 : 0) + seated * (straight ? 0.402 : 0.17)
     const knee = at(
       side * (0.109 + (!straight ? 0.07 * seated : 0)),
       hips / 2 + 0.03 + raise * 0.23 + (straight ? 0.03 : 0.2) * seated,
       0.04 + z * (seated ? 0.42 : 0.63) + (catcher ? 0.21 : 0)
     )
     const heel = Math.max(0, side * Math.cos(phase)) * drive * 0.158 * (1 - dive - seated) ** 2
-    const ankle = at(side * (catcher ? 0.17 : 0.115), 0.052 + heel + raise * 0.22, z)
+    const stance = side * (catcher ? 0.17 : watch && hitter ? 0.18 : 0.115)
+    const ankle = at(stance, 0.052 + heel + raise * 0.22, z)
     const toe = at(
-      side * (catcher ? 0.17 : 0.115),
+      stance,
       0.045 + heel + raise * 0.22 + 0.067 * seated,
       z + 0.079 - 0.041 * seated
     )
@@ -651,10 +858,16 @@ function player(c, project, p) {
     limb(knee, ankle, 0.076, catcher ? cap : '#d8e3e3')
     const cuff = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f)
     limb(cuff(knee, ankle, 0.63), ankle, 0.069, shade, 0.012)
-    limb(ankle, toe, 0.058, cap)
+    limb(ankle, toe, watch ? 0.072 : 0.058, cap)
+    if (watch) {
+      limb(cuff(knee, ankle, 0.58), cuff(knee, ankle, 0.65), 0.075, jersey, 0.004)
+      limb(cuff(ankle, toe, 0.25), cuff(ankle, toe, 0.42), 0.074, shade, 0.004)
+    }
     const hand = p.hand ?? 0
-    const xHand = side > 0 ? p.leftX : p.rightX
-    const yHand = side > 0 ? p.leftY : p.rightY
+    const box = p.x > 0 ? 1 : -1
+    const xHand = (side > 0 ? p.leftX : p.rightX) ?? 0.14
+    const yHand = (side > 0 ? p.leftY : p.rightY) ?? 0.06
+    const raised = p.raised ?? 0
     const elbow = seated
       ? at(side * 0.22, hips + 0.18, lean - 0.1)
       : dive
@@ -662,7 +875,9 @@ function player(c, project, p) {
         : first
           ? at(side * (0.15 + 0.32 * xHand), hips + 0.085 + 0.53 * yHand, lean + 0.038)
           : umpire
-            ? at(side * 0.3, hips + 0.28, lean + 0.015)
+            ? watch
+              ? at(side * (0.18 + 0.12 * raised), hips + 0.15 + 0.13 * raised, lean + 0.015)
+              : at(side * 0.3, hips + 0.28, lean + 0.015)
             : p.bunt
               ? at(side * 0.14, hips + 0.145, lean + 0.12)
               : at(
@@ -685,14 +900,16 @@ function player(c, project, p) {
           ? at(side * xHand, hips + yHand, lean + 0.1)
           : umpire
             ? at(
-                side * (0.435 - 0.085 * (p.raised ?? 0)),
-                hips + 0.385 + 0.085 * (p.raised ?? 0),
+                side * (watch ? 0.17 + 0.18 * raised : 0.435 - 0.085 * raised),
+                hips + (watch ? 0.05 + 0.42 * raised : 0.385 + 0.085 * raised),
                 lean + 0.05
               )
             : hitter
               ? p.bunt
                 ? grip(side === Math.sign(p.x) ? 0 : 0.19)
-                : at(hand * 0.23, hips + 0.24 + side * 0.02, lean + 0.21)
+                : watch
+                  ? at(box * 0.13 + hand * 0.15, hips + 0.255 + side * 0.022, lean + 0.19)
+                  : at(hand * 0.23, hips + 0.24 + side * 0.02, lean + 0.21)
               : catcher && side === -1
                 ? at(0.34 * (p.reach ?? -0.3), hips + 0.29 + 0.25 * (p.glove ?? -0.4), lean + 0.36)
                 : at(
@@ -711,10 +928,15 @@ function player(c, project, p) {
                   )
     limb(at(side * 0.095, hips + 0.27, lean), elbow, 0.084, shade)
     limb(elbow, handPos, 0.058, hitter ? trim : skin)
+    if (watch) {
+      limb(cuff(elbow, handPos, 0.7), cuff(elbow, handPos, 0.85), 0.063, cap, 0.006)
+      limb(cuff(elbow, handPos, 0.9), handPos, 0.078, hitter ? trim : skin, 0.012)
+    }
     if ((catcher || pitcher || (p.squad === 'defense' && (p.role === 'player' || moving))) && side === -1)
       parts.push({
         depth: handPos[3],
         paint: () => {
+          if (watch) return watchMitt(c, handPos, s * (mini ? 0.116 : 0.089))
           dot(c, handPos, (catcher ? 0.096 : 0.079) * s, ink)
           dot(c, handPos, (catcher ? 0.081 : 0.066) * s, '#a86633')
           dot(c, [handPos[0] - 0.017 * s, handPos[1]], 0.046 * s, '#6f3d21', 0.83)
@@ -723,10 +945,29 @@ function player(c, project, p) {
     if (hitter && side === 1 && p.bunt) {
       limb(grip(-0.05), grip(0.27), 0.035, '#ffe5aa', 0.038)
       limb(grip(0.27), grip(0.51), 0.054, '#ffac72', 0.04)
+    } else if (watch && hitter && side === 1) {
+      // Wrist displacement controls the bat. No contact animation is
+      // inferred from ball proximity, the clock or the result of the play.
+      const sweep = Math.max(0, -box * hand)
+      const tip = at(box * (0.61 - sweep * 0.92), hips + 0.78 - 0.43 * sweep,
+        lean + 0.02 + sweep * 0.62 + box * hand * 0.09)
+      const neck = cuff(handPos, tip, 0.46)
+      limb(handPos, neck, 0.034, '#ffe4ad', 0.03)
+      limb(neck, tip, 0.06, '#ffc36a', 0.034)
     } else if (hitter && side === 1) {
       const bat = at(0.31 + hand * 0.26, hips + 0.71 - Math.abs(hand) * 0.26, lean + 0.2 - hand * 0.47)
       limb(handPos, bat, 0.034, '#ffe5aa', 0.023)
     }
+  }
+  if (watch) {
+    parts.push({ depth: (belt[3] + shoulder[3]) / 2, paint: () => watchShirt(c, belt, shoulder, s, kit) })
+    // A hitter stands side-on but looks down the line to the mound.
+    const gaze = hitter ? Math.atan2(-p.x, mound - p.z) : dir
+    parts.push({ depth: head[3], paint: () => watchHead(c, head, s * (mini ? 0.235 : 0.084),
+      gaze - project.lens.angle, kit) })
+    parts.sort((a, b) => b.depth - a.depth)
+    for (const part of parts) part.paint()
+    return
   }
   limb(belt, shoulder, 0.181, shade, 0.032)
   limb(at(0, hips + 0.08, lean * 0.35), shoulder, 0.172, jersey, 0.011)
@@ -748,10 +989,10 @@ function player(c, project, p) {
 
 // Keep each tag outside all of the projected players. Recompute the side
 // after an orbit, using the same perspective camera as the rig and ball.
-function paintNames(c, project, scene, names) {
+function paintNames(c, project, scene, names, watch) {
   const obstacles = scene.people.map((p) => {
     const [x, y, k] = project(p.x, 0, p.z)
-    const s = rigSize(k)
+    const s = watch ? watchSize(k, watch === 'real') : rigSize(k)
     return { x: x - s * 0.49, y: y - s * 1.24, w: s * 0.98, h: s * 1.45 }
   })
   if (scene.ball.length) {
@@ -786,7 +1027,7 @@ function paintNames(c, project, scene, names) {
     if (!p || p.estimated || p.opacity < .58) continue
     const role = p.role
     const [x, y, k] = project(p.x, 0, p.z)
-    const s = rigSize(k)
+    const s = watch ? watchSize(k, watch === 'real') : rigSize(k)
     if (x < 0 || x > W || y < 0 || y > H) continue
     const nearEdge = Math.min(x, W - x) - s * 0.56 - 38
     const w = Math.ceil(Math.min(Math.max(124, Math.min(164, nearEdge)), c.measureText(name).width)) + 22,
@@ -884,7 +1125,7 @@ function estimatedRing(c, center, r, color, ratio = 1) {
   c.stroke()
   c.restore()
 }
-export function paintPlay(c, project, scene, names, { lines = true } = {}) {
+export function paintPlay(c, project, scene, names, { lines = true, watch } = {}) {
   setup(c)
   const onScreen = (p) => project(p.x, p.y, p.z)
   const people = [...scene.people].sort((a, b) => onScreen(b)[3] - onScreen(a)[3])
@@ -892,8 +1133,10 @@ export function paintPlay(c, project, scene, names, { lines = true } = {}) {
     c.save()
     c.globalAlpha *= p.opacity ?? 1
     const spot = project(p.x, 0, p.z)
-    const radius = Math.max(6, Math.min(10, spot[2] * 2.2))
-    const shade = project(p.x + 1.16, 0, p.z + 1.63)
+    const radius = watch ? watchSize(spot[2], watch === 'real') * 0.2 : Math.max(6, Math.min(10, spot[2] * 2.2))
+    const shade = watch
+      ? project(p.x + 1.6 * radius / spot[2], 0, p.z + 1.1 * radius / spot[2])
+      : project(p.x + 1.16, 0, p.z + 1.63)
     path(c, [spot, shade], null, '#112a2438', radius * 1.24)
     dot(c, [spot[0] + radius * 0.2, spot[1] - radius * 0.22], radius * 1.14, '#09272d30', 0.53)
     if (p.role === 'moving' || (p.trailAlpha > 0 && p.path?.length)) {
@@ -914,14 +1157,21 @@ export function paintPlay(c, project, scene, names, { lines = true } = {}) {
       dot(c, spot, radius, tint, 0.55)
       c.restore()
     }
-    dot(c, spot, radius * 0.87, '#0a322d9e', 0.49)
+    dot(c, spot, radius * 0.87, watch ? '#16261f77' : '#0a322d9e', 0.49)
     if (p.estimated) estimatedRing(c, spot, radius + 2, '#d4edff', 0.58)
+    c.restore()
+  }
+  const last = scene.ball.at(-1)
+  if (watch && last && lines) {
+    c.save()
+    c.globalAlpha *= last.opacity ?? 1
+    trace(c, scene.ball.map(onScreen), '#ffde62', 3.1)
     c.restore()
   }
   for (const p of people) {
     c.save()
     c.globalAlpha *= p.opacity ?? 1
-    player(c, project, p)
+    player(c, project, p, watch)
     c.restore()
   }
   if (scene.ball.at(-1)?.guide) {
@@ -930,19 +1180,25 @@ export function paintPlay(c, project, scene, names, { lines = true } = {}) {
     drawPlateGuide(c, project)
     c.restore()
   }
-  if (names || scene.people.some((p) => p.number)) paintNames(c, project, scene, names)
-  const last = scene.ball.at(-1)
+  if (names || scene.people.some((p) => p.number)) paintNames(c, project, scene, names, watch)
   if (last) {
     c.globalAlpha *= last.opacity ?? 1
     const end = onScreen(last)
     const shadow = project(last.x, 0, last.z)
     dot(c, shadow, 4, '#103028b0', 0.53)
-    if (lines) {
+    if (lines && !watch) {
       const route = scene.ball.map(onScreen)
       trace(c, route, '#ffdb62', 2.2)
       direction(c, route, '#ffdb62')
     }
-    if (last.estimated) estimatedRing(c, end, 8, '#fff377')
+    if (last.estimated) estimatedRing(c, end, watch ? 11 : 8, '#fff377')
+    if (watch) {
+      dot(c, end, 12, '#ffdd3c66')
+      c.save()
+      c.translate(end[0], end[1])
+      c.scale(1.32, 1.32)
+      c.translate(-end[0], -end[1])
+    }
     dot(c, end, 9, '#fff37733')
     dot(c, end, 5.7, '#65400f')
     dot(c, end, 4.6, '#ffed70')
@@ -959,6 +1215,7 @@ export function paintPlay(c, project, scene, names, { lines = true } = {}) {
         '#b25637',
         0.57
       )
+    if (watch) c.restore()
     // Point toward an off-screen ball while zoomed into the infield.
     const dx = end[0] - W / 2,
       dy = end[1] - H / 2
