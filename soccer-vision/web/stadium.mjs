@@ -439,163 +439,222 @@ export function paintStadium(canvas, ctx, project, w, h, tilt) {
   ctx.drawImage(old.bg, 0, 0, w, h)
 }
 
-// Player anchors come from tracked feet. For legibility in the overview the
-// mesh is enlarged about that anchor. A procedural stride fills in missing
-// joints for display. It never supplies a measured pose or a contact label.
-export function playerRig(c, project, p, row, color, ring, body, pose = true) {
-  const [, , kind, left, top, right, bottom, x, y] = p
+// Local offsets are in model metres. Only the replay moves the origin.
+// Use the support leg to shift the pelvis, and solve each knee in the
+// sagittal plane between the hip and the recovering or planted ankle.
+function playerFrame(project, p, row, body, pose) {
+  const [, , , left, top, right, bottom, x, y] = p
   const base = project(x, y)
-  const u = base[2]
-  const scale = clamp(11 / Math.max(1, u), 1, 2.9)
-  const px = u * scale
-  const axis = project.right || [1, 0]
-  const pos = (l, z, depth = 0) =>
-    project(x + scale * (axis[0] * l - axis[1] * depth), y + scale * (axis[1] * l + axis[0] * depth), scale * z)
-  const moving = body?.moving ?? 0
-  const wave = Math.sin(body?.phase || 0)
-  const bounce = moving * (0.058 * wave * wave - 0.042)
-  const lean = moving * Math.min(0.18, (body?.speed || 0) * 0.025)
-  const fx = body ? body.vx / Math.max(0.15, body.speed) : 0
-  const fy = body ? body.vy / Math.max(0.15, body.speed) : 0
-  const side = moving * (fx * axis[0] + fy * axis[1])
-  const facing = moving * (fy * axis[0] - fx * axis[1])
-  const breadth = Math.sqrt(1 - 0.8 * side * side)
-  const height = bottom - top,
-    centre = (left + right) * 0.5
-  const joint = (i, l, z, d, along = 0) => {
-    const j = 1 + 3 * i
-    if (body) {
-      const travel = i < 6 ? lean + along : along
-      // Rotate shoulders and hips into the run. Offset the shoulder opposite
-      // the leading knee forwards, keeping the silhouette readable in profile.
-      const turn = i < 6 ? wave * 0.29 * moving : i < 8 ? -wave * 0.16 * moving : 0
-      const depth = d - l * side * 0.85
-      const width = l * breadth
-      const natural = project(
-        x + scale * (axis[0] * width - axis[1] * depth + fx * (travel + l * turn)),
-        y + scale * (axis[1] * width + axis[0] * depth + fy * (travel + l * turn)),
-        scale * (z + (i < 8 ? bounce : 0))
-      )
-      const measured = pose && body.pose[i]
-      if (!measured) return natural
-      return mix(natural, pos(measured[0], measured[1]), measured[2] * (i >= 8 ? 0.89 : 0.8))
-    }
-    if (row && row[j + 2] >= 24 && height >= 18) {
-      const dx = (row[j] - centre) / height,
+  const scale = clamp(12 / Math.max(1, base[2]), 1, 3.5)
+  const px = base[2] * scale
+  const [a, b] = project.right || [1, 0]
+  const speed = body?.speed || 0
+  const moving = speed ? body.moving : 0
+  const run = moving * clamp(speed / 6, 0, 1)
+  const side = moving ? (moving * (body.vx * a + body.vy * b)) / speed : 0
+  const front = moving ? (moving * (body.vy * a - body.vx * b)) / speed : 0
+  // Keep the stance open as a slow runner blends back to rest. In
+  // particular, opposing forward vectors can cancel at half speed.
+  const across = 1 - moving + front
+  const breadth = Math.abs(front) + 1 - moving
+  const lateral = front < 0 ? -breadth : breadth
+  const phase = moving ? (body.phase ?? 0) : 0
+  const wave = Math.sin(phase),
+    lift = Math.cos(phase)
+  const shift = lift * moving * 0.061
+  const bob = moving * (wave * wave * (0.052 + 0.065 * run) - 0.07)
+  const lean = 0.05 + 0.19 * run
+  const pos = (l, z, d = 0) => project(x + scale * (a * l - b * d), y + scale * (b * l + a * d), scale * z)
+  function joint(i, l, z, along) {
+    const natural = pos(l * lateral + side * along, z, across * along - l * side)
+    if (!pose) return natural
+    const measured = body?.pose?.[i]
+    if (measured) return mix(natural, pos(measured[0], measured[1]), measured[2] * (i >= 8 ? 0.89 : 0.8))
+    const j = 1 + i * 3,
+      height = bottom - top
+    if (!body && row && row[j + 2] >= 24 && height >= 18) {
+      const dx = (row[j] - (left + right) / 2) / height,
         dy = (bottom - row[j + 1]) / height
       if (Math.abs(dx) < 0.86 && dy >= -0.1 && dy <= 1.15) return pos(1.85 * dx, Math.max(0.06, 1.85 * dy))
     }
-    return pos(l, z, d)
+    return natural
   }
-  const lower = tint(color, -0.43)
-  const bright = tint(color, 0.48)
-  const shorts = kind === 'ref' ? '#151b21' : tint(color, -0.53)
-  const sock = kind === 'keeper' ? bright : '#f6f4dc'
-  const shoe = '#131f24',
-    ink = '#0c2424'
-  const skin = '#d79867'
-  const shoulders = [joint(0, -0.205, 1.515, 0), joint(1, 0.205, 1.515, 0)]
-  const hips = [joint(6, -0.137, 0.94, 0), joint(7, 0.137, 0.94, 0)]
-  const neck = mix(...shoulders, 0.5),
-    waist = mix(...hips, 0.5)
+  const limbs = [-1, 1].map((s, i) => {
+    const swing = -s * wave * moving
+    const step = moving ? (-s * wave * body.stride) / scale : 0
+    const recovery = Math.max(0, -s * lift)
+    const foot = 0.098 + moving * recovery * (0.17 + 0.22 * run)
+    const rise = 0.94 + bob - foot
+    const reach = Math.hypot(step, rise)
+    const bend = Math.sqrt(Math.max(0, 0.48 ** 2 - reach ** 2 / 4)) / reach
+    const pump = swing * (0.16 + 0.18 * run)
+    const shoulder = joint(i, s * 0.25 + shift * 0.48, 1.54 + bob - 0.05 * run, lean - 0.095 * swing)
+    const elbow = joint(i + 2, s * 0.348 + shift, 1.21 + bob + moving * 0.066, lean - pump * 0.74 - 0.09)
+    const wrist = joint(
+      i + 4,
+      s * 0.412 + shift,
+      0.97 + bob + moving * (0.24 - 0.17 * swing),
+      lean - pump + 0.11 + 0.11 * run
+    )
+    const hip = joint(i + 6, s * 0.154 + shift, 0.94 + bob, swing * 0.036)
+    const knee = joint(i + 8, s * 0.18 + shift * 0.5, foot + rise / 2 + step * bend, step / 2 + rise * bend)
+    const ankle = joint(i + 10, s * 0.192, foot, step)
+    return { shoulder, elbow, wrist, hip, knee, ankle, s, recovery: recovery * moving, depth: -side * s }
+  })
+  const neck = mix(limbs[0].shoulder, limbs[1].shoulder, 0.5)
+  const waist = mix(limbs[0].hip, limbs[1].hip, 0.5)
+  return { base, px, side, across, lateral, neck, waist, limbs }
+}
+
+// A spherical cap and overlapping locks keep the head readable down to
+// a few pixels. Turn the face out of view as the runner turns upfield.
+function portrait(c, head, px, side, front, id, edge) {
+  const at = (x, y) => [head[0] + x * px, head[1] + y * px]
+  const spot = (x, y, w, h, color, angle = 0) => oval(c, at(x, y), px * w, px * h, color, null, 1, angle)
+  const hair = ['#392334', '#633a2a', '#252236'][id % 3]
+  const light = tint(hair, 0.24)
+  const ink = '#19192c'
+  const cap = fade(c, ...at(-0.1, -0.32), ...at(0.05, 0.16), [light, hair, ink])
+  oval(c, head, px * 0.349, px * 0.335, cap, ink, edge)
+  const face = clamp(1.34 + front * 1.86, 0, 1)
+  if (face > 0) {
+    const cx = side * (0.117 + (1 - face) * 0.19),
+      cy = 0.075
+    const skin = fade(c, ...at(-0.09, -0.11), ...at(0.08, 0.33), ['#fff1c0', '#ffbc87', '#ca6d48'])
+    spot(cx, cy, 0.31 * face - 0.055 * side * side * face, 0.252 * Math.sqrt(face), skin)
+    for (const s of [-1, 1]) {
+      if (s * side < 0.75) spot(s * 0.311, 0.089, 0.056, 0.075, '#ef996b')
+      const x = cx + 0.058 * side + s * 0.133 * face
+      const visible = clamp(1.65 - 1.8 * s * side, 0, 1) * Math.sqrt(face)
+      if (visible < 0.43) continue
+      spot(x, 0.106, 0.046 * visible, 0.069 * Math.sqrt(face), ink)
+      if (px > 15) {
+        spot(x - 0.009, 0.081, 0.014 * visible, 0.017 * face, '#ffffff')
+        spot(x, 0.195, 0.05 * visible, 0.022 * face, '#fa836c')
+        spot(x, 0.013, 0.057 * visible, 0.015 * face, hair, -s * 0.22)
+      }
+    }
+    if (px > 10 && face > 0.68) {
+      const x = cx + 0.089 * side
+      poly(
+        c,
+        [at(x - 0.045, 0.206), at(x, 0.226), at(x + 0.045, 0.206)],
+        null,
+        '#823d34',
+        Math.max(0.56, px * 0.019)
+      )
+    }
+  }
+  const part = id % 2 ? 1 : -1
+  spot(0, -0.16, 0.31, 0.177, cap)
+  spot(-part * 0.118, -0.108, 0.214, 0.128, cap, -part * 0.42)
+  spot(part * 0.184, -0.102, 0.153, 0.104, cap, part * 0.66)
+  if (id % 3 === 0) {
+    for (const x of [-0.2, -0.072, 0.08, 0.21]) spot(x, -0.273 + 1.21 * x * x, 0.118, 0.114, cap)
+  } else if (id % 3 === 1) {
+    spot(part * 0.079, -0.286, 0.151, 0.074, cap, -part * 0.44)
+  }
+  spot(-0.127, -0.215, 0.103, 0.035, '#ffffff3d', -0.47)
+}
+
+export function playerRig(c, project, p, row, color, ring, body, pose = true) {
+  const { base, px, side, across, lateral, neck, waist, limbs } = playerFrame(project, p, row, body, pose)
   const mid = mix(neck, waist, 0.5)
-  const alpha = Math.max(0.65, px * 0.044)
+  const keeper = p[2] === 'keeper',
+    ref = p[2] === 'ref'
+  const edge = Math.max(0.65, px * 0.042)
+  const ink = '#101d2b',
+    skin = '#f6aa76'
+  const lower = tint(color, -0.44),
+    bright = tint(color, 0.41)
+  const shorts = ref ? '#151b21' : tint(color, -0.58)
+  const trim = keeper || ref ? '#ffe369' : '#fff9e4'
+  const offset = (q, x, y) => [q[0] + px * x, q[1] + px * y]
+  const head = offset(neck, 0.081 * side, -0.301 + 0.039 * across)
   c.save()
   c.lineJoin = 'round'
   c.lineCap = 'round'
-  oval(c, [base[0] + 0.29 * px, base[1] + 0.08 * px], 0.81 * px, 0.185 * px, '#071e1e58', null, 1, 0.21)
-  oval(c, base, 0.38 * px, 0.135 * px, '#10241188')
-  // A thin, shaded silhouette keeps a dark shirt visible on a stripe.
+  oval(c, offset(base, 0.29, 0.058), 0.86 * px, 0.22 * px, '#071e1e45', null, 1, 0.19)
+  oval(c, base, 0.46 * px, 0.15 * px, '#10241177')
+  if (ring) {
+    oval(c, base, 0.79 * px, 0.39 * px, '#10372838', '#112d2b', 3.2)
+    oval(c, base, 0.79 * px, 0.39 * px, null, ring, 1.7)
+  }
+  const limb = (a, b, width, fill) => {
+    poly(c, [a, b], null, ink, width * px + edge)
+    poly(c, [a, b], null, fill, width * px)
+  }
+  function arm({ shoulder, elbow, wrist }) {
+    limb(shoulder, elbow, 0.171, keeper ? lower : skin)
+    limb(elbow, wrist, 0.149, keeper ? color : skin)
+    const cuff = mix(shoulder, elbow, 0.61)
+    const sleeve =
+      px < 15 ? color : fade(c, ...offset(cuff, -0.11, 0), ...offset(cuff, 0.11, 0), [bright, color, lower])
+    limb(shoulder, cuff, 0.239, sleeve)
+    poly(c, [offset(cuff, -0.07, 0), offset(cuff, 0.07, 0)], null, trim, px * 0.045)
+    oval(
+      c,
+      wrist,
+      px * (keeper ? 0.15 : 0.096),
+      px * (keeper ? 0.149 : 0.102),
+      keeper ? '#fffcdd' : skin,
+      ink,
+      edge * 0.65
+    )
+    if (keeper) oval(c, offset(wrist, 0, 0.048), px * 0.112, px * 0.043, '#ffb53c')
+  }
+  // Soft silhouette centred on the same torso point used for picking.
   c.beginPath()
-  c.arc(mid[0], mid[1], Math.max(3.25, 0.32 * px), 0, tau)
+  c.arc(mid[0], mid[1], Math.max(3.25, px * 0.335), 0, tau)
   c.fillStyle = '#0b1b2454'
   c.fill()
-  if (ring) {
-    oval(c, base, 0.76 * px, 0.36 * px, '#10372838', '#112d2b', 3.2)
-    oval(c, base, 0.76 * px, 0.36 * px, null, ring, 1.7)
+  limbs.sort((a, b) => a.depth - b.depth)
+  arm(limbs[0])
+  for (const { hip, knee, ankle, s, recovery } of limbs) {
+    limb(knee, ankle, 0.169, keeper ? bright : '#fffbea')
+    limb(knee, mix(knee, ankle, 0.32), 0.183, color)
+    limb(hip, knee, 0.197, skin)
+    limb(hip, mix(hip, knee, 0.57), 0.268, shorts)
+    const toe = offset(ankle, 0.181 * side + s * 0.072 * lateral, 0.035 + 0.085 * across + 0.082 * recovery)
+    limb(ankle, toe, 0.183, ink)
+    poly(c, [offset(ankle, 0, 0.052), offset(toe, 0, 0.052)], null, '#ff9752', px * 0.055)
+    if (px > 13)
+      poly(c, [offset(ankle, -0.036, -0.038), offset(ankle, 0.036, -0.038)], null, '#e5edf7', px * 0.036)
   }
-  const limb = (a, b, r, colour) => {
-    const q = px * r
-    poly(c, [a, b], null, ink, q + alpha)
-    poly(c, [a, b], null, colour, q)
-    if (px > 14)
-      poly(
-        c,
-        [
-          [a[0] - q * 0.19, a[1]],
-          [b[0] - q * 0.19, b[1]]
-        ],
-        null,
-        '#ffffff45',
-        q * 0.28
-      )
-  }
-  const arms = []
-  for (let i = 0; i < 2; i++) {
-    const sign = i ? -1 : 1
-    const hip = hips[i],
-      shoulder = shoulders[i]
-    const step = (sign * wave * (body?.stride || 0)) / scale
-    const swing = moving * Math.max(0, sign * Math.cos(body?.phase || 0))
-    const footY = 0.074 + swing * (0.18 + 0.12 * moving) + 0.14 * step * step
-    const rise = 0.94 + bounce - footY
-    const reach = Math.hypot(step, rise)
-    // The knee bends forwards as the heel leaves the turf. Both leg
-    // segments stay close to their rest lengths during the recovery phase.
-    const bend = (Math.sqrt(Math.max(0, 0.486 ** 2 - reach ** 2 / 4)) / reach) * moving
-    const knee = joint(
-      8 + i,
-      -sign * 0.163,
-      body ? footY + rise / 2 + step * bend : 0.55,
-      0.044,
-      step / 2 + rise * bend
-    )
-    const ankle = joint(10 + i, -sign * 0.178, footY, -0.04, step)
-    const elbow = joint(2 + i, -sign * 0.29, 1.22 + 0.06 * moving, -0.025, -step * 0.42 - 0.07 * moving)
-    const wrist = joint(
-      4 + i,
-      -sign * 0.357,
-      0.98 + 0.2 * moving - step * 0.22,
-      0.06,
-      -step * 0.65 + 0.11 * moving
-    )
-    limb(knee, ankle, 0.127, sock)
-    limb(knee, mix(knee, ankle, 0.21), 0.131, color)
-    limb(hip, knee, 0.158, skin)
-    limb(hip, mix(hip, knee, 0.63), 0.229, shorts)
-    const toe = side * 0.16 - sign * (1 - moving) * 0.12
-    limb(ankle, [ankle[0] + toe * px, ankle[1] + px * (0.053 + facing * 0.074)], 0.115, shoe)
-    const arm = () => {
-      limb(elbow, wrist, 0.108, skin)
-      limb(shoulder, elbow, 0.146, skin)
-      limb(shoulder, mix(shoulder, elbow, 0.69), 0.193, color)
-      if (kind === 'keeper') oval(c, wrist, px * 0.091, px * 0.103, '#f9f2ca', ink, alpha)
-    }
-    if (i === 0) arm()
-    else arms.push(arm)
-  }
-  const dir = Math.sign(shoulders[1][0] - shoulders[0][0]) || 1
-  const width = Math.abs(shoulders[1][0] - shoulders[0][0])
-  const r = Math.max((0.168 - 0.026 * side * side) * px, Math.min(0.259 * px, width * 0.52))
+  limb(limbs[0].hip, limbs[1].hip, 0.24, shorts)
+  const r = 0.326 - 0.068 * side * side
   const shirt = [
-    [neck[0] - r, neck[1]],
-    [neck[0], neck[1] - 0.044 * px],
-    [neck[0] + r, neck[1]],
-    [waist[0] + 0.81 * r, waist[1]],
-    [waist[0], waist[1] + 0.055 * px],
-    [waist[0] - 0.81 * r, waist[1]]
+    offset(neck, -r, 0),
+    offset(neck, 0, -0.085),
+    offset(neck, r, 0),
+    offset(waist, r * 0.83, 0),
+    offset(waist, 0, 0.035),
+    offset(waist, -r * 0.83, 0)
   ]
-  limb(...hips, 0.197, shorts)
-  poly(c, shirt, fade(c, mid[0] - r, 0, mid[0] + r, 0, [lower, bright, color, lower]), ink, alpha)
-  poly(c, [mix(shirt[0], shirt[5], 0.77), mix(shirt[2], shirt[3], 0.77)], null, bright, Math.max(0.44, px * 0.034))
-  if (kind === 'ref' || kind === 'keeper') poly(c, [shirt[0], shirt[2]], null, '#ffde60', 0.074 * px)
-  arms[0]()
-  const head = [neck[0] + (0.009 * dir + 0.064 * side) * px, neck[1] - 0.156 * px]
-  oval(c, head, 0.132 * px, 0.151 * px, skin, ink, alpha)
-  oval(c, [head[0], head[1] - 0.061 * px], 0.135 * px, 0.104 * px, '#32271f')
-  oval(c, [head[0] - 0.041 * px, head[1] - 0.1 * px], 0.067 * px, 0.025 * px, '#ffe8d05a')
+  poly(
+    c,
+    shirt,
+    fade(c, ...offset(mid, -r, 0), ...offset(mid, r, 0), [lower, bright, color, color, lower]),
+    ink,
+    edge
+  )
+  const stripe = (t, w, fill) =>
+    poly(c, [mix(shirt[0], shirt[5], t), mix(shirt[2], shirt[3], t)], null, fill, w * px)
+  stripe(0.89, 0.041, bright)
+  if (keeper || ref) stripe(0.46, 0.097, trim)
+  else if (px > 15) oval(c, offset(mid, 0.12, 0), px * 0.052, px * 0.062, trim)
+  poly(c, [offset(neck, -0.17, 0), offset(neck, 0, 0.139), offset(neck, 0.17, 0)], null, trim, px * 0.056)
+  arm(limbs[1])
+  portrait(c, head, px, side, across, Math.abs(p[0]) || 0, edge)
   c.restore()
-  return { mid, top: head[1] - px * 0.19, radius: px * 0.56, base }
+  // Include raised arms in the exclusion area used by names and tactics.
+  let top = head[1] - 0.41 * px,
+    radius = px * 0.59
+  for (const { elbow, wrist } of limbs) {
+    top = Math.min(top, elbow[1] - px * 0.12, wrist[1] - px * 0.16)
+    radius = Math.max(radius, Math.abs(wrist[0] - mid[0]) + px * 0.16, Math.abs(elbow[0] - mid[0]) + px * 0.12)
+  }
+  return { mid, top, radius, base }
 }
 
 export function ballMarker(c, p, unit, estimated = false) {
@@ -620,8 +679,10 @@ export function ballMarker(c, p, unit, estimated = false) {
   poly(c, star, '#103242')
   for (let i = 0; i < 5; i++) {
     const a = (i * tau) / 5 + 0.2
+    poly(c, [star[i], around(a, 0.79)], null, '#43596999', r * 0.079)
     poly(c, [around(a - 0.29, 1), around(a, 0.72), around(a + 0.29, 1)], '#113039')
   }
+  oval(c, [p[0] - r * 0.33, p[1] - r * 0.46], r * 0.27, r * 0.13, '#ffffffbe', null, 1, -0.48)
   c.restore()
 }
 
