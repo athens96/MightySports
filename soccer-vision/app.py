@@ -52,6 +52,7 @@ ASSETS = {
             "pitch.mjs",
             "motion.mjs",
             "stadium.mjs",
+            "real.mjs",
             "tactics.mjs",
             "commentary.mjs",
             "nearby.mjs",

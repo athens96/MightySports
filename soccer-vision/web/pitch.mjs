@@ -352,14 +352,19 @@ function projection(canvas, r, ed, frame, t, w, h, opts, layer, focus, recent) {
       focus = focus.map((n, i) => old.focus[i] + factor * (n - old.focus[i]))
     }
   }
+  // A short detector gap should not start a zoom-out. Retain only the
+  // framing, never the ink, and never cross a cut or a seek.
+  const observed = opts.route?.length >= 2
+  const routeAt = observed ? t : moving ? old.routeAt : -Infinity
+  const route = observed ? opts.route : moving && t - routeAt < 0.46 ? old.route : null
   const destination =
     opts.real
-      ? broadcastCamera(w, h, focus, moving ? old.destination.framing : null, dt)
+      ? broadcastCamera(w, h, focus, moving ? old.destination.framing : null, dt, route)
       : opts.tilt && !focus
       ? stadiumCamera(
           w,
           h,
-          opts.fit === false ? [] : layer?.highlights,
+          opts.fit === false ? [] : route ?? layer?.highlights,
           opts.yaw,
           opts.elevation,
           opts.zoomFactor,
@@ -385,6 +390,8 @@ function projection(canvas, r, ed, frame, t, w, h, opts, layer, focus, recent) {
     mode,
     focus,
     lock,
+    routeAt,
+    route,
     destination,
     visible: blend ? camera : destination,
     start,
@@ -587,6 +594,10 @@ export function watchPitch(canvas, record, edits, mode, { t, smooth, cue, pointe
     tilt: mode !== 'flat',
     follow: mode === 'follow',
     real: mode === 'real',
+    route: live && (mode === 'tilt' || mode === 'real')
+      ? drawTactics?.anchors?.filter(p => Number.isFinite(p?.[0]) && Number.isFinite(p[1]) &&
+          p[0] >= 0 && p[0] <= 105 && p[1] >= 0 && p[1] <= 68)
+      : null,
     drawTactics: mode !== 'flat' && live ? drawTactics : null,
     animate: smooth,
     smooth,
@@ -643,6 +654,9 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     owner: frame?.owner
   } : follow()
   const layer = alignLayer(opts.tactic, motion)
+  if (opts.route?.length >= 2 && location && !motion?.ball?.held && !motion?.ball?.bridged &&
+      location[0] >= 0 && location[0] <= 105 && location[1] >= 0 && location[1] <= 68)
+    opts = { ...opts, route: [...opts.route, location] }
   const project = projection(canvas, r, ed, frame, mediaTime, w, h, opts, layer, focus, recent)
   const slots = cameras.get(canvas).slots
   if (opts.real) paintGrass(ctx, project, w, h)

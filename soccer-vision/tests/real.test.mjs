@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createCanvas } from '@napi-rs/canvas'
 import { JSDOM } from 'jsdom'
 import { empty } from '../web/match.mjs'
+import { broadcastCamera } from '../web/real.mjs'
 import { drawPitch, watchPitch } from '../web/pitch.mjs'
 import { soccerReader } from '../web/commentary.mjs'
 import { miniControls, miniMarkup } from '../../web/watch-mini.mjs'
@@ -161,4 +162,83 @@ test('4 Hz에서 양쪽 관측 사이로 움직이며 중단 뒤 새 구도는 �
   e.skip = [[0.7, 0.73]]
   assert.equal(watchPitch(c, r, e, 'real', { t: 0.71, smooth: true }), null)
   assert.deepEqual(paint(c, 0.75), paint(canvas(), 0.75))
+})
+
+test('demo 19.8초 · 작전 경로와 공을 담고 짧은 누락은 구도만 유지하며 근접은 그대로다', () => {
+  const r = JSON.parse(readFileSync(new URL('../web/demo.json', import.meta.url)))
+  const e = empty(),
+    cue = soccerReader()(r, e, 19.8)
+  const anchors = cue.board.passes.flat()
+  assert.equal(anchors.length, 4)
+  function readCamera(c, mode, t, points, smooth = true) {
+    let project
+    function drawTactics(ctx, p) {
+      project = p
+    }
+    drawTactics.anchors = points
+    watchPitch(c, r, e, mode, { t, smooth, drawTactics })
+    assert.ok(project)
+    const visible = [...anchors, cue.board.ball].map((q) => project(...q))
+    return { visible, scale: visible[0][2] }
+  }
+  const c = canvas()
+  const wide = readCamera(canvas(), 'tilt', 19.8)
+  const zoom = readCamera(c, 'tilt', 19.8, anchors)
+  assert.ok(zoom.scale > wide.scale * 2)
+  for (const view of [zoom, readCamera(canvas(), 'real', 19.8, anchors)]) {
+    for (const [x, y] of view.visible) assert.ok(x > 16 && x < 326 && y > 22 && y < 196)
+  }
+  for (const t of [19.9, 20, 20.1, 20.2]) assert.deepEqual(readCamera(c, 'tilt', t), zoom)
+  const returning = readCamera(c, 'tilt', 20.3)
+  assert.ok(returning.scale < zoom.scale && returning.scale > wide.scale)
+  assert.deepEqual(readCamera(c, 'tilt', 19.8), wide)
+  assert.deepEqual(readCamera(canvas(), 'follow', 19.8, anchors), readCamera(canvas(), 'follow', 19.8))
+  assert.deepEqual(
+    readCamera(canvas(), 'tilt', 19.8, [
+      [34, 32],
+      [120, 90]
+    ]),
+    wide
+  )
+})
+
+test('킥 2.6초 리얼 중계에서 골문 양쪽과 수비벽, 공이 함께 보인다', () => {
+  const r = example(),
+    e = empty(),
+    t = 2.6
+  const cue = soccerReader()(r, e, t)
+  let project
+  watchPitch(canvas(), r, e, 'real', {
+    t,
+    cue,
+    smooth: true,
+    drawTactics: (ctx, p) => {
+      project = p
+    }
+  })
+  const posts = [
+    [0, 30.34, 2.44],
+    [-2.3, 37.66],
+    [0, 37.66]
+  ]
+  const wall = r.frames[26].p.filter((q) => q[7] > 16 && q[7] < 20).map((q) => q.slice(7))
+  assert.ok(wall.length >= 5)
+  for (const q of [...posts, ...wall, cue.board.ball]) {
+    const [x, y] = project(...q)
+    assert.ok(x > 10 && x < 332 && y > 14 && y < 208)
+  }
+})
+
+test('공 쪽으로 돌아설 때 짧은 회전 방향을 택하고 멈춘 시각에는 더 돌지 않는다', () => {
+  const lens = (previous, dt) => broadcastCamera(342, 222, { players: [], ball: [50, 30] }, previous?.framing, dt)
+  const a = lens()
+  a.facing(7, Math.PI - 0.06)
+  a.facing(8, 0)
+  const b = lens(a, 1 / 60)
+  const angle = b.facing(7, -Math.PI + 0.06)
+  assert.ok(angle > Math.PI - 0.06 && angle < Math.PI)
+  const turning = b.facing(8, Math.PI)
+  assert.ok(turning > 0 && turning < 0.2)
+  assert.equal(lens(b, 0).facing(8, Math.PI), turning)
+  assert.equal(lens().facing(8, Math.PI), Math.PI)
 })

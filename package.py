@@ -277,6 +277,7 @@ REQUIRED = MEDIA | WATCH_CLIENTS | WATCH_CHECKS | {
     "soccer-vision/app.py",
     "soccer-vision/web/app.mjs",
     "soccer-vision/web/stadium.mjs",
+    "soccer-vision/web/real.mjs",
     "soccer-vision/web/motion.mjs",
     "soccer-vision/web/tactics.mjs",
     "soccer-vision/web/tactics-board.mjs",

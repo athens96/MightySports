@@ -172,6 +172,7 @@ def test_workspace_local_documents_and_import_graph(request_local, path):
         assert "/baseball/park-motion.mjs" in seen
     elif path.startswith("/soccer/"):
         assert "/pose.mjs" in seen and "/match.mjs" in seen
+        assert "/real.mjs" in seen
     elif path.startswith("/studio/court.html"):
         assert {
             "/studio/court-app.mjs",

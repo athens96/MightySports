@@ -1,9 +1,9 @@
-// A sideline lens in metres. Only its framing has memory. Every joint and
+// A sideline lens in metres. Framing and facing ease between samples. Every joint and
 // contact shadow is reconstructed from the current media-time sample.
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 const tau = 2 * Math.PI
 
-export function broadcastCamera(w, h, { ball, players, pointed, owner }, previous, dt) {
+export function broadcastCamera(w, h, { ball, players, pointed, owner }, previous, dt, route) {
   if (ball && !(ball[0] >= -4 && ball[0] <= 109 && ball[1] >= -4 && ball[1] <= 72)) ball = null
   const rows = players.filter((p) => p.length === 9 && p[2] !== 'ref')
   const key = rows.find((p) => p[0] === pointed) ?? rows.find((p) => p[0] === owner)
@@ -21,6 +21,30 @@ export function broadcastCamera(w, h, { ball, players, pointed, owner }, previou
   x = clamp(weight ? x / weight : (previous?.x ?? 52.5), 5, 100)
   y = clamp(weight ? y / weight : (previous?.y ?? 34), 7, 61)
   let span = target ? clamp(24 + (key ? Math.hypot(key[7] - x, key[8] - y) : 0), 24, 40) : 42
+  // In a crowded penalty area show the mouth of the goal and the line
+  // of defenders together. This is a crop only, not a set-piece verdict.
+  const end = target && target[0] < 52.5 ? 0 : 105
+  const insideBox = rows.filter((a) => Math.abs(a[7] - end) < 21 && Math.abs(a[8] - 34) < 17)
+  if (!route && target && Math.abs(target[0] - end) < 32 && insideBox.length >= 5) {
+    const sign = end ? -1 : 1
+    const distance = clamp((target[0] - end) * sign, 15, 32)
+    x = end + sign * (distance * 0.5 + 0.8)
+    y = (34 + target[1]) * 0.5
+    span = clamp(distance * 1.18 + 8 + Math.abs(34 - target[1]) * 0.23, 29, 52)
+  }
+  if (route) {
+    const xs = route.map((a) => a[0]),
+      ys = route.map((a) => a[1])
+    x = (Math.min(...xs) + Math.max(...xs)) / 2
+    y = (Math.min(...ys) + Math.max(...ys)) / 2
+    const yaw = (52.5 - x) * 0.006
+    span = 26
+    for (const [u, v] of route) {
+      const right = (u - x) * Math.cos(yaw) + (v - y) * Math.sin(yaw)
+      const depth = (v - y) * Math.cos(yaw) - (u - x) * Math.sin(yaw)
+      span = Math.max(span, (Math.max(Math.abs(right) / 0.41, Math.abs(depth) / 0.47) * 84) / (84 - 0.88 * depth))
+    }
+  }
   if (previous) {
     const pan = -Math.expm1(-dt / 0.19)
     x = previous.x + (x - previous.x) * pan
@@ -28,8 +52,8 @@ export function broadcastCamera(w, h, { ball, players, pointed, owner }, previou
     span = previous.span + (span - previous.span) * -Math.expm1(-dt / 0.4)
   }
   // Keep fast switches of play inside the safe area even during the pan.
-  if (ball) {
-    x = clamp(x, ball[0] - span * 0.31, ball[0] + span * 0.31)
+  if (ball && !route) {
+    x = clamp(x, ball[0] - span * 0.365, ball[0] + span * 0.365)
     y = clamp(y, ball[1] - span * 0.32, ball[1] + span * 0.32)
   }
   const yaw = (52.5 - x) * 0.006
@@ -42,7 +66,17 @@ export function broadcastCamera(w, h, { ball, players, pointed, owner }, previou
     return [w / 2 + side * scale, h * 0.55 + (0.475 * depth - 0.88 * z) * scale, scale, depth]
   }
   project.right = [c, s]
-  project.framing = { x, y, span }
+  const headings = new Map()
+  project.facing = (id, angle) => {
+    const old = previous?.headings.get(id)
+    if (old != null) {
+      const turn = Math.atan2(Math.sin(angle - old), Math.cos(angle - old))
+      angle = old + clamp(turn * -Math.expm1(-dt / 0.11), -9 * dt, 9 * dt)
+    }
+    headings.set(id, angle)
+    return angle
+  }
+  project.framing = { x, y, span, headings }
   return project
 }
 
@@ -75,23 +109,39 @@ function goal(ctx, p, x, sign) {
   const front = (y, z) => p(x, y, z)
   const back = (y, z) => p(x - sign * (2.3 - 0.38 * z), y, z)
   const white = '#fafff8'
-  const net = '#ebfaff92'
+  const net = '#eaf6ffd1'
   const a = 30.34,
     b = 37.66,
     h = 2.44
   line(ctx, [front(a, 0), back(a, 0), back(b, 0), front(b, 0)], '#142f2438', 1, true)
+  const shadow = (y) => p(x + h * 0.39, y + h * 0.42)
+  const frameShadow = [front(a, 0), shadow(a), shadow(b), front(b, 0)]
+  line(ctx, frameShadow, '#11322729', 3.4)
+  line(ctx, frameShadow, '#11272545', 1.7)
   for (let i = 0; i <= 28; i++) {
     const y = a + ((b - a) * i) / 28
-    line(ctx, [front(y, h), back(y, h), back(y, 0)], net, 0.52)
+    line(ctx, [shadow(y), back(y, 0)], '#12282124', 0.55)
+    line(ctx, [front(y, h), back(y, h), back(y, 0)], net, 0.43)
   }
   for (let i = 0; i <= 10; i++) {
     const z = (h * i) / 10
     line(ctx, [front(a, z), back(a, z), back(b, z), front(b, z)], net, 0.52)
   }
+  for (let n = 1; n < 7; n++) {
+    const d = n / 7
+    for (const y of [a, b]) line(ctx, [p(x - sign * 1.37 * d, y, h), p(x - sign * 2.3 * d, y)], net, 0.42)
+    line(ctx, [p(x - sign * 1.37 * d, a, h), p(x - sign * 1.37 * d, b, h)], net, 0.42)
+  }
   for (const y of [a, b]) line(ctx, [front(y, h), back(y, h), back(y, 0), front(y, 0)], '#e0eee3', 1.2)
   const frame = [front(a, 0), front(a, h), front(b, h), front(b, 0)]
   line(ctx, frame, '#17362b80', 3.4)
-  line(ctx, frame, white, 2)
+  line(ctx, frame, '#c4d0d0', 2.55)
+  line(
+    ctx,
+    frame.map(([u, v]) => [u - 0.42, v - 0.52]),
+    white,
+    1.3
+  )
 }
 
 // A single translucent grain tile per canvas avoids generating blades on
@@ -126,10 +176,44 @@ export function paintGrass(ctx, p, w, h) {
   ctx.fillStyle = gradient(ctx, 0, 0, 0, h, '#162836', '#385145', '#173730')
   ctx.fillRect(0, 0, w, h)
   const quad = (x, y, u, v, ink) => line(ctx, [p(x, y), p(u, y), p(u, v), p(x, v)], ink, 1, true)
-  quad(-5, -5, 110, 73, '#316334')
+  // Recessed perimeter boards with a lit upper lip, beyond the run-off.
+  for (const x of [-5, 110]) {
+    for (let y = -5; y < 73; y += 6) {
+      const a = p(x, y),
+        b = p(x, y + 6),
+        top = p(x, y, 1),
+        end = p(x, y + 6, 1)
+      line(ctx, [a, b, end, top], y % 12 === 1 ? '#31728c' : '#235467', 1, true)
+      line(ctx, [top, end], '#b3dae0', 1.1)
+      line(ctx, [a, top], '#163539', 1.2)
+    }
+  }
+  for (const y of [-5, 73]) {
+    line(ctx, [p(-5, y), p(110, y), p(110, y, 1), p(-5, y, 1)], '#264e62', 1, true)
+    line(ctx, [p(-5, y, 1), p(110, y, 1)], '#bcdae0', 1.05)
+  }
+  quad(-5, -5, 110, 73, '#346b39')
   for (let i = 0; i < 18; i++) quad((i * 105) / 18, 0, ((i + 1) * 105) / 18, 68, i % 2 ? '#59963b' : '#488637')
   for (let y = 0; y < 68; y += 8) quad(0, y, 105, y + 4, '#e2ffba09')
-  ctx.fillStyle = gradient(ctx, 0, 0, w * 0.45, h, '#153e4066', '#e2fd8813', '#06362a42')
+  // Faint, fixed wear in front of each goal. Seeded in pitch space to
+  // avoid screen-space shimmer during a pan.
+  for (const end of [0, 105]) {
+    const [u, v] = p(end, 34)
+    if (u < -130 || u > w + 130 || v < -120 || v > h + 120) continue
+    for (let i = 1; i <= 95; i++) {
+      const [a, b, k] = p(
+        end + (end ? -1 : 1) * (0.3 + (((i * 37) % 97) / 97) ** 2 * 5),
+        34 + 5 * Math.sin(i * 11.47) * ((i % 29) / 29)
+      )
+      oval(ctx, [a, b], k * (0.08 + 0.027 * (i % 9)), k * 0.063, i % 3 ? '#ccba6b20' : '#26382522')
+    }
+  }
+  ctx.fillStyle = gradient(ctx, 0, 0, w * 0.45, h, '#163c4073', '#edffae1a', '#123b304a')
+  ctx.fillRect(0, 0, w, h)
+  const lights = ctx.createRadialGradient(w * 0.52, h * 0.43, h * 0.16, w * 0.52, h * 0.43, w * 0.66)
+  lights.addColorStop(0, '#ffffb60d')
+  lights.addColorStop(1, '#091d2b5c')
+  ctx.fillStyle = lights
   ctx.fillRect(0, 0, w, h)
   grain(ctx, w, h)
   const chalk = '#fdffe6dd'
@@ -176,7 +260,8 @@ export function footballer(ctx, p, row, kit, ring, body, ball) {
   const scale = clamp(15 / k, 1, 1.48)
   const unit = k * scale
   const moving = body?.moving ?? 0
-  const heading =
+  const heading = p.facing(
+    id,
     moving > 0.15
       ? Math.atan2(body.vy, body.vx)
       : ball
@@ -184,6 +269,7 @@ export function footballer(ctx, p, row, kit, ring, body, ball) {
         : side === 'H'
           ? 0.28
           : Math.PI - 0.28
+  )
   const c = Math.cos(heading),
     s = Math.sin(heading)
   const joint = (f, l, z) => p(x + (c * f - s * l) * scale, y + (s * f + c * l) * scale, z * scale)
@@ -195,24 +281,101 @@ export function footballer(ctx, p, row, kit, ring, body, ball) {
   const skin = ['#bd8364', '#e5ac87', '#955b40'][id % 3] ?? '#bd8364'
   const shorts = role === 'ref' ? '#1a2026' : side === 'H' ? '#eef4ef' : '#1f3142'
   const sock = side === 'H' ? kit : '#ecf1f5'
-  const shadow = '#0b201e68'
   const sides = c * p.right[0] + s * p.right[1] > 0 ? [-1, 1] : [1, -1]
   ctx.save()
   ctx.lineCap = ctx.lineJoin = 'round'
-  function limb(a, b, width, ink) {
-    line(ctx, [a, b], ink, unit * width)
+  const limb = (a, b, width, ink) => line(ctx, [a, b], ink, unit * width)
+  const shift = ([u, v], dx, dy) => [u + unit * dx, v + unit * dy]
+  const between = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
+  // Taper a section along the projected bone. The rim stays on the
+  // floodlit side when the limb rotates past the camera.
+  function section(a, b, top, bottom, ink) {
+    const length = Math.hypot(a[0] - b[0], a[1] - b[1])
+    if (length < unit * 0.045) return oval(ctx, a, unit * top, unit * top, ink)
+    const dx = (b[1] - a[1]) / length,
+      dy = (a[0] - b[0]) / length
+    const path = [
+      shift(a, -dx * top, -dy * top),
+      shift(a, dx * top, dy * top),
+      shift(b, dx * bottom, dy * bottom),
+      shift(b, -dx * bottom, -dy * bottom)
+    ]
+    line(ctx, path, ink, 1, true)
+    const m = between(a, b, 0.5)
+    const radius = (top + bottom) * 0.5 * (dx + dy * 0.6 < 0 ? -1 : 1)
+    line(
+      ctx,
+      path,
+      gradient(
+        ctx,
+        ...shift(m, -dx * radius, -dy * radius),
+        ...shift(m, dx * radius, dy * radius),
+        '#ffffff42',
+        '#ffffff08',
+        '#0d1c288a'
+      ),
+      1,
+      true
+    )
   }
-  function fabric(a, b, width, ink) {
-    const half = (unit * width) / 2
-    limb(a, b, width, ink)
-    limb(a, b, width, gradient(ctx, a[0] - half, a[1], a[0] + half, a[1], '#ffffff60', '#ffffff00', '#09132787'))
+  const shoulder = pelvis + 0.525
+  const legs = sides.map((sign) => {
+    // Body detail is enlarged slightly at distance. Compensate the support
+    // foot so its backward velocity still cancels ground travel at midstance.
+    const forward = (sign * (body?.stride ?? 0) * step) / scale
+    const lateral = sign * (0.156 - 0.055 * moving)
+    const lift = moving * Math.max(0, sign * swing) ** 2 * (0.25 - 0.14 * step * sign)
+    const height = Math.max(0.09 + lift, pelvis - Math.sqrt(0.88 ** 2 - forward ** 2))
+    const rise = pelvis - height
+    const length = Math.hypot(forward, rise)
+    const bend = Math.sqrt(Math.max(0, 0.45 ** 2 - length ** 2 / 4)) / length
+    return {
+      hip: joint(0, 0.104 * sign, pelvis),
+      knee: joint(forward / 2 + bend * rise, lateral, pelvis - rise / 2 + bend * forward),
+      ankle: joint(forward, lateral, height),
+      heel: joint(forward - 0.06, lateral, height - 0.028),
+      toe: joint(forward + 0.166, lateral + 0.014 * sign, height - 0.038 - lift * 0.32),
+      foot: joint(forward, lateral, 0),
+      lift
+    }
+  })
+  const arms = sides.map((sign) => {
+    const drive = sign * step * moving
+    const a = joint(lean - 0.078 * drive, sign * 0.203, shoulder)
+    const b = joint(lean - 0.085 - 0.216 * drive, sign * 0.295, shoulder - 0.286 + 0.072 * Math.abs(drive))
+    const hand = joint(lean + 0.033 - 0.264 * drive, sign * 0.333, shoulder - 0.54 + moving * 0.163 - 0.15 * drive)
+    return { a, b, hand }
+  })
+  // A single compound footprint avoids doubled density at joint overlaps.
+  // Three nested silhouettes soften the penumbra without a canvas blur.
+  const cast = (f, l, z) => p(x + (c * f - s * l + 0.39 * z) * scale, y + (s * f + c * l + 0.42 * z) * scale)
+  const hipShade = cast(0, 0, pelvis),
+    chestShade = cast(lean, 0, shoulder)
+  for (const [spread, alpha] of [
+    [0.082, '19'],
+    [0.036, '27'],
+    [0, '35']
+  ]) {
+    ctx.beginPath()
+    const patch = (a, b, r) => {
+      const dx = b[0] - a[0],
+        dy = b[1] - a[1]
+      const major = Math.hypot(dx, dy) / 2 + (r + spread) * unit
+      const minor = (r + spread) * unit * 0.63
+      const mid = between(a, b, 0.5)
+      const angle = Math.atan2(dy, dx)
+      ctx.moveTo(mid[0] + major * Math.cos(angle), mid[1] + major * Math.sin(angle))
+      ctx.ellipse(...mid, major, minor, angle, 0, tau)
+    }
+    for (const { foot } of legs) patch(foot, hipShade, 0.08)
+    patch(hipShade, chestShade, 0.186)
+    patch(chestShade, cast(lean + 0.05, 0, shoulder + 0.215), 0.103)
+    for (const sign of sides)
+      patch(chestShade, cast(lean - 0.2 * sign * step * moving, sign * 0.29, shoulder - 0.32), 0.065)
+    ctx.fillStyle = '#081f20' + alpha
+    ctx.fill()
   }
-  oval(ctx, base, unit * 0.42, unit * 0.104, '#0b261559')
-  const shade = (f, l, z) => {
-    const q = joint(f, l, 0)
-    return [q[0] + unit * z * 0.56, q[1] + unit * z * 0.28]
-  }
-  limb(shade(0, 0, 0.87), shade(lean, 0, 1.65), 0.28, shadow)
+  oval(ctx, base, unit * 0.39, unit * 0.115, '#09280f40')
   if (ring) {
     ctx.beginPath()
     ctx.ellipse(base[0], base[1], unit * 0.62, unit * 0.25, 0, 0, tau)
@@ -220,71 +383,105 @@ export function footballer(ctx, p, row, kit, ring, body, ball) {
     ctx.lineWidth = 1.35
     ctx.stroke()
   }
-  for (const sign of sides) {
-    const forward = sign * (body?.stride ?? 0) * step
-    const lateral = sign * (0.15 - 0.052 * moving)
-    const lift = moving * Math.max(0, sign * swing) ** 2 * (0.23 - 0.12 * step * sign)
-    const height = Math.max(0.09 + lift, pelvis - Math.sqrt(0.88 ** 2 - forward ** 2))
-    const rise = pelvis - height
-    const length = Math.hypot(forward, rise)
-    const bend = Math.sqrt(Math.max(0, 0.45 ** 2 - length ** 2 / 4)) / length
-    const hip = joint(0, 0.11 * sign, pelvis)
-    const knee = joint(forward / 2 + bend * rise, lateral, pelvis - rise / 2 + bend * forward)
-    const ankle = joint(forward, lateral, height)
-    const toe = joint(forward + 0.144, lateral, height - 0.029)
-    const ground = joint(forward, lateral, 0)
-    limb(ground, shade(0, 0, 0.87), 0.115, shadow)
-    if (height < 0.15) oval(ctx, ground, 0.15 * unit, 0.057 * unit, '#06170dcc')
-    limb(hip, knee, 0.161, skin)
-    fabric(
-      hip,
-      hip.map((v, i) => v + 0.65 * (knee[i] - v)),
-      0.212,
-      shorts
-    )
-    fabric(knee, ankle, 0.117, sock)
-    limb(ankle, toe, 0.127, '#14202b')
-    limb(ankle, toe, 0.064, side === 'A' ? '#ff8351' : '#e3e75b')
+  for (const { hip, knee, ankle, heel, toe, foot, lift } of legs) {
+    if (lift < 0.08) oval(ctx, foot, 0.159 * unit, 0.06 * unit, '#081c13aa')
+    const hem = between(hip, knee, 0.64)
+    const calf = between(knee, ankle, 0.33)
+    const cuff = between(knee, ankle, 0.14)
+    section(hip, knee, 0.105, 0.064, skin)
+    oval(ctx, knee, 0.068 * unit, 0.075 * unit, skin)
+    section(hip, hem, 0.109, 0.103, shorts)
+    limb(shift(hem, -0.07, 0), shift(hem, 0.07, 0.009), 0.025, '#091a2b52')
+    section(knee, calf, 0.068, 0.077, sock)
+    section(calf, ankle, 0.078, 0.044, sock)
+    limb(knee, cuff, 0.127, skin)
+    limb(ankle, heel, 0.093, '#222834')
+    limb(shift(heel, 0, 0.032), shift(toe, 0, 0.032), 0.096, '#121d25')
+    limb(heel, toe, 0.105, side === 'A' ? '#fa6d39' : '#e9f143')
+    limb(shift(heel, 0, -0.025), between(heel, toe, 0.56), 0.034, '#f0fff9')
   }
-  const shoulder = pelvis + 0.525
-  function arm(sign) {
-    const drive = sign * step * moving
-    const a = joint(lean - 0.052 * drive, sign * 0.195, shoulder)
-    const b = joint(lean - 0.093 - 0.235 * drive, sign * 0.307, shoulder - 0.273 + 0.092 * Math.abs(drive))
-    const hand = joint(lean + 0.075 - 0.29 * drive, sign * 0.327, shoulder - 0.52 + moving * 0.145 - 0.126 * drive)
-    limb(a, b, 0.108, skin)
-    limb(b, hand, 0.095, skin)
-    const cuff = a.map((v, i) => v + 0.64 * (b[i] - v))
-    fabric(a, cuff, 0.154, kit)
-    limb(
-      cuff,
-      cuff.map((v, i) => v + 0.13 * (b[i] - v)),
-      0.124,
-      shorts
-    )
-    oval(ctx, hand, unit * 0.056, unit * 0.069, skin)
+  function arm({ a, b, hand }) {
+    const cuff = between(a, b, 0.63)
+    section(a, b, 0.077, 0.058, skin)
+    oval(ctx, b, 0.057 * unit, 0.059 * unit, skin)
+    section(b, hand, 0.058, 0.036, skin)
+    section(a, cuff, 0.096, 0.078, kit)
+    limb(between(a, cuff, 0.9), cuff, 0.138, shorts)
+    oval(ctx, hand, unit * 0.05, unit * 0.066, skin)
   }
-  arm(sides[0])
-  const waist = joint(0, 0, pelvis - 0.012),
-    chest = joint(lean, 0, shoulder - 0.08)
-  const width = 0.29 + 0.125 * Math.abs(s * p.right[0] - c * p.right[1])
-  fabric(waist, joint(0.015, 0, pelvis + 0.11), 0.31, shorts)
-  fabric(joint(0.024, 0, pelvis + 0.115), chest, width * 0.87, kit)
-  fabric(joint(lean * 0.75, 0, shoulder - 0.18), chest, width, kit)
-  limb(joint(lean, -0.16, shoulder), joint(lean, 0.16, shoulder), 0.038, '#fffbd6bd')
-  limb(joint(lean, 0, shoulder), joint(lean, 0, shoulder - 0.052), 0.135, shorts)
-  arm(sides[1])
-  const head = joint(lean + 0.057, 0, shoulder + 0.205)
-  limb(joint(lean, 0, shoulder + 0.046), head, 0.124, skin)
-  oval(ctx, head, 0.111 * unit, 0.138 * unit, skin)
+  arm(arms[0])
+  const waist = joint(0, 0, pelvis + 0.046)
+  const chest = joint(lean * 0.86, 0, shoulder - 0.13)
+  const neck = joint(lean, 0, shoulder + 0.034)
+  const width = 0.148 + 0.073 * Math.abs(s * p.right[0] - c * p.right[1])
+  section(waist, joint(0, 0, pelvis - 0.104), 0.162, 0.196, shorts)
+  const shirt = [
+    shift(neck, -0.085, 0),
+    shift(neck, -width, 0.055),
+    shift(chest, -width, 0.016),
+    shift(waist, -0.154, -0.09),
+    shift(waist, -0.17, 0.006),
+    shift(waist, 0.05, 0.025),
+    shift(waist, 0.17, 0.006),
+    shift(waist, 0.154, -0.125),
+    shift(chest, width, 0.026),
+    shift(neck, width, 0.055),
+    shift(neck, 0.085, 0)
+  ]
+  line(ctx, shirt, kit, 1, true)
+  line(
+    ctx,
+    shirt,
+    gradient(
+      ctx,
+      ...shift(chest, -width, -0.07),
+      ...shift(chest, width, 0.08),
+      '#ffffff7a',
+      '#ffffff12',
+      '#00000008',
+      '#0713279c'
+    ),
+    1,
+    true
+  )
+  line(
+    ctx,
+    [shift(waist, -0.16, -0.05), shift(waist, 0.127, -0.12), shift(waist, -0.09, -0.043)],
+    '#0f1a3048',
+    1,
+    true
+  )
+  limb(shift(waist, -0.12, -0.027), shift(waist, 0.055, -0.06), 0.018, '#fffce658')
+  limb(shift(neck, -width, 0.065), shift(neck, -0.08, 0.015), 0.038, '#fffbd6bf')
+  limb(shift(neck, -0.068, 0.016), shift(neck, 0.068, 0.016), 0.064, shorts)
+  arm(arms[1])
+  const head = joint(lean + 0.052, 0, shoulder + 0.219)
+  const face = c * p.right[0] + s * p.right[1]
+  limb(neck, head, 0.122, skin)
+  oval(ctx, head, 0.107 * unit, 0.136 * unit, skin)
   oval(
     ctx,
     head,
-    0.112 * unit,
-    0.14 * unit,
-    gradient(ctx, head[0] - 0.1 * unit, head[1], head[0] + 0.1 * unit, head[1], '#ffd0915e', '#27131683')
+    0.108 * unit,
+    0.138 * unit,
+    gradient(
+      ctx,
+      ...shift(head, -0.091, -0.073),
+      ...shift(head, 0.08, 0.076),
+      '#ffdb9c79',
+      '#522d2415',
+      '#26171cb5'
+    )
   )
-  oval(ctx, joint(lean + 0.03, 0, shoulder + 0.285), 0.117 * unit, 0.09 * unit, '#271e1c')
+  oval(ctx, shift(head, 0.097 * face, 0.015), unit * 0.026, unit * 0.031, skin)
+  const hair = shift(head, -0.016 * face, -0.066)
+  oval(
+    ctx,
+    hair,
+    0.117 * unit,
+    (0.101 + 0.036 * Math.max(0, c * p.right[1] - s * p.right[0])) * unit,
+    gradient(ctx, ...shift(hair, -0.08, -0.08), ...shift(hair, 0.06, 0.06), '#655042', '#241c18', '#141417')
+  )
   ctx.restore()
   return { mid: waist, top: head[1] - 0.18 * unit, radius: 0.38 * unit }
 }

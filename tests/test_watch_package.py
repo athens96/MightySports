@@ -23,6 +23,7 @@ def test_watch_in_portable_folder(tmp_path):
         "baseball-vision/broadcast/public/watch-examples.mjs",
         "soccer-vision/src/football/broadcast_wipe.py",
         "soccer-vision/web/commentary.mjs",
+        "soccer-vision/web/real.mjs",
         "soccer-vision/web/ball-route.mjs",
         "soccer-vision/web/set-piece.mjs",
         "soccer-vision/web/spacing.mjs",
