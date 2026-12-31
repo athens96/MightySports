@@ -134,7 +134,7 @@ export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocu
     win = doc.defaultView
   const button = $('Layout'),
     panel = $('LayoutPanel')
-  const texts = [$('Speech'), $('Brief'), $('Wrapup')],
+  const texts = [$('Conversation'), $('Wrapup')],
     mini = $('Mini')
   const textCard = () => texts.find((el) => !el.hidden && lower.contains(el))
   const cards = panel.querySelectorAll('[data-layout-card]')
@@ -355,7 +355,7 @@ export function watchLayout({ $, hud, upper, lower, dock, beforeOpen, returnFocu
       e.target.closest('button,a,input,select,textarea,[contenteditable]')
     )
       return
-    const el = e.target.closest('#watchMini,#watchSpeech,#watchBrief,#watchWrapup')
+    const el = e.target.closest('#watchMini,#watchConversation,#watchWrapup')
     if (!el || el.hidden || !lower.contains(el)) return
     if (
       e.pointerType === 'touch' &&

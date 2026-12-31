@@ -45,8 +45,7 @@ function room(t, { sport = 'soccer', store, blocked = false, image } = {}) {
   })
   lower.getBoundingClientRect = () => ({ left: 50, top: 140, width: area.width, height: area.height })
   for (const [id, w, h] of [
-    ['Speech', 480, 120],
-    ['Brief', 480, 80],
+    ['Conversation', 480, 120],
     ['Wrapup', 480, 160],
     ['Mini', 210, 190]
   ]) {
@@ -115,7 +114,7 @@ test('해설과 미니 경기장의 배치·크기·투명도를 따로 설정�
   anchor(0, 0).click()
   adjust('Size', 125)
   adjust('Transparency', 40)
-  assert.equal($('Speech').style.top, '0px')
+  assert.equal($('Conversation').style.top, '0px')
   assert.equal(lower.style.getPropertyValue('--sv-text-opacity'), '0.6')
   assert.equal(lower.style.getPropertyValue('--sv-text-scale'), '1.25')
   choose('mini')
@@ -135,7 +134,7 @@ test('해설과 미니 경기장의 배치·크기·투명도를 따로 설정�
   watch.leave()
   assert.ok(!$('Desk').hidden)
   watch.enter(false)
-  assert.equal($('Speech').style.top, '0px')
+  assert.equal($('Conversation').style.top, '0px')
   assert.equal($('Mini').style.top, '135px')
   assert.deepEqual(jumps, [])
   const store = win.localStorage.getItem('sports-vision.watch-layout.v1')
@@ -208,7 +207,7 @@ test('해설이 대기 설명으로 바뀌어도 유지되고, 근거·최근 �
   escape()
   assert.ok($('LayoutPanel').hidden)
   assert.equal(watch.active, true)
-  assert.equal($('Speech').style.left, '240px')
+  assert.equal($('Conversation').style.left, '240px')
   $('Why').click()
   assert.ok(!$('Facts').hidden)
   assert.ok(!lower.classList.contains('sv-placed'))
@@ -220,19 +219,19 @@ test('해설이 대기 설명으로 바뀌어도 유지되고, 근거·최근 �
   assert.ok(!lower.classList.contains('sv-placed'))
   $('Layout').click()
   assert.ok($('Log').hidden)
-  assert.equal($('Speech').style.left, '240px')
+  assert.equal($('Conversation').style.left, '240px')
   $('Clean').click()
   assert.ok($('LayoutPanel').hidden)
   assert.ok($('Mini').hidden)
   $('Clean').click()
   cue(13, { scene: null, wait: '경기 외 화면' })
   assert.ok(!$('Brief').hidden)
-  assert.equal($('Brief').style.left, '240px')
-  assert.equal($('Brief').style.top, '0px')
+  assert.equal($('Conversation').style.left, '240px')
+  assert.equal($('Conversation').style.top, '0px')
   assert.equal(lower.style.getPropertyValue('--sv-text-opacity'), '0.65')
   watch.reset(true)
   cue(25)
-  assert.equal($('Speech').style.left, '240px')
+  assert.equal($('Conversation').style.left, '240px')
 })
 
 test('저장이 막히거나 잘못된 값이 들어와도 기본값을 제공하고 그 경기에서 조절할 수 있다', (t) => {
@@ -272,11 +271,11 @@ test('공 피하기는 위치를 지정하지 않은 카드에만 적용되고 �
   adjust('Size', 105)
   $('LayoutDone').click()
   cue(12)
-  assert.equal($('Speech').style.top, '340px')
+  assert.equal($('Conversation').style.top, '340px')
   assert.equal($('Mini').style.top, '270px')
   point = [0.98, 0.93]
   cue(13)
-  assert.equal($('Speech').style.top, '340px')
+  assert.equal($('Conversation').style.top, '340px')
   assert.equal($('Mini').style.top, '0px')
   $('Layout').click()
   choose('text')
@@ -337,18 +336,18 @@ test('같은 자리에 놓으면 마지막으로 직접 지정한 카드가 우�
   assert.equal($('Mini').style.left, '750px')
   assert.equal($('Mini').style.top, '270px')
   const saved = win.localStorage.getItem('sports-vision.watch-layout.v1')
-  assert.notDeepEqual([$('Speech').style.left, $('Speech').style.top], ['480px', '340px'])
+  assert.notDeepEqual([$('Conversation').style.left, $('Conversation').style.top], ['480px', '340px'])
   $('MapToggle').click()
   cue(13)
   assert.ok($('Mini').hidden)
-  assert.deepEqual([$('Speech').style.left, $('Speech').style.top], ['480px', '340px'])
+  assert.deepEqual([$('Conversation').style.left, $('Conversation').style.top], ['480px', '340px'])
   $('MapToggle').click()
   cue(14)
   assert.equal(win.localStorage.getItem('sports-vision.watch-layout.v1'), saved)
-  assert.notDeepEqual([$('Speech').style.left, $('Speech').style.top], ['480px', '340px'])
+  assert.notDeepEqual([$('Conversation').style.left, $('Conversation').style.top], ['480px', '340px'])
   choose('text')
   anchor(1, 1).click()
-  assert.deepEqual([$('Speech').style.left, $('Speech').style.top], ['480px', '340px'])
+  assert.deepEqual([$('Conversation').style.left, $('Conversation').style.top], ['480px', '340px'])
   assert.notDeepEqual([$('Mini').style.left, $('Mini').style.top], ['750px', '270px'])
 })
 
@@ -386,8 +385,8 @@ test('세로 화면은 두 카드를 위아래로 놓을 수 있으면 미니 �
 
 test('손가락으로 긴 해설 본문은 스크롤하고 제목은 끌 수 있고 조절 중인 값은 종료할 때 저장한다', (t) => {
   const { $, doc, win, watch } = room(t)
-  const speech = $('Speech'),
-    kicker = speech.querySelector('.sv-kicker')
+  const speech = $('Conversation'),
+    kicker = $('Speech').querySelector('.sv-kicker')
   Object.defineProperty(speech, 'scrollHeight', { value: 380 })
   Object.defineProperty(speech, 'clientHeight', { value: 120 })
   const touch = (el, type, x, y, id = 4) => {
@@ -415,7 +414,7 @@ test('손가락으로 긴 해설 본문은 스크롤하고 제목은 끌 수 있
   watch.enter(false)
   $('Layout').click()
   assert.equal($('LayoutSize').value, '140')
-  assert.equal($('Speech').style.top, '0px')
+  assert.equal($('Conversation').style.top, '0px')
   assert.ok(!doc.querySelector('.sv-dragging'))
 })
 

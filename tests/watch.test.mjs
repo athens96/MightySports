@@ -1478,10 +1478,10 @@ test('전체창 공유 제어는 기록만 멈췄다 계속하며, 모드 전환
  assert.ok($('watchShare').hidden)
  await watch.enter(false)
  assert.equal($('watchShare').hidden,false)
- assert.match($('watchShare').textContent,/공유 중/)
+ assert.match($('watchShare').textContent,/연결됨/)
  $('watchShare').click()
  assert.equal($('watchSharePanel').hidden,false)
- assert.match($('watchShareHelp').textContent,/공유.*계속/)
+ assert.match($('watchShareHelp').textContent,/연결.*계속/)
  $('watchSharePause').click()
  await changed()
  assert.equal(toggles,1)
@@ -2980,7 +2980,11 @@ for (const [width, height] of [
       $('watchBroadcast').classList.add('sv-quiet-tools')
       shownPair('watchSpeech', 'watchMap')
       $('watchBroadcast').classList.remove('sv-quiet-tools')
-      if (width <= 927) $('watchSettings').click()
+      assert.equal(window.getComputedStyle($('watchSettingsPanel')).display, 'none')
+      $('watchSettings').click()
+      shown($('watchMore'))
+      $('watchMore').click()
+      assert.equal($('watchMore').getAttribute('aria-pressed'), 'true')
       shown($('watchLayout'))
       $('watchLayout').click()
       const editor = $('watchLayoutPanel')
@@ -3157,7 +3161,7 @@ test('미니 설명은 코트 밖으로 투영된 공을 확인된 경기장 위
   assert.equal($('watchBriefDetail').textContent, '공 위치 추정')
 })
 
-test('실시간 테니스는 보정 전에도 공 강조를 시작하고 일시 정지와 사용자 숨김을 따른다', async (t) => {
+test('실시간 테니스는 요청하면 보정 전에도 공을 강조하고 일시 정지와 사용자 숨김을 따른다', async (t) => {
   const node = {
     getBoundingClientRect: () => ({ left: 50, top: 30, width: 800, height: 500 }),
     videoWidth: 1280,
@@ -3178,6 +3182,9 @@ test('실시간 테니스는 보정 전에도 공 강조를 시작하고 일시 
   }
   cue(1, '시작', before, opts)
   await watch.enter(false)
+  assert.equal(button.getAttribute('aria-pressed'), 'false')
+  assert.ok(halo.hidden)
+  button.click()
   assert.equal(button.getAttribute('aria-pressed'), 'true')
   assert.ok(!halo.hidden)
   assert.equal(halo.style.left, '240px')
@@ -3185,6 +3192,8 @@ test('실시간 테니스는 보정 전에도 공 강조를 시작하고 일시 
   assert.equal(halo.classList.contains('sv-estimated'), false)
   cue(1.04, '시작', before, opts)
   assert.ok(halo.classList.contains('sv-estimated'))
+  cue(1.08, '원본', before, {...opts, pictureReady:false})
+  assert.ok(halo.hidden && watch.detectionRequested)
   // A player can leave the picture while the ball remains in flight.
   cue(1.14, '선수 대기', { sport: 'tennis', wait: '선수 위치 확인 중' }, opts)
   assert.ok(!halo.hidden)
@@ -3392,4 +3401,141 @@ test('연속해서 확인한 새 전술은 현재 표시에서 먼저 알리고 
   assert.ok(!$('watchDeskSource').classList.contains('sv-past-reading'))
   cue(13.4, 'loose', { ...b, playStory: undefined, scene: 4 })
   assert.doesNotMatch($('watchPulse').textContent, /전환|삼각/)
+})
+
+test('전체창 대화는 새 해설만 아래에 넣고 대기 중에도 앞선 문장과 현재 근거를 구분한다', async t => {
+  const { $, watch, cue, window, calls } = mounted(t)
+  let reduced = false
+  const animated = []
+  window.matchMedia = query => ({ matches: !reduced && query.includes('no-preference') })
+  window.Element.prototype.animate = function () { animated.push(this.id) }
+  const say = (at, key, extra = {}, options = {}) => cue(at, key, { priority: 3, ...extra }, options)
+  const past = () => [...$('watchPastLines').children].map(p => p.textContent)
+  say(3, '전진')
+  await watch.enter(false)
+  const first = $('watchComment').textContent
+  say(3.2, '돌파')
+  assert.deepEqual(past(), [first])
+  const second = $('watchComment').textContent
+  const count = animated.length
+  assert.ok(animated.includes('watchPastLines') && animated.includes('watchComment'))
+  say(3.3, '새 판독', {caution:second}, { force: true })
+  assert.equal($('watchComment').textContent, second)
+  assert.deepEqual(past(), [first])
+  assert.equal(animated.length, count)
+  say(3.4, '대기', { wait: '선수 위치 확인 중', scene:null })
+  assert.deepEqual(past(), [first, second])
+  assert.ok($('watchSpeech').hidden)
+  assert.equal($('watchBriefLine').getAttribute('aria-live'), 'off')
+  reduced = true
+  say(3.6, '크로스')
+  const third = $('watchComment').textContent
+  assert.deepEqual(past(), [first, second])
+  assert.equal(animated.length, count)
+  say(3.8, '슈팅')
+  assert.deepEqual(past(), [second, third])
+  assert.equal($('watchComment').getAttribute('aria-live'), 'polite')
+  assert.equal($('watchPastLines').querySelector('button,[aria-live]'), null)
+  $('watchWhy').click()
+  assert.match($('watchProofContent').textContent, /슈팅 근거/)
+  $('watchProofClose').click()
+  $('watchAgain').click()
+  assert.deepEqual(calls, [3.8 - 2])
+  say(2, '다시')
+  assert.deepEqual(past(), [])
+  say(2.2, '장면 변경', {scene: 5})
+  assert.deepEqual(past(), [])
+  say(2.4, '장면 유지', {scene: 5})
+  assert.equal(past().length, 1)
+  say(2.6, '탐색', {scene: 5}, {discontinuity: true})
+  assert.deepEqual(past(), [])
+})
+
+test('영상만·해설 끄기·종료·새 소스·창 이탈은 대화 기록을 비운다', async t => {
+  const { $, watch, cue, window, doc } = mounted(t)
+  const count = () => $('watchPastLines').childElementCount
+  let at = 1
+  function pair() {
+    cue(at, '첫 문장', {priority:3}, {discontinuity:true})
+    cue(at + .2, '둘째 문장', {priority:3})
+    assert.equal(count(), 1)
+    at++
+  }
+  cue(0, '시작')
+  await watch.enter(false)
+  pair()
+  $('watchClean').click()
+  assert.equal(count(), 0)
+  $('watchClean').click()
+  pair()
+  for (const mode of ['off','all']) {
+    $('watchLevel').value = mode
+    $('watchLevel').dispatchEvent(new window.Event('change'))
+    assert.equal(count(), 0)
+  }
+  pair()
+  cue(at, '끝', {}, {endLabel:'영상 끝'})
+  assert.equal(count(), 0)
+  pair()
+  watch.reset(true)
+  assert.equal(count(), 0)
+  pair()
+  Object.defineProperty(doc, 'hidden', {value:true, configurable:true})
+  doc.dispatchEvent(new window.Event('visibilitychange'))
+  assert.equal(count(), 0)
+  Object.defineProperty(doc, 'hidden', {value:false})
+  doc.dispatchEvent(new window.Event('visibilitychange'))
+  pair()
+  await watch.leave()
+  assert.equal(count(), 0)
+})
+
+test('원본 관전은 디텍션을 명시적으로 요청하고 영상만·종료·새 소스에서 해제한다', async t => {
+  const changes = []
+  const { $, watch, cue } = mounted(t, {
+    image: () => null,
+    onDetectionChange(enabled) {
+      assert.equal(watch.detectionRequested, enabled)
+      changes.push(enabled)
+    }
+  })
+  cue(1, '원본', {wait:'선수 위치 확인 중'})
+  await watch.enter(false)
+  assert.equal(watch.detectionRequested, false)
+  assert.throws(() => { watch.detectionRequested = true }, TypeError)
+  $('watchMapToggle').click()
+  $('watchMapToggle').click()
+  assert.deepEqual(changes, [])
+  for (const id of ['watchLocate','watchBallToggle']) {
+    assert.ok($('watchSettingsPanel').contains($(id)))
+    assert.equal($(id).hidden, false)
+    $(id).click()
+  }
+  $('watchLocate').click()
+  assert.deepEqual(changes, [true])
+  $('watchClean').click()
+  $('watchClean').click()
+  assert.deepEqual(changes, [true, false, true])
+  await watch.leave()
+  assert.equal(watch.detectionRequested, false)
+  await watch.enter(false)
+  assert.equal(watch.detectionRequested, false)
+  $('watchLocate').click()
+  watch.reset(true)
+  assert.deepEqual(changes, [true, false, true, false, true, false])
+})
+
+test('선수 근거를 보는 동안에만 동기화한 영상에 표시를 요청한다', t => {
+  const { $, watch, feed } = playerFilm(t)
+  feed(9, .4)
+  watch.enter(false)
+  assert.equal(watch.detectionRequested, false)
+  $('watchWhy').click()
+  assert.ok(watch.detectionRequested && !$('watchMarks').hidden)
+  feed(9.1, .42, {}, {pictureReady:false})
+  assert.ok($('watchMarks').hidden)
+  $('watchProofClose').click()
+  assert.equal(watch.detectionRequested, false)
+  $('watchNow').click()
+  assert.equal(watch.detectionRequested, false)
 })

@@ -113,6 +113,8 @@ const hudHTML = `
       <select id="watchTeam" aria-label="관전 해설할 팀">${team}</select>
       <label for="watchLevel">해설 빈도</label>
       <select id="watchLevel" aria-label="관전 해설 빈도">${levels}</select>
+      <button type="button" id="watchMore" aria-pressed="false" aria-controls="watchSpeech">해설 세부 정보</button>
+      <button type="button" id="watchLocate" hidden aria-pressed="false" aria-controls="watchMarks watchFeet">선수 표시</button>
       <button type="button" id="watchBallToggle" hidden aria-label="공 찾기" aria-controls="watchBall" aria-pressed="false">${svg('M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4m0 8v4a1 1 0 0 1-1 1h-4m-8 0H4a1 1 0 0 1-1-1v-4 M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8')}<span>공 찾기</span></button>
       <button type="button" id="watchMapToggle" aria-label="미니 전술판" title="미니 전술판" aria-pressed="true">${pitch}<span>전술판</span></button>
       <button type="button" id="watchLayout" aria-label="화면 배치" aria-expanded="false" aria-controls="watchLayoutPanel" title="해설과 미니 경기장 위치 · 크기 · 투명도">
@@ -154,6 +156,8 @@ const hudHTML = `
   </aside>
   <div id="watchLog" hidden aria-label="주요 전개 시각"></div>
   <div class="sv-hud-bottom">
+    <div id="watchConversation" hidden role="group" aria-label="경기 해설">
+    <div id="watchPastLines" class="sv-chat-past" role="group" aria-label="앞선 해설"></div>
     ${briefMarkup}
     <div id="watchSpeech" hidden>
       <div class="sv-read" data-read="now">
@@ -178,10 +182,10 @@ const hudHTML = `
       <div id="watchChoice" class="sv-choice" role="group" aria-label="내 예상" hidden></div>
       <div class="sv-row sv-source">
         <span id="watchStamp"><span id="watchPast" hidden>직전 장면 · </span><span id="watchBasis"></span></span>
-        <button type="button" id="watchLocate" hidden aria-pressed="false" aria-controls="watchMarks watchFeet">선수 표시</button>
         <button type="button" id="watchWhy" aria-expanded="false" aria-controls="watchFacts">왜요?</button>
         <button type="button" id="watchAgain">${rewind} 장면 처음</button>
       </div>
+    </div>
     </div>
     ${miniMarkup}
   </div>`
@@ -872,6 +876,7 @@ export function createWatch({
   capture,
   layout,
   beforeEnter,
+  onDetectionChange,
   changed,
   image,
   motion,
@@ -1026,10 +1031,8 @@ export function createWatch({
     const c=entry?.cue
     const annotate=!!(active && !bare && !logOpen && image && c && !entry.archive && !c.delayed &&
       !comparing && (!whyOpen || !diagram.reviewing) && (whyOpen || !$('Speech').hidden))
-    const controls=!!(active && image && sport!=='baseball' && view && !view.cue.delayed &&
-      view.cue.board?.pins?.some(note=>view.cue.board.players?.some(actor=>actor.id===note.id)))
-    locate.hidden=!controls && !locating
-    const draw=annotate && !suspended && source?.options.pictureReady!==false &&
+    locate.hidden=!(active && (onDetectionChange || (image && sport!=='baseball')))
+    const draw=detectionRequested && annotate && !suspended && source?.options.pictureReady!==false &&
       markable(current) && (!brief || locating)
     const box=draw && hud.getBoundingClientRect()
     const anchors=place(c && image && !entry.archive && !c.delayed ? entry : null,current,{
@@ -1070,19 +1073,31 @@ export function createWatch({
     marks.hidden=!used.size
   }
   const ballButton=$('BallToggle'), halo=$('Ball')
-  let finding=false, ballChoice=false
+  let finding=false, detectionRequested=false
+  // The direct video path may not supply pins or a ball sampler until requested.
+  function syncDetection() {
+    const enabled=Boolean(active && source && (image || onDetectionChange) && !bare && !logOpen && !doc.hidden &&
+      !suspended && !source.options.endLabel && (whyOpen
+        ? proof?.cue.board?.pins?.length && !proof.archive && !proof.cue.delayed && !comparing && !diagram.reviewing
+        : locating || (finding && !ballButton.hidden)))
+    if(enabled===detectionRequested)return
+    detectionRequested=enabled
+    onDetectionChange?.(enabled)
+  }
+  function resetDetection() {
+    setTracking(false)
+    finding=false
+    ballButton.setAttribute('aria-pressed','false')
+  }
   function showBall(){
+    ballButton.hidden=!(active && (onDetectionChange || (image && (source?.options.ballLight || source?.options.liveBall))))
+    syncDetection()
     const light=source?.options.ballLight
     const live = !!source?.options.liveBall
-    if (live && !ballChoice && !finding) {
-      finding = true
-      ballButton.setAttribute('aria-pressed', 'true')
-    }
-    ballButton.hidden=!active || !image || !light
     // A player may be untracked while the camera still sees the ball.
     // The live source checks the timestamp, shot and ball independently.
     const visible = live ? current && !current.obscured : markable(current)
-    const show=active && !bare && !logOpen && !whyOpen && finding && image && light && !suspended && visible
+    const show=detectionRequested && !whyOpen && finding && image && light && source.options.pictureReady!==false && visible
     const spot=show && light(source.t,!!source.options.playing)
     const target=spot && image(current)
     const picture=target?.node?.getBoundingClientRect()
@@ -1105,7 +1120,6 @@ export function createWatch({
     if(ballButton.title!==title)ballButton.title=title
   }
   on('BallToggle',()=>{
-    ballChoice=true
     finding=!finding
     ballButton.setAttribute('aria-pressed',String(finding))
     showBall()
@@ -1151,7 +1165,7 @@ export function createWatch({
     const first = upper.getBoundingClientRect().bottom + 11
     const last = base.top + lower.offsetTop + lower.offsetHeight
     const height = lower.offsetHeight
-    const cards = [$('Speech'), $('Brief'), $('Mini')]
+    const cards = [$('Conversation'), $('Mini')]
       .filter((el) => !el.hidden)
       .map((el) => ({
         left: base.left + lower.offsetLeft + el.offsetLeft,
@@ -1170,7 +1184,7 @@ export function createWatch({
     lower.style.removeProperty('--watch-shift')
   }
   const measured = win.ResizeObserver && new win.ResizeObserver(dock)
-  for (const el of [hud, upper, lower, $('Speech'), $('Brief'), $('Mini'), $('Wrapup')]) measured?.observe(el)
+  for (const el of [hud, upper, lower, $('Conversation'), $('Mini'), $('Wrapup')]) measured?.observe(el)
   const cross = () => {
     try { return win.frameElement } catch { return null }
   }
@@ -1226,6 +1240,7 @@ export function createWatch({
     const host=value?$('DeskTactics'):$('ProofContent').querySelector('.sv-tactics')
     const choice=held && host?.dataset.tactic
     active = value
+    if (!active) resetDetection()
     fadeTools=!!(value && win.matchMedia?.('(hover: hover) and (pointer: fine)').matches)
     wakeControls()
     hud.hidden = !active
@@ -1317,7 +1332,7 @@ export function createWatch({
   // Background tabs can stop delivering media ticks altogether. End a
   // dialogue on hide, and repaint a paused frame without seeking on return.
   function visibilityChanged() {
-    if(source && (doc.hidden || !source.options.playing))sample()
+    if(source)sample()
   }
   function videoDoubleClick(event) {
     // Keep the regular camera controls and any editable canvases independent.
@@ -1754,6 +1769,11 @@ export function createWatch({
       if (seek && source?.options.seekable!==false && Number.isFinite(start) && start <= source.t) seek(start)
     })
   }
+  on('More', () => {
+    const expanded = hud.classList.toggle('sv-more-commentary')
+    $('More').setAttribute('aria-pressed', String(expanded))
+    paint()
+  })
   on('MapToggle', () => {
     showMap = !showMap
     $('MapToggle').setAttribute('aria-pressed', String(showMap))
@@ -2018,6 +2038,7 @@ export function createWatch({
     if(Number.isFinite(source?.options.startTime) && source.options.seekable!==false)seek?.(source.options.startTime)
   })
   function clear() {
+    clearConversation()
     audio.resetEvidence()
     kits.close()
     notes.clear()
@@ -2052,10 +2073,7 @@ export function createWatch({
     source = null
     if (newSource) {
       enableFreeze(false)
-      finding=false
-      ballChoice=false
-      ballButton.setAttribute('aria-pressed','false')
-      setTracking(false)
+      resetDetection()
       magnify=true
       focus = ''
       teamKey = null
@@ -2221,6 +2239,55 @@ export function createWatch({
     $('Tone').hidden=asking
   }
 
+  // Keep only rendered words, never a second set of actionable cues or player anchors.
+  const pastLines = $('PastLines')
+  const conversationCard = $('Conversation')
+  let conversation = [], waiting = false
+  function clearConversation() {
+    conversation = []
+    pastLines.replaceChildren()
+  }
+  function chat(cue, opts) {
+    const speech = !$('Speech').hidden
+    conversationCard.hidden = !active || (!speech && $('Brief').hidden)
+    if (conversationCard.hidden || doc.hidden || suspended || opts.endLabel ||
+        cue.obscured || broadcastWait(cue.wait) || cue.reviewPeriod) {
+      if (conversation.length) clearConversation()
+      return
+    }
+    const line = speech ? $('Comment').textContent :
+      $('BriefNowName').hidden ? '' : $('BriefLine').textContent
+    const last = conversation.at(-1)
+    // A waiting sample may have no camera or period yet. Only an identified
+    // change cuts the conversation short. Leave one reading interval plus a pause.
+    if (last && ((cue.scene != null && last.scene !== cue.scene) ||
+        (cue.period != null && last.period !== cue.period) || cue.t - last.time > readingTime(last.line) + 2))
+      clearConversation()
+    const fresh = line && line !== conversation.at(-1)?.line
+    if (fresh) {
+      conversation = conversation.filter(item => item.line !== line).slice(-2)
+      conversation.push({line, time: cue.t, scene: cue.scene, period: cue.period})
+    } else if (line) {
+      last.time = cue.t
+    }
+    if (!conversation.length || (!fresh && waiting === !line)) return
+    waiting = !line
+    const previous = line ? conversation.slice(0, -1) : conversation.slice(-2)
+    pastLines.replaceChildren(...previous.map(item => put('p', item.line)))
+    const target = speech ? $('Comment') : $('BriefLine')
+    conversationCard.scrollTop = conversationCard.scrollHeight
+    if (conversationCard.scrollTop) {
+      const clipped = conversationCard.getBoundingClientRect().top - target.getBoundingClientRect().top
+      if (clipped > 0) conversationCard.scrollTop -= clipped
+    }
+    if (fresh && win.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+      const rise = Math.max(20, pastLines.lastElementChild?.offsetHeight || 0)
+      for (const el of [pastLines, target]) el.animate?.(
+        [{transform:`translateY(${rise}px)`, opacity:el === target ? 0 : 0.8}, {transform:'translateY(0)', opacity:1}],
+        {duration:260, easing:'ease-out'}
+      )
+    }
+  }
   function narrate() {
     history()
     if (flowShown !== detail?.flow || flowSeekable !== source?.options.seekable) {
@@ -2388,13 +2455,17 @@ export function createWatch({
       opts.endLabel,
       { read: held?.read || null, status: placement.status }
     )
+    chat(cue, opts)
     if (previousLane !== view) previousLane = null
     if (view && !view.cue.delayed && !view.cue.reply && !ongoingLane(view.cue, cue)) previousLane = view
     const previous = !!(view && !view.cue.delayed && ((cue.wait && cue.soft) || previousLane))
     $('Speech').classList.toggle('sv-previous', previous)
     $('Past').hidden = !previous
     const live = bare || !active ? 'off' : 'polite'
-    if ($('Comment').getAttribute('aria-live') !== live) $('Comment').setAttribute('aria-live',live)
+    for (const id of ['Comment', 'BriefLine']) {
+      const mode = id === 'BriefLine' && $('BriefNowName').hidden ? 'off' : live
+      if ($(id).getAttribute('aria-live') !== mode) $(id).setAttribute('aria-live',mode)
+    }
     const canJump = c => seek && Number.isFinite(c?.start) && c.start<source?.t && opts.seekable!==false
     $('Again').hidden = !canJump(view?.cue)
     $('DeskAgain').hidden = !canJump(detail)
@@ -2412,7 +2483,7 @@ export function createWatch({
     let from,lines
     if(active && !bare && !$('Speech').hidden && !view.cue.delayed && !view.archive) {
       from=view.cue
-      lines=words('NextLine','Comment','Angle','NowLine')
+      lines=words('NextLine','Comment',...(hud.classList.contains('sv-more-commentary') ? ['Angle'] : []),'NowLine')
     } else if(active && !$('Brief').hidden && held?.read) {
       from=held.read.timed && context ? context.frame : held.cue
       lines=words('BriefAngle','BriefLine')
@@ -2596,7 +2667,8 @@ export function createWatch({
     const jump = source && (t < source.t - 0.0001 || t - source.t > 1.5)
     if (jump || options.discontinuity) { quietUntil = null; clear() }
     const wasPlaying = source?.options.playing
-    const renderingChanged=source?.options.smooth!==options.smooth ||
+    const renderingChanged=source?.options.pictureReady!==options.pictureReady ||
+      source?.options.liveBall!==options.liveBall ||source?.options.smooth!==options.smooth ||
       (active && showMap && options.liveMap && source?.options.sampleAt!==options.sampleAt) ||
       Boolean(source?.options.ballLight)!==Boolean(options.ballLight)
     enableFreeze(!!options.pauseForChoice && options.seekable!==false && !options.live)
@@ -2628,6 +2700,7 @@ export function createWatch({
     sample()
   }
   return {
+    get detectionRequested() { return detectionRequested },
     get active() { return active },
     get focus() { return focus },
     // The live ball tracker can advance between commentary samples.

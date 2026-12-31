@@ -14,8 +14,8 @@ import {
 } from './voice-track.mjs'
 
 const options = '<option value="ko">한국어</option><option value="en">영어</option>'
-const instructions = '화면 공유 시 자막을 먼저 고르고 브라우저에서 탭 오디오도 공유하세요.'
-const noSound = '공유한 화면에 소리가 없습니다. 자막을 선택한 뒤 탭 오디오를 함께 공유하세요.'
+const instructions = '자막을 먼저 켜고 OTT나 YouTube가 재생 중인 탭 또는 창을 선택하세요. 브라우저에서 탭 오디오 공유도 선택해야 합니다.'
+const noSound = '연결한 중계 창에 소리가 없습니다. 자막을 선택한 뒤 탭 오디오를 함께 공유하세요.'
 const setupHelp = '이 기기에서만 처리합니다. 확정 자막은 경기 기록에 포함됩니다.'
 
 function setup(slot, { compact = false, share = true, board } = {}) {
@@ -94,7 +94,7 @@ const panel = `
     </div>
     <div id="voiceLines"></div>
     <small id="voiceReviewHint">자막을 누르면 문장이 끝나는 장면으로 이동합니다. 전체 구간과 자막 저장에는 이후 장면이 포함될 수 있습니다.</small>
-    <small id="voiceOfflineHint" hidden>공유가 끝났습니다. 자막을 따로 저장하거나 경기 JSON을 보관해 수집 재생에서 장면을 복기하세요.</small>
+    <small id="voiceOfflineHint" hidden>중계 창 연결이 끝났습니다. 자막을 따로 저장하거나 경기 JSON을 보관해 수집 재생에서 장면을 복기하세요.</small>
   </div>
   <details id="voiceOptions">
     <summary>선수명 힌트</summary>
@@ -325,7 +325,7 @@ export function voicePanel({ doc, desk, hud, stage, sport, seek, input = audioIn
         if (!live || language !== settings.language) lines = []
         language = settings.language
         partial = []
-        status = live ? '공유한 탭의 해설을 듣고 있습니다.' : '녹화 영상의 해설을 분석하고 있습니다.'
+        status = live ? '연결한 탭의 해설을 듣고 있습니다.' : '녹화 영상의 해설을 분석하고 있습니다.'
       } else if (data.type === 'progress') {
         status =
           '음성 분석 · ' + voiceTime(data.at) + ' / ' + voiceTime(source.end) + ' · 확정 ' + lines.length + '개'

@@ -1,11 +1,11 @@
 export const captureButton=`
   <button type="button" id="watchShare" hidden aria-expanded="false" aria-controls="watchSharePanel"
-    title="화면 공유와 분석 제어"></button>`
+    title="중계 창 연결과 분석 제어"></button>`
 export const capturePanel=`
-  <div id="watchSharePanel" hidden class="sv-share-panel" role="group" aria-label="공유 제어">
+  <div id="watchSharePanel" hidden class="sv-share-panel" role="group" aria-label="연결 제어">
     <p id="watchShareHelp" role="status"></p>
     <button type="button" id="watchSharePause"></button>
-    <button type="button" id="watchShareStop">공유 종료</button>
+    <button type="button" id="watchShareStop">연결 종료</button>
   </div>`
 
 // Share lifetimes are independent of the viewport. Closing an overlay or
@@ -29,15 +29,15 @@ export function captureControls({$,text,player,state,refresh,leave,beforeOpen}) 
     toggle.dataset.paused=String(!!c.paused)
     const health=!c.paused && !c.reviewing && c.health
     toggle.dataset.warning=String(!!health?.label)
-    text('Share',c.paused?'분석 멈춤':health?.label?'공유 중 · '+health.label:'공유 중')
-    toggle.setAttribute('aria-label',['화면 공유 중',c.paused?'분석 멈춤':health?.label,'공유 제어'].filter(Boolean).join(' · '))
+    text('Share',c.paused?'분석 멈춤':health?.label?'연결됨 · '+health.label:'연결됨')
+    toggle.setAttribute('aria-label',['중계 창 연결됨',c.paused?'분석 멈춤':health?.label,'연결 제어'].filter(Boolean).join(' · '))
     const busy=locked===c.token
     $('SharePause').disabled=$('ShareStop').disabled=busy
     $('SharePause').hidden=!c.pause
     text('SharePause',c.paused?'분석 계속':'분석 멈추기')
     if(panel.hidden)return health
-    const hint=c.paused?'화면 공유는 계속됩니다. 멈춘 구간은 기록하지 않아요.':
-      c.pause?'분석을 멈춰도 화면 공유는 계속됩니다.':'공유를 종료하면 이 화면과의 연결이 끊어집니다.'
+    const hint=c.paused?'중계 창 연결은 계속됩니다. 멈춘 구간은 기록하지 않아요.':
+      c.pause?'분석을 멈춰도 중계 창 연결은 계속됩니다.':'연결을 종료하면 이 창의 영상 수신이 중단됩니다.'
     // Live delay can change every tenth of a second. Reserve announcements
     // for control state changes and errors.
     $('ShareHelp').setAttribute('aria-live',failed || busy ? 'polite' : 'off')
@@ -65,7 +65,7 @@ export function captureControls({$,text,player,state,refresh,leave,beforeOpen}) 
         refresh()
       }
     } catch {
-      if(openFor===token)failed=name==='stop'?'공유 종료에 실패했습니다. 다시 시도해 주세요.':'분석 상태를 바꾸지 못했어요. 다시 시도해 주세요.'
+      if(openFor===token)failed=name==='stop'?'연결 종료에 실패했습니다. 다시 시도해 주세요.':'분석 상태를 바꾸지 못했어요. 다시 시도해 주세요.'
     } finally {
       if(locked===token)locked=null
       sync()
