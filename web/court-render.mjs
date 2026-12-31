@@ -1,4 +1,5 @@
 import { perspective, actorAt, inTennisView } from './court-camera.mjs'
+import { basketballDisplay } from './court-poses.mjs'
 import { arenaFloor, arenaPlay } from './court-arena.mjs'
 import { panPositions, steadyPlayers } from './court-stabilize.mjs'
 import { basketAt, nearHandler, sameHandler } from './court-basket-flight.mjs'
@@ -392,6 +393,27 @@ function flightTrace(frames, t, head, sport) {
     const p = locate(frames, currentFrame(frames, when), when)
     if (!p || dist(p, trace.at(-1)) > (sport === 'tennis' ? 2.21 : 1.01)) break
     trace.push({ ...p, t: when })
+  }
+  return trace.reverse()
+}
+
+// trail() has already bounded the connected, observed part of the path.
+// Break at an unknown height instead of joining a floor ray to a raised hand.
+function basketTrail(history, view, chart, samples, still) {
+  const display = (v) => basketballDisplay(history, v, !chart.real, still)
+  const head = display(view)
+  if (!head) {
+    const ball = view.frame.ball
+    return ball?.source === 'synthetic' && ball.estimated ? [] : samples.map(chart.place)
+  }
+  const trace = [chart.project(head, head.z)]
+  const start = Math.max(view.time - 0.64, head.trailStart ?? -Infinity)
+  for (let offset = 0; offset < samples.length; offset++) {
+    const frame = history.frames[view.index - offset]
+    if (frame.t < start) break
+    const point = display({ frame, time: frame.t })
+    if (!point) break
+    trace.push(chart.project(point, point.z))
   }
   return trace.reverse()
 }
@@ -953,7 +975,7 @@ function ballDot(ctx, c, ball, r, projection) {
   if (!tennis) {
     ctx.save()
     ctx.translate(p.x, p.y)
-    ctx.rotate(0.58)
+    ctx.rotate(0.58 + (projection?.spin || 0))
     line(
       ctx,
       [
@@ -972,6 +994,17 @@ function ballDot(ctx, c, ball, r, projection) {
       ink,
       radius * 0.13
     )
+    if (projection && c.playback && radius >= 5) {
+      ctx.beginPath()
+      for (const s of [-1, 1]) {
+        const x = s * radius
+        ctx.moveTo(0.55 * x, -0.8 * radius)
+        ctx.quadraticCurveTo(0.26 * x, 0, 0.55 * x, 0.8 * radius)
+      }
+      ctx.lineWidth = radius * 0.09
+      ctx.strokeStyle = ink
+      ctx.stroke()
+    }
     ctx.restore()
   } else circle(ctx, { x: p.x - radius * 0.24, y: p.y - radius * 0.22 }, radius * 0.26, white)
 }
@@ -1281,9 +1314,14 @@ export function renderCourt(canvas, history, t, options = {}) {
         const gap = samples.findLastIndex((p) => !inTennisView(p))
         if (gap >= 0) samples = samples.slice(gap + 1)
       }
-      const trace = samples.map(
-        spatial && isBall && f.ball?.aerial ? (p) => c.project(p, Math.max(0, p.z ?? 0)) : c.place
-      )
+      let trace
+      if (spatial && c.playback && isBall && sport === 'basketball' && !f.ball?.aerial) {
+        trace = basketTrail(history, view, c, samples, options.smooth === false)
+      } else {
+        trace = samples.map(
+          spatial && isBall && f.ball?.aerial ? (p) => c.project(p, Math.max(0, p.z ?? 0)) : c.place
+        )
+      }
       const color = q.id === 'ball' ? (sport === 'tennis' ? '#eaff94' : '#aa4b13') : colors[q.side]
       ctx.globalAlpha = q.id === 'ball' || focus ? 0.89 : 0.63
       line(ctx, trace, color, (q.id === focus ? 0.265 : 0.14) * r,

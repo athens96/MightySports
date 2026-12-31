@@ -2,6 +2,126 @@
 // Read only the contiguous, already observed part of the current scene.
 import { clamp, connected, dist, located, one } from './court-math.mjs'
 
+// Display cues for the three authored drills in court-demos. Times and
+// headings are stage directions, never inferred from subsequent samples.
+// No receiver is animated until their own recorded contact arrives.
+const passes = [
+  // scene, release, arrival, direction (radians)
+  [1, 4.35, 4.85, 2.15],
+  [2, 9.35, 9.9, 1.22],
+  [2, 10.55, 11.1, -1.18],
+  [2, 12.3, 12.95, 1.96],
+  [2, 13.52, 14.3, -1.33],
+  [2, 14.85, 15.45, 1.47],
+  [3, 20.35, 20.85, -2.82],
+  [3, 22.1, 22.55, 1.07]
+]
+const ease = (x) => {
+  const u = clamp(x, 0, 1)
+  return u * u * (3 - 2 * u)
+}
+const blend = (a, b, u) => a + (b - a) * u
+const release = 6.15
+const shotAngle = -0.77
+const dribblePress = (t, still) => (still ? 0.5 : 0.5 - 0.47 * Math.cos(t * Math.PI * 4))
+
+export const basketballScale = (mini) => (mini ? 1.24 : 1.05)
+const shotJump = (u, still) => (still ? 0 : 0.34 * Math.sin(Math.PI * u))
+
+function drillBall(view, mini, still) {
+  const scale = basketballScale(mini)
+  const high = mini ? 2.49 : 2.25
+  const { frame: f, time: t } = view
+  if (![1, 2, 3].includes(f.scene)) return
+  const b = f.ball
+  const actor = one(f, f.contact?.id)
+  const held =
+    located(actor) &&
+    !actor.estimated &&
+    !actor.outside &&
+    !actor.corrected &&
+    f.contact?.evidence === 'wrist' &&
+    (!f.control || f.control === actor.id) &&
+    dist(actor, b) < 0.65
+  if (f.contact && !held) return
+  const place = (angle, reach, z, grip) => ({
+    x: b.x + scale * reach * Math.cos(angle),
+    y: b.y + scale * reach * Math.sin(angle),
+    z,
+    staged: true,
+    grip: grip && held ? { ...grip, angle, id: actor.id } : undefined
+  })
+  if (
+    f.scene === 1 &&
+    t >= release &&
+    f.t <= 7.1 &&
+    (held ? actor.action === 'shot' : !f.contact && !f.control && f.rims?.length)
+  ) {
+    const u = (Math.min(t, 7.1) - release) / 0.97
+    const start = scale * (high + shotJump(0.2 / 0.51, still))
+    // Fade the hand offset along the supplied track. End at the rim
+    // plane, with no make/miss or continuation beyond the last sample.
+    const flight = place(shotAngle, 0.55 * (1 - u) ** 3, blend(start, 3.05, u) + 4.61 * u * (1 - u))
+    flight.trailStart = release
+    if (!still) flight.spin = -Math.PI * 2 * u
+    return flight
+  }
+  const pass = passes.find(([scene, a, end]) => scene === f.scene && t >= a - 0.24 && t <= end + 0.26)
+  if (pass) {
+    const [, a, end, angle] = pass
+    const u = clamp((t - a) / (end - a), 0, 1)
+    if (t >= a && t < end && (!f.control || held)) {
+      const z = scale * 1.39 + 1.8 * u * (1 - u)
+      // A chest pass starts in a neutral stance. Only turn the offset
+      // toward the receiving hands once the ball is in flight.
+      const point = place(0, 0.6 * (1 - u), z, { gather: 1 })
+      point.trailStart = a
+      point.x -= 0.69 * scale * Math.cos(angle) * u
+      point.y -= 0.69 * scale * Math.sin(angle) * u
+      return point
+    }
+  }
+  if (!held) return
+  const phase = (t * 2) % 1
+  const drop = still ? 0 : (2 * Math.min(phase, 1 - phase)) ** 2
+  let angle = 0.62,
+    reach = 0.66,
+    height = blend(1.1 * scale, 0.17, drop)
+  const grip = { press: dribblePress(t, still) }
+  if (pass) {
+    const [, a, end, heading] = pass
+    const sending = t < a
+    const gather = sending ? ease((t - a + 0.24) / 0.24) : 1 - ease((t - end) / 0.26)
+    const target = sending ? 0 : heading + Math.PI
+    angle += Math.atan2(Math.sin(target - angle), Math.cos(target - angle)) * gather
+    reach = blend(reach, (sending ? 0.6 : 0.69) - 0.24 * Math.sin(gather * Math.PI), gather)
+    height = blend(height, 1.39 * scale, gather)
+    grip.gather = gather
+  } else if (f.scene === 1 && actor.action === 'shot' && t >= 5.95 && t < release) {
+    const lift = ease((t - 5.95) / 0.2)
+    angle = blend(angle, shotAngle, lift)
+    reach = blend(reach, 0.55, lift)
+    const jump = shotJump((t - 5.95) / 0.51, still)
+    height = scale * (blend(1.07, high, lift) + jump)
+    grip.gather = 1
+  }
+  return place(angle, reach, height, grip)
+}
+
+export function basketballDisplay(history, view, mini, still) {
+  const f = view.frame,
+    b = f.ball
+  if (view.decision || f.status !== 'play' || !located(b)) return
+  // Fitted rays are already in metres. The coordinate feed retains raw
+  // feet (validation/make_watch_scenes); negative readings are invalid.
+  if (b.aerial && Number.isFinite(b.z)) return { x: b.x, y: b.y, z: Math.max(0, b.z) }
+  if (b.estimated || b.corrected || b.unstable) return
+  if (history.record.source === 'coordinates' && b.source === 'coordinates' && Number.isFinite(b.z) && b.z >= 0)
+    return { x: b.x, y: b.y, z: b.z * 0.3048 }
+  if (history.record.source === 'demo' && b.source === 'synthetic' && !f.untouched && b.z == null)
+    return drillBall(view, mini, still)
+}
+
 function recent(frames, index, time, player) {
   const rows = []
   for (let i = index; i >= 0; i--) {
@@ -14,7 +134,7 @@ function recent(frames, index, time, player) {
   return rows
 }
 
-function basketball(rows, time, move, still) {
+function basketball(rows, time, move, still, demo) {
   const { f, p } = rows[0]
   let start
   for (const row of rows) {
@@ -28,14 +148,19 @@ function basketball(rows, time, move, still) {
   if (start !== undefined) {
     const u = still ? 0.45 : clamp((time - start) / 0.51, 0, 1)
     const extend = Math.min(1, 0.32 + u * 2.8, (1 - u) * 2.4)
-    return { jump: still ? 0 : 0.34 * Math.sin(Math.PI * u), extend }
+    return { jump: shotJump(u, still), extend, flick: still ? 0 : ease((u - 0.39) / 0.16) * extend }
+  }
+  if (demo && !f.untouched && !f.control && !f.contact && f.ball?.source === 'synthetic' && !still) {
+    const last = rows.find(({ f }) => f.contact || f.untouched || !located(f.ball))?.f
+    if (last?.contact?.id === p.id && last.contact.evidence === 'wrist' && time - last.t < 0.24)
+      return { pass: 1 - ease((time - last.t) / 0.24) }
   }
   const holding = !f.untouched && f.control === p.id && (!f.contact || f.contact.id === p.id)
   const dribble =
     holding &&
     (p.action === 'handle' || (move > 0.1 && f.contact?.id === p.id && located(f.ball) && dist(f.ball, p) < 1.25))
   if (!dribble) return {}
-  return { press: still ? 0.5 : 0.5 - 0.5 * Math.cos(time * Math.PI * 4.2) }
+  return { press: demo ? dribblePress(time, still) : 0.5 }
 }
 
 function tennis(rows, events, time, still) {
@@ -67,7 +192,7 @@ export function courtPose(history, view, player, move, still) {
   if (!rows.length || rows[0].f.scene !== view.frame.scene) return {}
   return history.record.sport === 'tennis'
     ? tennis(rows, history.events, view.time, still)
-    : basketball(rows, view.time, move, still)
+    : basketball(rows, view.time, move, still, history.record.source === 'demo')
 }
 
 // Coordinates are lateral, forward and up, in the player's local frame.
@@ -99,11 +224,51 @@ export function tennisArm(pos, sign, lean, bounce, pose) {
 }
 
 export function basketballArm(pos, sign, lean, bounce, pose, mini) {
+  if (pose.pass)
+    return {
+      elbow: pos(sign * 0.28, lean + 0.28 * pose.pass, 1.2 + bounce + 0.13 * pose.pass),
+      hand: pos(sign * 0.23, lean + 0.24 + 0.42 * pose.pass, 1.1 + bounce + 0.29 * pose.pass)
+    }
+  if (pose.guard)
+    return {
+      elbow: pos(sign * (0.33 + 0.13 * pose.guard), lean + 0.08, 1.21 + bounce),
+      hand: pos(sign * (0.33 + 0.32 * pose.guard), lean + 0.32, 1.1 + bounce + (0.21 + 0.1 * sign) * pose.guard)
+    }
+  if (pose.reach && pose.reach.side === sign) {
+    const { across, forward, up } = pose.reach
+    return {
+      elbow: pos(0.29 * sign + across * 0.23, lean + 0.32 * forward, 1.18 + bounce + 0.48 * (up - 1.1)),
+      hand: pos(across, forward, up)
+    }
+  }
+  if (pose.grip) {
+    const { reach, z, gather = 0, press = 0 } = pose.grip
+    if (sign < 0 || gather > 0) {
+      const lift = Math.max(0, z - 1.44)
+      return {
+        elbow: pos(sign * 0.32, lean + 0.15, 1.21 + bounce + 0.68 * lift - 0.17 * press * (1 - gather)),
+        hand: pos(
+          sign * (sign < 0 ? 0.17 * gather : 0.35 - 0.18 * gather),
+          blend(sign < 0 ? reach : 0.26, reach - 0.06, gather),
+          blend(sign < 0 ? 1.27 + bounce - 0.44 * press : 1.12, z - 0.09, gather)
+        )
+      }
+    }
+    return
+  }
   if (pose.extend) {
     const lift = pose.extend * (sign > 0 ? 1 : 0.9)
     return {
       elbow: pos(sign * 0.29, lean + 0.24, 1.18 + bounce + (mini ? 0.76 : 0.6) * lift),
-      hand: pos(sign * 0.19, lean + 0.43, 1.42 + bounce + (mini ? 0.96 : 0.72) * lift)
+      hand: pos(sign * 0.19, lean + 0.43 + 0.14 * pose.extend, 1.42 + bounce + (mini ? 0.96 : 0.72) * lift),
+      fingers:
+        sign > 0 && pose.flick
+          ? pos(
+              0.19,
+              lean + 0.58 + 0.13 * pose.flick,
+              1.42 + bounce + (mini ? 0.96 : 0.72) * lift - 0.13 * pose.flick
+            )
+          : undefined
     }
   }
   if (sign > 0 && pose.press !== undefined)
