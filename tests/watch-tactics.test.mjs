@@ -7,7 +7,7 @@ import { createWatch } from '../web/watch.mjs'
 import { soccerTactic, tacticInk, watchScene } from '../web/watch-map.mjs'
 
 const { createCanvas } = createRequire(foot + '/index.mjs')('@napi-rs/canvas')
-const { soccerReader } = await moduleAt(foot, 'commentary.mjs')
+const { soccerReader, soccerMotion } = await moduleAt(foot, 'commentary.mjs')
 const { empty } = await moduleAt(foot, 'match.mjs')
 const demo = () => JSON.parse(read(foot, 'demo.json'))
 
@@ -26,7 +26,7 @@ function interval() {
   return r
 }
 
-function viewer(test, record, reduced = false) {
+function viewer(test, record, reduced = false, motion) {
   const { window } = new JSDOM('<article><section></section></article>', {
     pretendToBeVisual: true,
     url: 'https://test.invalid'
@@ -42,6 +42,7 @@ function viewer(test, record, reduced = false) {
   const watch = createWatch({
     doc,
     sport: 'soccer',
+    motion,
     player: doc.querySelector('article'),
     stage: doc.querySelector('section'),
     seek() {
@@ -250,4 +251,184 @@ test('리얼 시점도 동일한 투영 콜백을 받고 과거 도식에 현재
   )
   assert.equal(scene.show('real', { cue, t: cue.t, smooth: false, replay: true, drawTactics }), '리얼')
   scene.reset()
+})
+
+function outside() {
+  const r = demo()
+  for (const f of r.frames)
+    if (f.t >= 23 && f.t <= 30)
+      Object.assign(f, { calibrated: true, b: [400, 455, 0.92, 'expert', 44, 70], owner: null })
+  return r
+}
+
+function toBreak(t, r, reduced = false, transform = (rows) => rows) {
+  const ed = empty()
+  const mounted = viewer(t, r, reduced, (cue) => transform(soccerMotion(r, ed, cue)))
+  const { $, update } = mounted
+  update(19.8)
+  $('Views').querySelector('[data-watch-view=tilt]').click()
+  for (let i = 20; i <= 24; i++) update(i)
+  update(24.5)
+  assert.ok($('ReviewTools').hidden)
+  update(25)
+  return mounted
+}
+
+test('선 밖 정지 1.8초 뒤 실측 선수와 공을 되짚고 정지 시 멈추며 필드 복귀 즉시 종료한다', (t) => {
+  const r = outside()
+  const { views, update, $ } = toBreak(t, r)
+  const first = views.at(-1)
+  assert.equal(first.replay, true)
+  assert.equal(first.t, 17.3333)
+  assert.match($('TacticTime').textContent, /00:19.6/)
+  assert.equal(first.drawTactics.anchors.length, 4)
+  update(26)
+  const next = views.at(-1)
+  assert.ok(next.t > first.t && next.t < 19)
+  assert.notDeepEqual(first.cue.board.ball, next.cue.board.ball)
+  assert.notDeepEqual(
+    first.cue.board.players.map((p) => p.xy),
+    next.cue.board.players.map((p) => p.xy)
+  )
+  const paths = []
+  next.drawTactics(
+    createCanvas(456, 296).getContext('2d'),
+    (x, y) => {
+      paths.push([x, y])
+      return [4 * x, 4 * y]
+    },
+    next.t
+  )
+  assert.deepEqual(paths, next.drawTactics.anchors.slice(0, 2))
+  update(26, { playing: false })
+  assert.equal(views.at(-1).t, next.t)
+  update(27)
+  assert.ok(views.at(-1).t > next.t)
+  const frame = r.frames.find((f) => f.t === 27.1667)
+  frame.b = [400, 400, 0.92, 'expert', 44, 64]
+  update(frame.t)
+  assert.ok($('ReviewTools').hidden)
+  assert.equal(views.at(-1).t, frame.t)
+  assert.ok(!views.at(-1).replay)
+  for (let i = 28; i <= 30; i++) update(i)
+  assert.equal($('ReviewPlay').textContent, '다시보기')
+  assert.ok(!views.at(-1).replay)
+})
+
+test('선 밖 정지 중에도 관측·장면·보정·소유 조건이 깨지면 즉시 복기를 닫는다', () => {
+  for (const patch of [
+    { b: [] },
+    { b: [400, 455, 0.92, 'flow', 44, 70] },
+    { b: [400, 455, 0.92, 'expert', 44, 60] },
+    { calibrated: false },
+    { state: 'off' },
+    { broadcastWipe: true },
+    { scene: 44 },
+    { owner: 3 },
+    { ballReviewed: true },
+    { map: false }
+  ]) {
+    const r = outside(),
+      ed = empty(),
+      next = soccerReader()
+    const f = r.frames.find((f) => f.t === 26)
+    Object.assign(f, patch)
+    assert.equal(next(r, ed, 25).reviewBreak, 'outside')
+    assert.ok(!next(r, ed, 26).reviewBreak, JSON.stringify(patch))
+  }
+  const r = outside()
+  for (const f of r.frames) if (f.t >= 23 && f.t <= 30) f.b[5] = 65
+  assert.ok(!soccerReader()(r, empty(), 27).reviewBreak)
+})
+
+test('축구 관전 설정에서 재생 중 수동 복기와 자동 끄기를 지원하고 탐색 뒤에는 비운다', (t) => {
+  const r = outside(),
+    ed = empty()
+  const { views, update, $ } = viewer(t, r, false, (c) => soccerMotion(r, ed, c))
+  $('Views').querySelector('[data-watch-view=follow]').click()
+  update(19.8)
+  update(20)
+  assert.ok($('ReviewTools').hidden)
+  $('Settings').click()
+  assert.ok(!$('ReviewManual').disabled)
+  $('ReviewPreference').click()
+  $('ReviewManual').click()
+  assert.equal($('Settings').getAttribute('aria-expanded'), 'false')
+  assert.equal(views.at(-1).replay, true)
+  assert.match($('TacticTime').textContent, /앞선 작전/)
+  update(20.5)
+  assert.ok(views.at(-1).t < 19.8)
+  $('ReviewPlay').click()
+  assert.equal(views.at(-1).t, 20.5)
+  for (let i = 21; i <= 26; i++) update(i)
+  assert.equal($('ReviewAuto').getAttribute('aria-pressed'), 'false')
+  assert.ok(!views.at(-1).replay)
+  $('ReviewPlay').click()
+  assert.equal(views.at(-1).replay, true)
+  update(26.5, { discontinuity: true })
+  assert.ok($('ReviewManual').disabled)
+  assert.ok(!views.at(-1).replay)
+})
+
+test('보정이나 장면이 달라지거나 미래·누락 표본이면 움직임 없이 확인 시점의 도식을 쓴다', (t) => {
+  for (const change of [
+    (rows) => (rows[3].board.registration = 'tripod'),
+    (rows) => (rows[3].scene = 7),
+    (rows) => (rows[3].board.measured = false),
+    (rows) => rows.splice(2, 3),
+    (rows) => (rows.at(-1).t = 21)
+  ]) {
+    const { views, update } = toBreak(t, outside(), false, (rows) => {
+      change(rows)
+      return rows
+    })
+    update(26)
+    assert.equal(views.at(-1).t, 19.8)
+    assert.equal(views.at(-1).replay, true)
+  }
+  const { views, update } = toBreak(t, outside(), true)
+  update(26)
+  assert.equal(views.at(-1).t, 19.8)
+})
+
+test('프리킥 예시에서 실제 수비벽 세 명 위치만 강조하고 킥 방향이나 공을 만들지 않는다', () => {
+  const r = JSON.parse(read(foot, 'kick.json')),
+    next = soccerReader(),
+    ed = empty()
+  for (const t of [2.9, 3, 3.1, 3.2, 3.3, 3.4]) {
+    const c = next(r, ed, t),
+      play = soccerTactic(c)
+    assert.match(play.title, /수비벽/)
+    assert.match(play.note, /3명/)
+    assert.deepEqual(play.passes, [])
+    assert.deepEqual(play.moves, [])
+    const ink = tacticInk(play)
+    assert.deepEqual(
+      ink.anchors,
+      [4, 3, 11].map((id) => c.board.players.find((p) => p.id === id).xy)
+    )
+    const ctx = createCanvas(456, 296).getContext('2d')
+    ctx.rotate = () => assert.fail('수비벽에 화살표 표시')
+    ink(ctx, (x, y) => [4 * x, 4 * y], t)
+    assert.equal(soccerTactic({ ...c, board: { ...c.board, wall: ink.anchors.slice(1) } }), undefined)
+  }
+})
+
+test('짧은 패스도 화살표를 남기고 원과 선은 투영 길이에 맞춰 줄인다', () => {
+  const play = soccerTactic(soccerReader()(demo(), empty(), 19.8))
+  const ink = tacticInk(play)
+  const ctx = createCanvas(456, 296).getContext('2d')
+  const radii = [],
+    widths = [],
+    arrows = []
+  ctx.stroke = () => widths.push(ctx.lineWidth)
+  ctx.arc = (x, y, r) => radii.push(r)
+  ctx.rotate = (a) => arrows.push(a)
+  ink(ctx, (x, y) => [x, y], 20)
+  assert.equal(arrows.length, 2)
+  assert.equal(radii.length, 0)
+  assert.ok(Math.max(...widths) < 3)
+  ink(ctx, (x, y) => [x * 4, y * 4], 20)
+  assert.ok(Math.max(...radii) <= 4)
+  assert.ok(Math.max(...widths) < 4)
 })

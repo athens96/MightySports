@@ -226,12 +226,12 @@ export function drawWatchMap(canvas, { board, sides, sport, drawTactics, t }, {a
   }
   ctx.lineWidth = (board.overlay ? 6 : 3) / k
   ctx.strokeStyle = board.overlay ? '#ffd074' : '#ffd687ce'
-  for (const p of board.passes || []) line(p,true)
+  if (!drawTactics) for (const p of board.passes || []) line(p,true)
   ctx.lineWidth = (board.overlay ? 4 : 3) / k
   ctx.strokeStyle = '#ff997e'
-  for (const points of board.lines || []) line(points)
+  if (!drawTactics) for (const points of board.lines || []) line(points)
   ctx.strokeStyle = '#9afdb5'
-  for (const move of board.moves || []) {
+  if (!drawTactics) for (const move of board.moves || []) {
     line(move,true)
     if(annotate && move?.length>1 && move.every(valid) && gap(move[0],move.at(-1))*k>=15)circle(...move[0],4/k)
   }
@@ -696,6 +696,10 @@ export function soccerTactic(c) {
       !(b.time <= c.t && c.t - b.time <= .34 && c.at <= c.t && c.t - c.at <= 2.6)) return
   const valid = path => Array.isArray(path) && path.length >= 2 && path.length <= 120 &&
     path.every(p => pointOK(p) && p.every((v,i) => v >= 0 && v <= b.size[i]))
+  if (c.key === 'wall' && valid(b.wall) && b.wall.length >= 3) {
+    return {title:'프리킥 수비벽', note:b.wall.length+'명이 나란히 섰어요', wall:true,
+      passes:[], moves:[], lines:[b.wall], at:c.at}
+  }
   const passes = c.passIds?.length && c.passIds.length === b.passes?.length ? b.passes : []
   const moves = c.channel || c.runner || c.group || passes.length ? b.moves || [] : []
   if ((!passes.length && !moves.length) || !passes.every(valid) || !moves.every(valid)) return
@@ -724,15 +728,17 @@ export function soccerTactic(c) {
     }
   }
   if (!note) return
-  return { title, note, passes, moves, lines, at:c.at }
+  return { title, note, passes, moves, lines, at:c.at, passTimes:b.passTimes }
 }
 
 // Both renderers project ground coordinates into logical canvas pixels.
 // The moving stroke is a diagram of the recorded route, not a ball estimate.
-export function tacticInk(play, progress = 1) {
+export function tacticInk(play, progress = 1, replayTime) {
   if (!play) return
-  return (ctx, project, time) => {
-    if (!(time >= play.at)) return
+  function draw(ctx, project, time) {
+    if (!(time >= (replayTime ?? play.at))) return
+    const ratio = Math.abs(ctx.getTransform?.()?.a) || 1
+    const unit = Math.min(1.15, Math.max(.65, (ctx.canvas?.width || 456) / ratio / 456))
     ctx.save()
     ctx.lineCap = ctx.lineJoin = 'round'
     ctx.setLineDash([])
@@ -745,6 +751,8 @@ export function tacticInk(play, progress = 1) {
       const [u,v] = points.at(-1)
       const span = Math.hypot(u-x,v-y)
       if (span < 2) return
+      const size = Math.min(unit, span/25)
+      const width = Math.max(.65, Math.min(2.25*unit, span*.095))
       ctx.beginPath()
       ctx.moveTo(x,y)
       for (let i=1; i<=end; i++) ctx.lineTo(points[i][0],points[i][1])
@@ -754,13 +762,15 @@ export function tacticInk(play, progress = 1) {
         ctx.lineTo(a[0]+(b[0]-a[0])*(end-n),a[1]+(b[1]-a[1])*(end-n))
       }
       if (arrow && end > 0) {
-        ctx.moveTo(x+4,y)
-        ctx.arc(x,y,4,0,2*Math.PI)
-        if (part>=1) {
-          ctx.moveTo(u+12,v)
-          ctx.arc(u,v,12,0,2*Math.PI)
+        if (span > 24*unit) {
+          ctx.moveTo(x+2*size,y)
+          ctx.arc(x,y,2*size,0,2*Math.PI)
+          if (part>=1) {
+            ctx.moveTo(u+4*size,v)
+            ctx.arc(u,v,4*size,0,2*Math.PI)
+          }
         }
-        if (span>12 && part>=.6) {
+        if (span>6 && part>=.6) {
           const mid = Math.ceil((points.length-1)*.55)
           const [a,b] = points[mid-1], [c,d] = points[mid]
           const ratio = (points.length-1)*.55-mid+1
@@ -768,24 +778,41 @@ export function tacticInk(play, progress = 1) {
           ctx.save()
           ctx.translate(a+(c-a)*ratio,b+(d-b)*ratio)
           ctx.rotate(angle)
-          ctx.moveTo(-6,-5)
-          ctx.lineTo(1,0)
-          ctx.lineTo(-6,5)
+          ctx.moveTo(-4*size,-4*size)
+          ctx.lineTo(1.5*size,0)
+          ctx.lineTo(-4*size,4*size)
           ctx.restore()
         }
       }
+      if (play.wall) {
+        // One narrow outline around the line of defenders. Separate rings
+        // would sit under neighbouring shirts in the wide camera.
+        ctx.strokeStyle = color
+        ctx.lineWidth = 21*unit
+        ctx.stroke()
+        ctx.strokeStyle = '#103638'
+        ctx.lineWidth = 16*unit
+        ctx.stroke()
+        return
+      }
       ctx.strokeStyle = '#092232e0'
-      ctx.lineWidth = arrow ? 7 : 5
+      ctx.lineWidth = width + Math.min(width,1.6*unit)
       ctx.stroke()
       ctx.strokeStyle = color
-      ctx.lineWidth = arrow ? 3.6 : 2.5
+      ctx.lineWidth = width
       ctx.stroke()
     }
     for (const line of play.lines) route(line,'#ff988c',1,false)
     for (const run of play.moves.slice(0,4)) route(run,'#62faff',progress)
-    play.passes.forEach((pass,i) => route(pass,'#ffdc59',progress*play.passes.length-i))
+    play.passes.forEach((pass,i) => {
+      const [start,end] = play.passTimes?.[i] || []
+      const fraction = replayTime != null && end>start ? (replayTime-start)/(end-start) : progress*play.passes.length-i
+      route(pass,'#ffdc59',fraction)
+    })
     ctx.restore()
   }
+  draw.anchors = [...play.passes,...play.moves,...play.lines].flat()
+  return draw
 }
 
 // Perspective views have their own projection and motion model. Sample that

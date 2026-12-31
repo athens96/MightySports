@@ -3317,3 +3317,13 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   #watchTacticTime {letter-spacing:-.04em;}
   #watchBroadcast #watchReviewTools button {font-size:10px;}
 }
+#watchTactic[data-kind=wall] #watchTacticName {color:#ffad99;}
+#watchReviewSettings {
+  display:flex;
+  grid-column:1/-1;
+  gap:5px;
+}
+#watchBroadcast #watchReviewSettings button {padding:4px; font-size:12px;}
+#watchReviewManual {flex:1;}
+#watchReviewManual:disabled {opacity:.55;}
+#watchReviewPreference {min-width:60px;}

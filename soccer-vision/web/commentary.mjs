@@ -171,7 +171,7 @@ export function soccerMotion(record, edits, cue) {
     if (row.t<start || row.t>t)continue
     if (!row.people.size) { frames.length=0; continue }
     const board=soccerBoard({last:row,shape:row,samples:samples.slice(0,i+1),r:record})
-    frames.push({t:row.t,board})
+    frames.push({t:row.t,scene:row.frame.scene,board})
   }
   return frames
 }
@@ -871,7 +871,10 @@ function combination(c,passes) {
 
 function play(c, card, m) {
   const passes = card.flows.filter(f => f.pass)
-  if (passes.length) c.passIds = passes.map(f=>f.id)
+  if (passes.length) {
+    c.passIds = passes.map(f=>f.id)
+    c.board.passTimes = passes.map(f=>[f.start,f.end])
+  }
   const last = passes.at(-1)
   c.phase = card.title
   c.guide = guide[card.kind]
@@ -1480,6 +1483,15 @@ function describe(m, cards, base, run, loss, concern) {
     return { ...base, wait: '팀 구분 확인 중', soft:true }
   if (wall) {
     c.key = 'wall'
+    // liveWall may hold the setup just after the kick. Mark only the
+    // group still present near the measured wall, never the old ball.
+    const setup = wall.wall
+    const group = setup.members.map(id => c.board.players.find(p => p.id===id))
+    if (setup.at<=last.t && setup.scene===last.frame.scene && group.length>=3 &&
+        group.every((p,i)=>p && validSide(p.side) && p.side!==wall.team &&
+          distance(p.xy,setup.points[i])<=2.5)) {
+      c.board.wall = group.map(p=>p.xy)
+    }
     c.priority = 2
     c.start = wall.start
     c.facts.push(phase.detail)
@@ -1897,6 +1909,25 @@ function sameShot(record,ed,frame,t) {
   return false
 }
 
+// restingBall suppresses speech promptly. Yield the pitch only after a
+// longer uninterrupted view with the ball clearly beyond the same line.
+function outsideBreak({r,samples,last,t}) {
+  if (t<last.t) return
+  const point = last.frame.b.slice(4,6)
+  const method = r.projection?.method
+  const provided = method==='coordinates'
+  const margin = provided ? .1 : 1.2
+  for (let i=samples.length-1;i>=0;i--) {
+    const f=samples[i].frame, b=f.b
+    if (f.owner!=null || f.contact?.state==='touch' || f.broadcastWipe ||
+        !samples[i].people.size || f.period!==last.frame.period || f.ballReviewed ||
+        b?.length!==6 || !(b[2]>=.24) || !Number.isFinite(b[4]) || !Number.isFinite(b[5]) ||
+        (provided ? b[3]!=='coordinates' : !['expert','zoom'].includes(b[3]) || method!=='tripod' && !f.calibrated) ||
+        Math.min(b[4],105-b[4],b[5],68-b[5])>=-margin || distance(point,b.slice(4,6))>.45)return
+    if (last.t-f.t>=1.8 && samples.length-i>=7)return 'outside'
+  }
+}
+
 // A waiting commentary line can survive missing tracking. A mini replay
 // needs a continuous, current field view as well as the confirmed break.
 // After a goal require the ball to have settled at the centre spot.
@@ -2136,7 +2167,8 @@ export function soccerReader() {
     const setPiece=cornerScene(moment,base,focus,()=>attackDirection(moment,compiled.field),soccerBoard)
     if(setPiece)return setPiece
     const rest=restingBall(moment)
-    if(rest)return {...base,...rest,point:null,soft:true,obscured:true}
+    if(rest)return {...base,...rest,point:null,soft:true,obscured:true,
+      reviewBreak:rest.idle==='outside' && !replay.waiting ? outsideBreak(moment) : undefined}
     if(!moment.reason && !moment.card?.shot && !moment.wall) {
       const shot=trajectoryCue(base,frame,cache,ed,t,false)
       if(shot)return {...shot,board:{...soccerBoard(moment),owner:undefined,pins:[],passes:[],option:null}}
