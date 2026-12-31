@@ -840,11 +840,13 @@ export function watchScene(win,canvas,miniature,pointing) {
       // Select the entire callback, including its camera anchors.
       if (drawTactics && !view.replay && cue.sport==='soccer' && time<cue.at)
         drawTactics=prior && time>=prior.at ? prior.drawTactics : undefined
+      if (drawTactics && !view.replay && cue.sport!=='soccer' &&
+          (time<cue.at || time<cue.board?.time)) drawTactics=undefined
       return miniature(canvas,mode,{...view,t:time,receivedAt:t,drawTactics,pointed:view.replay ? null : pointing()})
     }
     // Replay frames are already paced by the shared 2D/3D replay clock.
     if (view.replay) {
-      if (last && cue.sport==='soccer') reset()
+      if (last) reset()
       return draw(t)
     }
     // Baseball receives a separate delayed stream from LiveScene, including

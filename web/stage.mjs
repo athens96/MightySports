@@ -220,7 +220,9 @@ export function replayStage(item, data, source, { onSeek, onPlay, onPhase }) {
     motion: soccer ? c=>soccerMotion(data.visual,edits,c) : read.motion,
     miniature(canvas, mode, view) {
       if (soccer) return watchPitch(canvas, data.visual, edits, mode, view)
-      return watchPark(canvas, mode, view.cue.wait === '반복 화면 의심' ? null : read.frame(view.t, view.smooth), view.pointed)
+      const { smooth, playing, pointed, drawTactics } = view
+      const frame = view.t > t || view.cue.wait === '반복 화면 의심' ? null : read.frame(view.t, smooth)
+      return watchPark(canvas, mode, frame, pointed, { drawTactics, playing, smooth }) || false
     },
     image:(c,p)=> ready ? {node:video,point:p?p.spot:c.point} : null,
     changed(active) {

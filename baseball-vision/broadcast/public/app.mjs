@@ -614,19 +614,26 @@ const watch = createWatch({
     return { node: get('picture'), aspect, point: p ? p.spot : c.point }
   },
   motion: (c) => watchRead?.motion(c, { smooth: motionEnabled() }),
-  miniature(canvas, mode, { t, smooth, cue, pointed }) {
+  miniature(canvas, mode, { t, playing, smooth, cue, pointed, drawTactics, replay: reviewing }) {
     // The file loop and the much slower scoreboard can report the same
     // picture. Camera changes also need the exact playhead between reports.
     const replay = canReplay()
-    const time = replay ? video.currentTime : t
+    // An explicit review owns its timestamp, even while the video continues.
+    const time = replay && !reviewing ? video.currentTime : t
+    // A seek can move the video clock before the next commentary sample.
+    if (replay && !reviewing && time < cue.t) drawTactics = undefined
     const blocked = document.hidden || manual || (paused && stream) ||
+      (reviewing && (running || time > video.currentTime)) ||
       (replay ? video.seeking || video.ended : cue.wait === '반복 화면 의심')
     const last = replayMini
     if (replay && !blocked && last && last.reader === watchRead && last.time === time &&
-        last.mode === mode && last.smooth === smooth && last.role === pointed?.role) return last.caption
+        last.mode === mode && last.smooth === smooth && last.playing === playing &&
+        last.drawTactics === drawTactics && last.role === pointed?.role) return last.caption
     const frame = blocked ? null : watchRead?.frame(time, smooth, running ? (watchFrame ?? null) : undefined)
-    const caption = watchPark(canvas, mode, frame, pointed) || false
-    replayMini = replay && !blocked ? {reader:watchRead, time, mode, smooth, role:pointed?.role, caption} : null
+    const caption = watchPark(canvas, mode, frame, pointed, { drawTactics, playing, smooth }) || false
+    replayMini = replay && !blocked
+      ? { reader: watchRead, time, mode, playing, smooth, drawTactics, role: pointed?.role, caption }
+      : null
     return caption
   },
   beforeEnter: () => Boolean(source && !busy && !editing && !video.hidden),
@@ -797,7 +804,7 @@ function syncWatch(force = false, pausedHere = false) {
     return
   }
   watchPanel.hidden = watch.active
-  const ms = stream ? Math.max(0,book.lastMs) : Math.max(0,Math.round(video.currentTime*1000))
+  const ms = stream ? Math.max(0,book.lastMs) : Math.max(0, Math.floor(video.currentTime * 1000 + 1e-5))
   const sample = pendingExample()
   const basis = watchArchive || sample || book
   const token = watchArchive || sample ? '' : [

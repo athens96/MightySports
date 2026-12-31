@@ -14,7 +14,7 @@ const example = () => JSON.parse(readFileSync(new URL('../web/kick.json', import
 const canvas = () => createCanvas(684, 444)
 const image = (c) => c.toBuffer('image/png')
 
-test('축구 미니에만 리얼 3D가 표시되고 대기·숨김 및 화면 좌표 전환 뒤 선택을 유지한다', (t) => {
+test('네 종목 미니의 리얼 3D는 대기·숨김 및 화면 좌표 전환 뒤 선택을 유지한다', (t) => {
   for (const sport of ['soccer', 'basketball', 'tennis', 'baseball']) {
     const dom = new JSDOM(miniMarkup)
     t.after(() => dom.window.close())
@@ -27,13 +27,13 @@ test('축구 미니에만 리얼 3D가 표시되고 대기·숨김 및 화면 �
       () => updates++
     )
     const button = $('Views').querySelector('[data-watch-view=real]')
-    if (sport !== 'soccer') {
-      assert.equal(button, null)
-      continue
-    }
+    assert.equal(ui.automatic, sport === 'soccer')
+    assert.deepEqual([...$('Views').children].map(b => b.dataset.watchView), ['flat', 'tilt', 'follow', 'real'])
     assert.equal(ui.camera, 'flat')
     assert.equal(button.getAttribute('aria-label'), '리얼 3D')
     button.click()
+    button.click()
+    assert.equal(ui.automatic, false)
     assert.equal(ui.camera, 'real')
     assert.equal(button.getAttribute('aria-pressed'), 'true')
     assert.equal(updates, 1)

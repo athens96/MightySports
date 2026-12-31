@@ -304,7 +304,7 @@ test('관전 체험판은 서버 없이 모든 종목에서 같은 해설과 복
     assert.equal(get('#watchMini').hidden, false)
     const time = get('#watchClock').textContent
     const text = get('#watchComment').textContent
-    for (const mode of ['tilt', 'follow', 'flat']) {
+    for (const mode of ['tilt', 'follow', 'real', 'flat']) {
       get('[data-watch-view="' + mode + '"]').click()
       assert.equal(get('#watchMini').dataset.camera, mode)
       if (['demo', 'practice', 'basketball', 'tennis', 'doubles'].includes(name)) {

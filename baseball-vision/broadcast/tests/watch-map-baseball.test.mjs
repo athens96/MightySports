@@ -107,6 +107,31 @@ for (const linked of [false, true])
       await video.pause()
       emit('pause')
       assert.equal(pending.size, 0)
+      // The built-in clip and the linked archive have different first detections.
+      const firstBall = linked ? 4.033 : 3.733
+      time = firstBall - 0.001
+      emit('seeked')
+      changeCamera('real')
+      assert.equal(get('watchMini').dataset.rendering, 'real')
+      assert.match(get('watchMapCaption').textContent, /공 미확인/)
+      const plate = image()
+      time = firstBall
+      emit('seeked')
+      assert.match(get('watchMapCaption').textContent, /공 표시/)
+      assert.ok(!plate.equals(image()))
+      time = firstBall - 0.001
+      emit('seeked')
+      assert.ok(plate.equals(image()))
+      assert.match(get('watchMapCaption').textContent, /공 미확인/)
+      time = 0
+      emit('seeked')
+      assert.equal(get('watchMini').dataset.rendering, 'waiting')
+      assert.ok(get('watchMap').hidden)
+      assert.ok(!get('watchMiniWait').hidden)
+      time = firstBall - 0.001
+      emit('seeked')
+      assert.equal(get('watchMini').dataset.rendering, 'real')
+      assert.ok(plate.equals(image()))
       await video.play()
       emit('play')
       await click('watchLeave')

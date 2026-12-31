@@ -41,6 +41,7 @@ export function view(t, content) {
       this.ctx = new Proxy(
         {
           canvas: this,
+          createImageData: (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }),
           measureText: () => ({ width: 40 }),
           createLinearGradient: () => ({ addColorStop() {} }),
           createRadialGradient: () => ({ addColorStop() {} })

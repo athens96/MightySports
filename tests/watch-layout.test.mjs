@@ -141,6 +141,7 @@ test('해설과 미니 경기장의 배치·크기·투명도를 따로 설정�
   assert.ok(store)
   for (const sport of ['soccer', 'baseball', 'basketball', 'tennis']) {
     const other = room(t, { sport, store })
+    other.$('Views').querySelector('[data-watch-view=real]').click()
     other.$('Layout').click()
     other.choose('text')
     assert.equal(other.$('LayoutSize').value, '125')
@@ -149,6 +150,7 @@ test('해설과 미니 경기장의 배치·크기·투명도를 따로 설정�
     assert.equal(other.$('LayoutSize').value, '85')
     assert.equal(other.anchor(1, 0.5).getAttribute('aria-pressed'), 'true')
     other.$('LayoutReset').click()
+    assert.equal(other.$('Mini').dataset.camera, 'real')
     assert.equal(other.$('LayoutSize').value, '100')
     assert.equal(other.$('LayoutTransparency').value, '0')
     assert.equal(other.$('LayoutAuto').getAttribute('aria-pressed'), 'true')

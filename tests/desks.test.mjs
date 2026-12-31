@@ -1287,7 +1287,7 @@ for (const [sport, route, time] of [
   ['basketball', 'video', 14],
   ['tennis', 'video', 7.3]
 ]) {
-  test(sport + ' 관전 미니 화면 · 같은 영상에서 2D, 입체와 근접이 서로 다르고 기본 시점은 유지된다', async (t) => {
+  test(sport + ' 관전 미니 화면 · 네 시점 전환과 화면 확대가 원본과 분석가 시점을 유지한다', async (t) => {
     const { documents, act, get } = await studio(t, '#' + sport + '/' + route + '?t=' + time + '&watch=1', true)
     const field = (id) => documents[0]?.document.getElementById(id)
     await act(() => field('watchBroadcast') && !field('watchBroadcast').hidden && !get('keep').disabled)
@@ -1318,7 +1318,11 @@ for (const [sport, route, time] of [
       close = read('follow')
     assert.equal(tilt.equals(flat), false)
     assert.equal(tilt.equals(close), false)
+    const real = read('real')
+    assert.match(field('watchScene').getAttribute('aria-label'), /리얼 3D/)
+    assert.equal(field('watchViews').querySelectorAll('[aria-pressed=true]').length, 1)
     assert.equal(flat.equals(read('flat')), true)
+    assert.equal(real.equals(read('real')), true)
     field('watchLeave').click()
     await act(() => field('watchBroadcast').hidden)
     assert.equal(field('tilt').getAttribute('aria-pressed'), original)
@@ -1329,6 +1333,7 @@ for (const [sport, route, time] of [
     expand.click()
     await act(() => !field('watchBroadcast').hidden)
     assert.equal(field('watchMini').hidden, false)
+    assert.equal(field('watchMini').dataset.camera, 'real')
     assert.ok(!field('watchSpeech').hidden || !field('watchBrief').hidden)
     assert.deepEqual([video.currentTime, video.paused, video.src], before)
   })

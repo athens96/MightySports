@@ -17,9 +17,9 @@ test(
       async onFrame(i) {
         if (i === 20) await click('watchExpand')
         if (i < 20) return
-        if (i === 45 || i === 70) {
+        const mode = { 20: 'flat', 45: 'tilt', 70: 'follow', 95: 'real' }[i]
+        if (mode) {
           const before = get('video').currentTime
-          const mode = i === 45 ? 'tilt' : 'follow'
           get('watchViews')
             .querySelector('[data-watch-view="' + mode + '"]')
             .click()
@@ -49,13 +49,13 @@ test(
         }
         if (i >= 145) {
           assert.equal(get('watchMap').hidden, true)
-          assert.equal(get('watchMini').dataset.camera, 'follow')
+          assert.equal(get('watchMini').dataset.camera, 'real')
           assert.match(get('watchMiniState').textContent, /제외/)
         }
       }
     })
     t.diagnostic(JSON.stringify({ frames, tracked, matched, balls, modes: [...seen] }))
-    assert.deepEqual([...seen], ['flat', 'tilt', 'follow'])
+    assert.deepEqual([...seen], ['flat', 'tilt', 'follow', 'real'])
     assert.ok(tracked > 30)
     assert.ok(balls > 2)
   }

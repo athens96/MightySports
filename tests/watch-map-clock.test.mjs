@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { JSDOM } from 'jsdom'
 import { foot, bb, web, read, moduleAt } from './fixtures.mjs'
 import { createWatch } from '../web/watch.mjs'
+import { watchScene } from '../web/watch-map.mjs'
 import { CourtHistory } from '../web/court-analysis.mjs'
 import { courtWatch } from '../web/court-watch.mjs'
 import { readCourt } from '../web/court-schema.mjs'
@@ -230,6 +231,66 @@ test('재생 도중 동작 줄이기를 켜면 마지막 입력에서 멈춘다'
   ui.tick(200)
   ui.update(0.2)
   assert.equal(ui.pending.size, 0)
+})
+
+for (const sport of ['basketball', 'tennis', 'baseball'])
+  test(sport + ' 리얼 3D는 동작 줄이기와 정지 상태를 반영하고 시점 변경 시 해설을 다시 읽지 않는다', (t) => {
+    const calls = []
+    const ui = mount(t, sport, (canvas, mode, view) => {
+      calls.push({ mode, t: view.t, playing: view.playing, smooth: view.smooth })
+      return '현재 위치'
+    })
+    ui.update(1)
+    const reads = ui.reads
+    ui.mode('real')
+    assert.deepEqual(calls.at(-1), { mode: 'real', t: 1, playing: true, smooth: true })
+    ui.mode('follow')
+    ui.mode('real')
+    assert.equal(ui.reads, reads)
+    ui.reduce()
+    ui.update(1.2)
+    assert.deepEqual(calls.at(-1), { mode: 'real', t: 1.2, playing: true, smooth: false })
+    ui.update(1.2, { playing: false })
+    assert.deepEqual(calls.at(-1), { mode: 'real', t: 1.2, playing: false, smooth: false })
+    assert.equal(ui.pending.size, 0)
+  })
+
+test('코트의 보간 중에는 새 표본의 전술 표시와 카메라 기준점을 앞당기지 않는다', () => {
+  let now = 0, tick, shown
+  const win = {
+    performance: { now: () => now },
+    requestAnimationFrame: (fn) => (tick = fn),
+    cancelAnimationFrame: () => {}
+  }
+  const scene = watchScene(
+    win,
+    {},
+    (canvas, mode, view) => {
+      shown = view
+      return '코트'
+    },
+    () => ({ id: 1 })
+  )
+  const drawTactics = () => {}
+  for (const t of [1, 1.2]) {
+    now = t * 1000
+    const cue = { sport: 'tennis', scene: 1, t, at: t, board: { time: t, size: [23.77, 10.97] } }
+    scene.show('real', { cue, t, playing: true, smooth: true, drawTactics })
+  }
+  tick(1300)
+  assert.ok(shown.t > 1 && shown.t < 1.2)
+  assert.equal(shown.drawTactics, undefined)
+  tick(1400)
+  assert.equal(shown.drawTactics, drawTactics)
+  now = 1400
+  const cue = { ...shown.cue, t: 1.4, at: 1.4, board: { ...shown.cue.board, time: 1.4 } }
+  scene.show('real', { cue, t: 1.4, playing: true, smooth: true, drawTactics })
+  const pending = tick
+  scene.show('real', { cue, t: 1, replay: true, playing: false, smooth: false })
+  pending(1500)
+  assert.equal(shown.t, 1)
+  assert.equal(shown.pointed, null)
+  assert.equal(shown.drawTactics, undefined)
 })
 
 test('축구 킥 예시에서 자동 확대와 3D·근접 시점을 별도 해설 호출 없이 갱신한다', async (t) => {

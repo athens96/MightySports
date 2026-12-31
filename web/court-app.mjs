@@ -141,6 +141,13 @@ export function mountCourt(doc, options = {}) {
     s.time = end()
     overlay()
   }
+  function currentCourtSample(t) {
+    const { frames, record } = s.history
+    const sample = frames[currentFrame(frames, t)]
+    if (sample?.status !== 'play' || !(sample.players.length || sample.ball)) return false
+    // Match the commentary's observation window even on a paused seek.
+    return sample.t <= t && t - sample.t <= Math.max(0.35, 1.6 / (record.config.fps || record.fps || 10))
+  }
   let miniCamera
   const watch = createWatch({
     doc,
@@ -158,19 +165,26 @@ export function mountCourt(doc, options = {}) {
         health: s.job.health
       },
     motion: (c) => courtMotion(s.history, c),
-    miniature(canvas, mode, { t, playing, smooth, cue, pointed }) {
+    miniature(canvas, mode, { t, playing, smooth, cue, pointed, drawTactics }) {
       const imageFollow = mode === 'follow' && cue?.board?.screen && visual?.frame.status === 'unmapped'
-      if (!s.history || !visual || (visual.frame.status !== 'play' && !imageFollow) || visual.decision) {
+      const real = mode === 'real'
+      if (
+        !s.history || !visual || visual.decision || t > visual.time ||
+        (visual.frame.status !== 'play' && !imageFollow) ||
+        (real && !currentCourtSample(t))
+      ) {
         miniCamera = null
         return null
       }
-      // Reuse the main view at the playhead. Only the mini court samples intermediate times.
+      // Recorded playback can fill gaps from later detections. The broadcast
+      // camera instead animates only observations through the current time.
       const mini = renderCourt(canvas, s.history, t, {
-        view: t === visual.time ? visual : undefined,
+        view: !real && t === visual.time ? visual : undefined,
         analyzing: Boolean(s.job),
         camera: mode,
-        priorCamera: smooth ? miniCamera : null,
-        playback: true,
+        drawTactics,
+        priorCamera: smooth && miniCamera?.mode === mode ? miniCamera : null,
+        playback: !real,
         playing,
         smooth,
         side: s.side,
@@ -787,7 +801,7 @@ export function mountCourt(doc, options = {}) {
   function show(d, t, team = 'A', scene, workspace) {
     reportBox.close()
     closeDesign(doc)
-    visual = null
+    visual = miniCamera = null
     s.scene = scene
     $('videoCredit').hidden = !scene?.credit
     if (scene?.credit) {
