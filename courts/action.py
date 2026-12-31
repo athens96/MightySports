@@ -86,6 +86,15 @@ class Watch:
     def named(self, q):
         raise NotImplementedError
 
+    def take(self, t):
+        if self.last is None:
+            return True
+        elapsed = t - self.last
+        if not 0 < elapsed <= self.pace[1]:
+            self.restart()
+            return True
+        return elapsed >= self.pace[0]
+
     def update(self, image, t, shot, people, ball, run):
         h, w = image.shape[:2]
         if shot.status not in self.statuses or not 1.5 <= w / h <= 2:
@@ -98,11 +107,9 @@ class Watch:
         if part is None:
             self.restart()
             return None
-        paced = self.last is not None and 0 < t - self.last <= self.pace[1]
-        if not paced:
-            self.restart()
-        elif t - self.last < self.pace[0]:
+        if not self.take(t):
             return {} if self.readable else None
+        paced = self.last is not None
         self.last = t
         picture = small(part)
         self.frames = [*(self.frames[1:] or [picture, picture]), picture]
@@ -126,6 +133,37 @@ class Swing(Watch):
     name = "swing"
     statuses = ("play", "unmapped")
     pace = 0.057, 0.0935  # The broadcasts ran at 12.5 to 15 pictures a second.
+    period = 1 / 15
+
+    def restart(self):
+        super().restart()
+        self.received = []
+        self.due = None
+
+    def take(self, t):
+        # Check continuity on every input, including pictures we skipped.
+        # Rounding a file seek to a real frame can stretch one interval even
+        # when the recent stream is fast enough. Never bridge a long pause.
+        if self.received and (
+            not 0 < t - self.received[-1] <= 1 / 6
+            or t - self.received[0] > self.pace[1] * len(self.received)
+        ):
+            self.restart()
+        # Eight input intervals cover about half a second at the target rate.
+        self.received = [*self.received[-7:], t]
+        if self.last is None:
+            return True
+        elapsed = t - self.last
+        if self.due is None:
+            if elapsed <= self.pace[1]:
+                return elapsed >= self.pace[0]
+            # No integer stride fits (e.g. 20 fps gives 50 or 100 ms).
+            # Follow a 15 Hz clock without changing the input timestamps.
+            self.due = self.last + self.period
+        if t < self.due - 1e-6 or elapsed < self.period / 2 - 1e-6:
+            return False
+        self.due = max(t, self.due + self.period)
+        return True
 
     def look(self, image, t, shot, people, ball):
         # The court can be lost for a moment. The pictures still follow on.

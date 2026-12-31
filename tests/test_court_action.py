@@ -64,7 +64,7 @@ def test_a_score_belongs_to_an_earlier_moment_and_a_court_end():
     assert ends[25] == (0.0, 0.0, 1.0)
 
 
-@pytest.mark.parametrize("fps", [12.5, 15, 24, 25, 30, 50, 60])
+@pytest.mark.parametrize("fps", [12, 12.5, 15, 18, 19, 20, 21, 24, 25, 30, 50, 60])
 def test_faster_video_is_thinned_to_the_trained_rate(fps):
     run = Script()
     rows = play(run, round(fps * 3), 1 / fps)
@@ -72,6 +72,43 @@ def test_faster_video_is_thinned_to_the_trained_rate(fps):
     assert 11 <= len(run.seen) / 3 <= 17
     times = [r["t"] for r in rows if r]
     assert times == sorted(set(times)) and len(times) == len(run.seen) - action.NEXT
+
+
+@pytest.mark.parametrize("source", [18, 20, 23.976, 24, 25, 29.97, 30, 50, 60])
+def test_file_sampling_keeps_original_picture_times_and_a_continuous_swing(source):
+    # A file supplies the first real picture on or after each requested instant.
+    fps = Settings.from_dict({"sport": "tennis"}).fps
+    watch, net = action.Swing(), Script()
+    shot = Shot("play", 1, court())
+    due = 0
+    stamps, scores = [], []
+    for i in range(round(source * 3)):
+        t = i / source
+        if t < due - 1e-6:
+            continue
+        due = (int((t + 1e-6) * fps) + 1) / fps
+        before = len(net.seen)
+        score = watch.update(picture(i), t, shot, [], None, net)
+        if len(net.seen) != before:
+            stamps.append(round(t, 4))
+            assert net.seen[-1][0][-1] == i
+        if score:
+            scores.append(score["t"])
+            assert score["t"] == stamps[-action.NEXT - 1]
+    assert len(scores) >= 30
+    assert max(np.diff(scores)) < 0.17
+
+
+def test_swing_thinning_never_bridges_a_pause_or_reversed_input():
+    run, watch = Script(), action.Swing()
+    shot = Shot("play", 1, court())
+    assert any(play(run, 20, 0.05, watch=watch))
+    assert watch.update(picture(21), 1.25, shot, [], None, run) is None
+    assert run.seen[-1] == ([21, 21, 21], None)
+    watch.update(picture(22), 1.28, shot, [], None, run)
+    # Still later than the last *selected* frame, but before the last input.
+    assert watch.update(picture(23), 1.27, shot, [], None, run) is None
+    assert run.seen[-1] == ([23, 23, 23], None)
 
 
 @pytest.mark.parametrize("fps", [5, 6, 8, 10])
