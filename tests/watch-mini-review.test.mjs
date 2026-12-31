@@ -196,6 +196,80 @@ function startPitchReview(ui, at = 5) {
   assert.ok(ui.reviewing())
 }
 
+test('MS-59 · 투구 보간 도중 정지하면 네 시점 모두 마지막 그림을 지키고 원래 4초에 끝난다', (test) => {
+  for (const mode of ['flat', 'tilt', 'follow', 'real']) {
+    const ui = pitch(test)
+    startPitchReview(ui)
+    ui.mode(mode)
+    ui.tick(137)
+    ui.update(ui.cue(6.237))
+    ui.tick(194)
+    const frame = ui.pixels()
+    const clock = ui.$('Clock').textContent
+    ui.update(ui.cue(6.237), false)
+    assert.ok(ui.reviewing() && frame.equals(ui.pixels()), mode)
+    ui.tick(6000)
+    assert.ok(frame.equals(ui.pixels()), mode)
+    ui.update(ui.cue(6.237))
+    assert.equal(ui.$('Clock').textContent, clock)
+    assert.ok(frame.equals(ui.pixels()), mode)
+    ui.update(ui.cue(6.62))
+    ui.tick(6600)
+    assert.ok(ui.reviewing() && !frame.equals(ui.pixels()), mode)
+    ui.update(ui.cue(7.8))
+    ui.update(ui.cue(8.99))
+    ui.update(ui.cue(8.99), false)
+    assert.ok(ui.reviewing())
+    ui.update(ui.cue(9))
+    assert.ok(!ui.reviewing())
+  }
+})
+
+test('MS-59 · 멈춘 투구의 해설과 재생 중 연 수동 복기를 구분하고 닫은 뒤 재진입하지 않는다', (test) => {
+  const ui = pitch(test)
+  ui.update(ui.cue(5), false)
+  ui.$('ReviewManual').click()
+  assert.equal(ui.frames.at(-1).t, ui.priorPlay.t)
+  ui.update(ui.cue(5))
+  assert.ok(!ui.reviewing())
+  ui.$('ReviewManual').click()
+  ui.update(ui.cue(5.2))
+  const frame = ui.frames.at(-1)
+  assert.ok(frame.replay && frame.t < ui.priorPlay.t)
+  ui.update(ui.cue(5.2), false)
+  assert.equal(ui.frames.at(-1), frame)
+  ui.$('ReviewPlay').click()
+  for (let i = 2; i <= 20; i++) {
+    ui.update(ui.cue(5 + i / 10))
+    assert.ok(!ui.reviewing())
+  }
+})
+
+test('MS-59 · 정지 중 탐색·자료 변경·동작 줄이기 직후에는 이전 투구를 그리지 않는다', (test) => {
+  for (const exit of ['seek', 'revision', 'reject', 'live', 'unseekable', 'reduce', 'reset', 'discard']) {
+    const ui = pitch(test)
+    startPitchReview(ui)
+    ui.update(ui.cue(6.1), false)
+    assert.ok(ui.reviewing())
+    const cue = ui.cue(exit === 'seek' ? 6.11 : 6.1)
+    const options = { force: false }
+    if (exit === 'revision') cue.revision = 1
+    if (exit === 'reject') cue.verdict = 'reject'
+    if (exit === 'live') options.live = true
+    if (exit === 'unseekable') options.seekable = false
+    if (exit === 'reduce') ui.reduce()
+    if (exit === 'discard') {
+      ui.watch.resetMiniReview()
+      assert.ok(ui.$('Map').hidden)
+    } else if (exit === 'reset') ui.watch.reset(true)
+    else ui.update(cue, false, options)
+    assert.ok(!ui.reviewing(), exit)
+    const count = ui.frames.length
+    ui.tick(1000)
+    assert.ok(!ui.frames.slice(count).some((v) => v.replay), exit)
+  }
+})
+
 test('MS-51 · 원본의 재생 시각만 세고 늦게 본 만큼 기다리며 같은 투구는 한 번만 연다', (test) => {
   const ui = pitch(test)
   ui.update(ui.cue(5), false)
@@ -396,6 +470,48 @@ test('미니 경기장을 가리거나 원본을 바꾸면 복기와 예약된 �
     assert.ok(!ui.reviewing(), action)
     assert.ok(!ui.frames.slice(count).some((f) => f.replay), action)
   }
+})
+
+test('MS-59 · 수동 복기의 렌즈와 표시 시각을 보존하고 같은 시각의 근거가 교체되면 닫는다', async (test) => {
+  const h = new CourtHistory(await openScene('tennis', 'cross'))
+  const ui = viewer(test, 'tennis', (c) => courtMotion(h, c))
+  const open = courtWatch(h, 15.3)
+  ui.update(open, false)
+  ui.mode('follow')
+  ui.$('ReviewManual').click()
+  assert.equal(ui.frames.at(-1).t, open.at)
+  ui.update(open)
+  const first = ui.frames.at(-1)
+  ui.tick(157)
+  const next = courtWatch(h, 15.457)
+  ui.update(next)
+  ui.tick(221)
+  const shown = ui.frames.at(-1)
+  assert.ok(first.t < shown.t && shown.t < open.at)
+  ui.update(next, false)
+  ui.tick(3800)
+  ui.update(next)
+  assert.equal(ui.frames.at(-1), shown)
+  ui.update(courtWatch(h, 15.68))
+  assert.equal(ui.frames.at(-1).reviewCamera, first.reviewCamera)
+  ui.tick(3930)
+  const at = courtWatch(h, 15.81)
+  ui.update(at)
+  ui.tick(3980)
+  const painted = ui.frames.at(-1)
+  assert.ok(painted.t > shown.t)
+  ui.update(at, false)
+  ui.mode('flat')
+  ui.mode('real')
+  assert.equal(ui.frames.at(-1).t, painted.t)
+  assert.notEqual(ui.frames.at(-1).reviewCamera, first.reviewCamera)
+  ui.update(at)
+  assert.equal(ui.frames.at(-1).t, painted.t)
+  ui.update(at, false)
+  assert.ok(ui.reviewing())
+  const playEvidence = { ...at.playEvidence, confirmed: !at.playEvidence.confirmed }
+  ui.update({ ...at, playEvidence }, false, { force: false })
+  assert.ok(!ui.reviewing() && !ui.frames.at(-1).replay)
 })
 
 test('MS-48 · 원본 6초에서 연 픽앤롤은 관측 공백 전에 마무리하고 다시 열린 시점과 카메라가 섞이지 않는다', async (test) => {

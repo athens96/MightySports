@@ -175,7 +175,7 @@ function checkRest($, title) {
 
 test('MS-46 · 감속·수동 복기·중단·동작 최소화에서도 자동 복기 조건을 지킨다', async t => {
   for (const reduced of [false, true]) {
-    const { $, until, reviewing, seek } = await open(t, parseRoute(links[0].hash), reduced)
+    const { $, until, reviewing, seek, pixels } = await open(t, parseRoute(links[0].hash), reduced)
     seek(5.5)
     $('rate').value = '.5'
     if (!reduced) {
@@ -199,10 +199,16 @@ test('MS-46 · 감속·수동 복기·중단·동작 최소화에서도 자동 �
       assert.ok(!reviewing())
       $('watchReviewManual').click()
       assert.ok(reviewing())
+      until(7.85)
+      const frame = pixels('watchScene')
       $('play').click()
-      assert.ok(!reviewing())
+      assert.ok(reviewing())
+      assert.deepEqual(pixels('watchScene'), frame)
       $('play').click()
-      until(8)
+      until(8.4)
+      assert.ok(reviewing())
+      assert.ok(!pixels('watchScene').equals(frame))
+      $('watchReviewManual').click()
       assert.ok(!reviewing())
     }
   }
@@ -210,7 +216,7 @@ test('MS-46 · 감속·수동 복기·중단·동작 최소화에서도 자동 �
 
 test('MS-46 · 체험판의 세 훈련은 첫 장면부터 다시 열면 새로 복기한다', async t => {
   const { w, get } = view(t, await watchTour())
-  const { $, until, reviewing, seek } = player(w)
+  const { $, until, reviewing, seek, pixels } = player(w)
   const ids = drills.map(([id]) => id)
   assert.deepEqual([...w.document.querySelectorAll('[data-tour]')].map(el => el.dataset.tour).filter(id => ids.includes(id)), ids)
   for (const [id, , , at, , title] of drills) {
@@ -233,7 +239,11 @@ test('MS-46 · 체험판의 세 훈련은 첫 장면부터 다시 열면 새로 
     until(at + .2)
     assert.ok(reviewing())
     assert.match($('watchTacticName').textContent, title)
+    const frame = pixels('watchScene')
     $('play').click()
+    assert.ok(reviewing())
+    assert.deepEqual(pixels('watchScene'), frame)
+    seek(at + .25)
     assert.ok(!reviewing())
   }
 })

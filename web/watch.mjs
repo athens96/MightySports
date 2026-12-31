@@ -971,6 +971,8 @@ function observedReviews(motion) {
     const gapLimit = stop && stop === lastStop && pitchSince == null ? 1.5 : .45
     const cut = last && (cue.scene !== last.scene || cue.period !== last.period ||
       cue.revision !== last.revision || cue.plate !== last.plate || cue.t < last.t ||
+      (stop && stop === lastStop && (cue.reviewAt !== last.reviewAt ||
+        cue.currentPitch?.known !== last.currentPitch?.known)) ||
       cue.t-last.t > gapLimit || (b && last.board && b.segment !== last.board.segment))
     const withdrawn = !stop && last?.playEvidence && !play && cue.t === last.t
     if ((!stop && !field) || ((pitch || cue.playEvidence) && !play) || withdrawn) {
@@ -982,6 +984,10 @@ function observedReviews(motion) {
     // Keep the same callback across a pause only for identical dated paths.
     // Changing a verdict or replacing the evidence invalidates the pixels.
     const id = play && JSON.stringify([source.key,source.known,source.board.segment,recorded,stop,play])
+    // A later call can coexist with the selected action. Replacing the
+    // evidence at the same instant, or scrubbing while paused, cannot.
+    const replaced = last && cue.t === last.t && id !== signature
+    const scrubbed = last && !playing && cue.t !== last.t
     if (id !== signature) {
       pitchSince = null
       signature = id
@@ -1004,11 +1010,11 @@ function observedReviews(motion) {
     // finish before a possession change can invalidate the source picture.
     const duration = baseball || stop ? 4 : cue.sport === 'basketball' ? 2.2 : 2.4
     const available = saved && {clip:saved,t:cue.t,scene:cue.scene,stop,paused:!playing,reduced,duration}
-    if (replay && (!available || cut || replay.stop !== stop || cue.t-replay.t >= replay.duration ||
-        cue.t < replay.t || reduced !== replay.reduced || !playing && !replay.paused ||
+    if (replay && (!available || cut || replaced || scrubbed || replay.stop !== stop || cue.t-replay.t >= replay.duration ||
+        cue.t < replay.t || reduced !== replay.reduced ||
         stop && replay.clip !== saved)) replay = null
-    // The first media tick can already carry the next call. Resume the
-    // action selected while paused, keeping the new observation separate.
+    // paused marks a summary opened on a stopped source. A running clip
+    // keeps its start and deadline through any number of pauses.
     if (replay?.paused && playing) replay = stop ? null : {...available,clip:replay.clip}
     // Consume the first playing sample even while waiting. A seek, pause,
     // manual replay or change of evidence cannot re-arm this same pitch.
@@ -2932,7 +2938,6 @@ export function createWatch({
   // is redrawn between source ticks, never commentary or the media clock.
   function showReplay(replay, time, mode, playing, reduced) {
     const {clip,t,paused} = replay
-    const moving = playing && !paused && !reduced && (sport === 'soccer' || !!clip.rows)
     const runTime = (replay.duration ?? 4) - .6
     const previous = replayTick
     if (previous?.replay !== replay) {
@@ -2945,6 +2950,14 @@ export function createWatch({
       $('Canvas').setAttribute('aria-label','앞선 작전 · '+instant(clip.play.at))
     }
     const same = previous?.replay === replay && previous.mode === mode && previous.reduced === reduced
+    // The interpolation clock may still owe part of the last interval.
+    // Freeze the actual paint and its lens, even across a paused view switch.
+    const frozen = sport !== 'soccer' && !playing && !paused && previous?.replay === replay
+    if (frozen) {
+      replayClock.reset()
+      if (same) return
+    }
+    const moving = (playing || frozen) && !paused && !reduced && (sport === 'soccer' || !!clip.rows)
     if (same && previous.moving === moving && (previous.time === time || previous.reviewCamera?.settled)) return
     const delta = same && moving && previous.moving ? time-previous.time : 0
     // Each uninterrupted replay view owns its lens. No camera state can
@@ -2954,7 +2967,8 @@ export function createWatch({
     replayTick = {replay,time,mode,moving,reduced,reviewCamera}
     replayClock.present(time, delta, fraction => {
       if (reviewCamera?.settled) return
-      const elapsed = time - delta*(1-fraction) - t
+      replayTick.painted = frozen ? previous.painted : time - delta*(1-fraction)
+      const elapsed = replayTick.painted - t
       const progress = reduced || paused ? 1 : Math.min(1,Math.max(0,elapsed/runTime))
       const {still,drawTactics} = reduced || paused
         ? {still:clip.still, drawTactics:tacticInk(clip.play,1,undefined,sport !== 'soccer')}
@@ -3197,6 +3211,9 @@ export function createWatch({
     const wasPlaying = source?.options.playing
     const court = options.courtFrame, prior = source?.options.courtFrame
     const cut = court && (court.status !== prior?.status || court.scene !== prior?.scene || court.attack !== prior?.attack)
+    // Even at the same timestamp the reader can withdraw a recorded play.
+    const checkReview = sport !== 'soccer' && (tactics.reviewing ||
+      source?.options.live !== options.live || source?.options.seekable !== options.seekable)
     const renderingChanged=source?.options.pictureReady!==options.pictureReady ||
       source?.options.liveBall!==options.liveBall ||source?.options.smooth!==options.smooth ||
       cut ||
@@ -3211,7 +3228,7 @@ export function createWatch({
     // A 25 fps source sampled at 10 Hz alternates 80 and 120 ms intervals.
     // Keep both, without running the analysis at the display refresh rate.
     if (
-      !options.force &&
+      !options.force && !checkReview &&
       (t === lastTime || (!current?.reviewBreak && !tactics.reviewing) ||
         (sport === 'soccer' && options.liveMap && Number.isFinite(options.sampleAt))) &&
       !endChanged &&
@@ -3238,6 +3255,7 @@ export function createWatch({
     get reviewingMini() { return !!current?.reviewBreak || tactics.reviewing },
     resetMiniReview() {
       if (sport === 'soccer') return
+      if (replayTick) mini.display(false,false)
       stopReplay()
       tactics.clear()
       lastTime = -Infinity
