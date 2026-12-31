@@ -1,6 +1,7 @@
 """Run the Node suites, isolating any generated test patterns from the app."""
 
 import argparse
+import hashlib
 import json
 import shutil
 import subprocess
@@ -57,6 +58,24 @@ def pattern(path, size, fps, duration):
     )
 
 
+def practice_fixture(dest):
+    # Only the disposable studio tree gets a matching example and test builder.
+    # Keep watch-tour.mjs intact so we can also test its production pin.
+    clip = dest / BASEBALL / "public/practice.mp4"
+    digest = hashlib.sha256(clip.read_bytes()).hexdigest()
+    original = "e98071359ecc05a22819cf0b1bd3e3630392bdaf87fa693ea625f499b2fd2edd"
+    example = clip.with_name("watch-examples.mjs")
+    builder = dest / "tools/watch-tour.mjs"
+    for source, target in (
+        (example, example),
+        (builder, builder.with_name("watch-tour-fixture.mjs")),
+    ):
+        content = source.read_text(encoding="utf-8")
+        if content.count(original) != 1:
+            raise ValueError(f"타석 실습 원본 검증값을 확인하세요: {source}")
+        target.write_text(content.replace(original, digest), encoding="utf-8")
+
+
 def fixture_tree(dest, suite):
     # Copy only distributable files. Never read a recording or generate mock
     # footage in a user's public directory. Each test process has a private tree.
@@ -93,6 +112,7 @@ def fixture_tree(dest, suite):
         record["info"]["bytes"] = path.with_suffix(".mp4").stat().st_size
         path.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
     if suite == "studio":
+        practice_fixture(dest)
         video("demo", "960x540", 4, 70.3)
         video("teamtrack", "1920x1080", 3, 30)
         video("overview", "1920x1080", 3, 29.93)

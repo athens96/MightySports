@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { sampleReplays } from '../tools/review.mjs'
-import { practiceReplay, watchTour } from '../tools/watch-tour.mjs'
+import { practiceReplay as productionReplay } from '../tools/watch-tour.mjs'
+import { practiceReplay, watchTour } from './tour-fixture.mjs'
 import { tacticInk } from '../web/watch-map.mjs'
 import { observedTactic } from '../web/watch-plays.mjs'
 import { bb, foot, moduleAt } from './fixtures.mjs'
@@ -15,6 +17,16 @@ const { watchPark } = await moduleAt(bb, 'park-renderer.mjs')
 const html = await watchTour()
 const tours = JSON.parse(html.match(/id="tourGames">(.*?)<\/script>/)[1])
 const practice = tours.find(g => g.id === 'practice')
+
+test('MS-73 정식 관전판은 예제와 해시가 일치해도 임시 영상을 거부한다', async t => {
+  const example = watchExamples.practice
+  const original = example.sha256
+  t.after(() => { example.sha256 = original })
+  const bytes = Buffer.from('temporary practice footage')
+  example.sha256 = createHash('sha256').update(bytes).digest('hex')
+  const clip = `<script type="text/plain" id="sample-practice">data:video/mp4;base64,${bytes.toString('base64')}</script>`
+  await assert.rejects(productionReplay([clip]), /practice\.mp4/)
+})
 
 test('MS-53 첫발만 앱 판독본을 쓰며 영상 누락·중복·바이트 변경을 거부한다', async () => {
   const { games, media } = await sampleReplays()

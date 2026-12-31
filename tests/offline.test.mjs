@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
+import { watchTour } from './tour-fixture.mjs'
 import { review } from '../tools/review.mjs'
 import { compare } from '../tools/compare.mjs'
 import { view, displayClock } from './offline-view.mjs'
@@ -282,7 +283,6 @@ test('원본이 없는 보관 기록에서도 같은 경기장에서 원투패�
 })
 
 test('관전 체험판은 서버 없이 모든 종목에서 같은 해설과 복기를 열며 종목을 바꿔도 이전 키 입력이 남지 않는다',async t=>{
-  const {watchTour}=await import('../tools/watch-tour.mjs')
   const content=await watchTour()
   assert.ok(content.includes('CC BY 3.0'))
   assert.equal((content.match(/data:video\/mp4;base64,/g)||[]).length,3)
@@ -368,7 +368,6 @@ test('관전 체험판은 서버 없이 모든 종목에서 같은 해설과 복
 })
 
 test('발췌 영상에서는 중계 원래 시각으로 탐색하고 원본 연결 시에는 앞부분을 빼지 않는다', async t=>{
-  const {watchTour} = await import('../tools/watch-tour.mjs')
   const html = await watchTour()
   const cropped = html.replace(/(<script type="application\/json" id="tourGames">)([\s\S]+?)(<\/script>)/,
     (_,before,raw,after)=>{
@@ -438,7 +437,6 @@ test('방송 발췌는 앞의 점수와 누적을 이어가고 범위 밖의 장
 })
 
 test('MS-58 1루 경합은 만루 승부의 기록을 재사용하고 네 시점에서 같은 시각으로 재시작한다',async t=>{
-  const {watchTour}=await import('../tools/watch-tour.mjs')
   const html=await watchTour()
   const games=JSON.parse(html.match(/id="tourGames">(.*?)<\/script>/)[1])
   const scene=games.find(g=>g.id==='firstbase')
@@ -487,7 +485,6 @@ test('MS-58 1루 경합은 만루 승부의 기록을 재사용하고 네 시점
 })
 
 test('관전 예시는 종목별로 마지막 장면을 기억하고 장면 주소를 열면 해당 재생기만 보인다',async t=>{
-  const {watchTour}=await import('../tools/watch-tour.mjs')
   const html=await watchTour()
   const {w,get}=view(t,html)
   const wait=()=>new Promise(resolve=>w.setTimeout(resolve,15))
@@ -534,7 +531,6 @@ test('관전 예시는 종목별로 마지막 장면을 기억하고 장면 주�
 })
 
 test('좌표 복기에서 예상마다 멈춤은 다음 공 확인 전 한 번 멈추고 건너뛰어도 이어서 재생한다',async t=>{
-  const {watchTour}=await import('../tools/watch-tour.mjs')
   const {w,get}=view(t,await watchTour())
   w.scrollTo=()=>{}
   const clock=displayClock(w,2)
