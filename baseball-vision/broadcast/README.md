@@ -259,6 +259,8 @@ python3 scripts/serve_broadcast.py
 
 브라우저 화면을 쓰지 않고 파일 전체를 검사할 수도 있다. Node.js 22 이상과 FFmpeg가 필요하다. 아래 명령은 `baseball-vision/broadcast` 폴더에서 실행한다.
 
+`--practice`는 `public/practice.mp4`, `--example`은 `public/sample.mp4`를 읽는다. 타격 원본 `public/batting.mp4`가 있을 때 `npm run fixture:practice`를 실행하면 변환과 프레임 수 확인이 끝난 뒤 실습 영상을 교체한다. 실습 영상이 없는 환경에서는 저장소 루트의 `python3 analyze.py baseball --example`로 저장된 경기 기록을 복기할 수 있다.
+
 ```sh
 npm ci
 npm test

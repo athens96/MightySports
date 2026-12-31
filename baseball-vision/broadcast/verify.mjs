@@ -32,7 +32,7 @@ const dimensions = { width: 1280, height: 720 }
 export async function* decode(
   path,
   startMs = null,
-  { width, height } = dimensions,
+  { width, height, strict = false } = dimensions,
   fps = 4,
   frameLimit = Infinity,
   skipFrames = 0,
@@ -40,6 +40,8 @@ export async function* decode(
 ) {
   const raw = Buffer.alloc(width * height * 4)
   const args = ['-nostdin', '-v', 'error', '-protocol_whitelist', 'file,pipe']
+  // A partial recording can still be reviewed, but must never replace a complete fixture.
+  if (strict) args.push('-xerror')
   if (startMs != null) {
     if (!Number.isFinite(startMs) || startMs < 0) throw new Error('잘못된 기준 시각입니다.')
     args.push('-ss', String(startMs / 1000))

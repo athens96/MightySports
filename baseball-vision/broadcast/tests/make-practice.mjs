@@ -1,7 +1,10 @@
 // Create a labeled training clip from the bundled CC BY 3.0 batting example.
 // The scoreboard is entirely fictional. Only pixels cross into the analyzer.
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { access, mkdtemp, rename, rm } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import { createCanvas } from '@napi-rs/canvas'
 import { decode } from '../verify.mjs'
@@ -9,37 +12,38 @@ import { decode } from '../verify.mjs'
 const ctx = createCanvas(960, 540).getContext('2d')
 const source = fileURLToPath(new URL('../public/batting.mp4', import.meta.url))
 const target = process.argv[2] || fileURLToPath(new URL('../public/practice.mp4', import.meta.url))
-const encoder = spawn(
-  'ffmpeg',
-  [
-    '-hide_banner',
-    '-loglevel',
-    'error',
-    '-y',
-    '-f',
-    'rawvideo',
-    '-pix_fmt',
-    'rgba',
-    '-s',
-    '960x540',
-    '-r',
-    '30',
-    '-i',
-    'pipe:0',
-    '-c:v',
-    'libx264',
-    '-crf',
-    '17',
-    '-pix_fmt',
-    'yuv420p',
-    '-movflags',
-    '+faststart',
-    '-metadata',
-    'comment=Fictional overlay / Video by 巨人 坂本 ファンちゃんねる, CC BY 3.0. See README.',
-    target
-  ],
-  { stdio: ['pipe', 'ignore', 'inherit'] }
-)
+const encoderFor = (path) =>
+  spawn(
+    'ffmpeg',
+    [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-nostdin',
+      '-f',
+      'rawvideo',
+      '-pix_fmt',
+      'rgba',
+      '-s',
+      '960x540',
+      '-r',
+      '30',
+      '-i',
+      'pipe:0',
+      '-c:v',
+      'libx264',
+      '-crf',
+      '17',
+      '-pix_fmt',
+      'yuv420p',
+      '-movflags',
+      '+faststart',
+      '-metadata',
+      'comment=Fictional overlay / Video by 巨人 坂本 ファンちゃんねる, CC BY 3.0. See README.',
+      path
+    ],
+    { stdio: ['pipe', 'ignore', 'inherit'] }
+  )
 function rect(x, y, w, h, color, r = 0) {
   ctx.fillStyle = color
   ctx.beginPath()
@@ -131,13 +135,44 @@ function graphic(t) {
     text('경기 종료', 857, 245, 28, ink)
   }
 }
-let i = 0
-for await (const frame of decode(source, null, { width: 960, height: 540 }, 30)) {
-  ctx.putImageData(frame, 0, 0)
-  graphic(i++ / 30)
-  if (!encoder.stdin.write(ctx.getImageData(0, 0, 960, 540).data)) await once(encoder.stdin, 'drain')
+let count = 0
+async function* frames() {
+  for await (const frame of decode(source, null, { width: 960, height: 540, strict: true }, 30)) {
+    ctx.putImageData(frame, 0, 0)
+    graphic(count++ / 30)
+    yield ctx.getImageData(0, 0, 960, 540).data
+  }
 }
-encoder.stdin.end()
-const [code] = await once(encoder, 'close')
-if (code !== 0) throw new Error('ffmpeg exited with ' + code)
-console.log(target, i + ' frames')
+
+await access(source)
+const dir = await mkdtemp(join(dirname(target), '.practice-'))
+try {
+  const output = join(dir, basename(target))
+  const encoder = encoderFor(output)
+  // Wait for both processes to release their files even if the decoder fails midstream.
+  const [exit, input] = await Promise.allSettled([once(encoder, 'close'), pipeline(frames(), encoder.stdin)])
+  if (exit.status === 'rejected') throw exit.reason
+  if (input.status === 'rejected') throw input.reason
+  if (exit.value[0] !== 0) throw new Error('ffmpeg exited with ' + exit.value[0])
+  const decoded = execFileSync(
+    'ffprobe',
+    [
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-count_frames',
+      '-show_entries',
+      'stream=nb_read_frames',
+      '-of',
+      'csv=p=0',
+      output
+    ],
+    { encoding: 'utf8' }
+  )
+  if (!count || Number(decoded.trim()) !== count) throw new Error('실습 영상의 프레임 수를 확인해 주세요.')
+  await rename(output, target)
+  console.log(target, count + ' frames')
+} finally {
+  await rm(dir, { recursive: true, force: true })
+}
