@@ -37,7 +37,7 @@ test('홈과 각 종목의 창 제목과 머리글에 Mighty Sports가 표시된
     assert.equal(document.querySelector('.brand').textContent.trim(), 'Mighty Sports')
     if (dir === web && file === 'index.html') {
       assert.equal(document.querySelector('.brand').getAttribute('aria-label'), 'Mighty Sports 홈')
-      assert.equal(document.querySelector('h1').textContent, 'Mighty Sports')
+      assert.equal(document.querySelector('h1').textContent, '해설과 함께 경기 보기')
     }
   }
 })

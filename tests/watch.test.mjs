@@ -3499,7 +3499,7 @@ test('원본 관전은 디텍션을 명시적으로 요청하고 영상만·종�
       changes.push(enabled)
     }
   })
-  cue(1, '원본', {wait:'선수 위치 확인 중'})
+  cue(1, '원본', {wait:'선수 위치 확인 중'}, {ballLight:()=>null})
   await watch.enter(false)
   assert.equal(watch.detectionRequested, false)
   assert.throws(() => { watch.detectionRequested = true }, TypeError)
@@ -3538,4 +3538,31 @@ test('선수 근거를 보는 동안에만 동기화한 영상에 표시를 요�
   assert.equal(watch.detectionRequested, false)
   $('watchNow').click()
   assert.equal(watch.detectionRequested, false)
+})
+
+test('중계 원본에서 농구는 선수, 야구는 통합 인식, 공을 제공하는 종목만 공 찾기를 표시한다', async t => {
+  for (const [sport, options, ball] of [
+    ['basketball', {}, false], ['baseball', {}, false],
+    ['tennis', {liveBall:true}, true], ['soccer', {ballLight:()=>null}, true]
+  ]) {
+    const changes = []
+    const { $, watch, cue } = mounted(t, {sport, onDetectionChange: enabled => changes.push(enabled)})
+    cue(1, '원본', {sport, wait:'선수 위치 확인 중'}, options)
+    await watch.enter(false)
+    assert.equal($('watchBallToggle').hidden, !ball, sport)
+    assert.equal($('watchBallToggle').getAttribute('aria-pressed'), 'false')
+    assert.equal($('watchLocate').hidden, false)
+    assert.equal($('watchLocate').textContent, sport === 'baseball' ? '인식 표시' : '선수 표시')
+    assert.deepEqual(changes, [])
+    $('watchLocate').click()
+    $('watchLocate').click()
+    assert.deepEqual(changes, [true, false])
+    if (ball) {
+      $('watchBallToggle').click()
+      assert.equal(watch.detectionRequested, true)
+      cue(1.2, '전환', {sport})
+      assert.ok($('watchBallToggle').hidden)
+      assert.equal(watch.detectionRequested, false)
+    }
+  }
 })

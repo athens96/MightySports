@@ -3229,3 +3229,40 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   #watchBroadcast .sv-chat-past p:not(:last-child) {display:none;}
   #watchBroadcast .sv-chat-past p {padding:3px 7px;font-size:13px;}
 }
+
+/* Confirmed speech sits above the live, word-by-word caption. */
+#voiceCaption .sv-caption-past[hidden] {display:none;}
+.sv-watching #voiceCaption {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  gap:.25em .55em;
+  background:none;
+  padding:0;
+  top:clamp(70px,12vh,126px);
+  max-width:min(78%,46em);
+}
+.sv-watching #voiceCaption .sv-caption-past {
+  grid-column:1/-1;
+  grid-row:1;
+  justify-self:start;
+  padding:.35em .75em;
+  font-size:.84em;
+  color:#e1ebee;
+  background:rgba(5,18,25,.72);
+  border-radius:12px 12px 12px 3px;
+}
+.sv-watching #voiceCaption::before {
+  content:'';
+  grid-area:2/1/3/3;
+  align-self:stretch;
+  background:rgba(5,18,25,.8);
+  border-radius:12px 12px 12px 3px;
+}
+.sv-watching #voiceCaption > span {grid-area:2/1;padding:.6em 0 .6em .9em;z-index:1;}
+.sv-watching #voiceCaption > b {grid-area:2/2;padding:.4em .7em .4em 0;z-index:1;}
+.sv-watching #voiceCaption.sv-caption-gap > :is(span,b),
+.sv-watching #voiceCaption.sv-caption-gap::before {display:none;}
+@media (max-width:580px), (max-height:510px) {
+  .sv-watching #voiceCaption {max-width:94%;top:clamp(42px,15vh,90px);font-size:14px;}
+  .sv-watching #voiceCaption .sv-caption-past {font-size:13px;padding:.22em .5em;}
+}

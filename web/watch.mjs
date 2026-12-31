@@ -1010,7 +1010,10 @@ export function createWatch({
   function setTracking(value) {
     locating=value
     locate.setAttribute('aria-pressed',String(value))
-    locate.title=value?'선수 표시 끄기':'해설에 나온 선수를 짚어요. 점선은 화면 속 두 선수 사이예요.'
+    if (sport === 'baseball') {
+      text('Locate', '인식 표시')
+      locate.title = value ? '선수와 공 인식 표시 끄기' : '선수와 공 인식 표시 켜기'
+    } else locate.title=value?'선수 표시 끄기':'해설에 나온 선수를 짚어요. 점선은 화면 속 두 선수 사이예요.'
   }
   on('Locate',()=>{
     setTracking(!locating)
@@ -1090,7 +1093,7 @@ export function createWatch({
     ballButton.setAttribute('aria-pressed','false')
   }
   function showBall(){
-    ballButton.hidden=!(active && (onDetectionChange || (image && (source?.options.ballLight || source?.options.liveBall))))
+    ballButton.hidden=!(active && sport!=='baseball' && (image || onDetectionChange) && (source?.options.ballLight || source?.options.liveBall))
     syncDetection()
     const light=source?.options.ballLight
     const live = !!source?.options.liveBall
@@ -1240,6 +1243,7 @@ export function createWatch({
     const host=value?$('DeskTactics'):$('ProofContent').querySelector('.sv-tactics')
     const choice=held && host?.dataset.tactic
     active = value
+    audio.presentation(active, doc.hidden)
     if (!active) resetDetection()
     fadeTools=!!(value && win.matchMedia?.('(hover: hover) and (pointer: fine)').matches)
     wakeControls()
@@ -1332,6 +1336,7 @@ export function createWatch({
   // Background tabs can stop delivering media ticks altogether. End a
   // dialogue on hide, and repaint a paused frame without seeking on return.
   function visibilityChanged() {
+    audio.presentation(active, bare || doc.hidden)
     if(source)sample()
   }
   function videoDoubleClick(event) {
@@ -1783,6 +1788,7 @@ export function createWatch({
     placement.close()
     closeSettings()
     bare = value
+    audio.presentation(active, bare || doc.hidden)
     text('Clean', bare ? '정보 보기' : '영상만')
     $('Clean').setAttribute('aria-pressed', String(bare))
     player.classList.toggle('sv-unmarked', bare)
