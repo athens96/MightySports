@@ -107,7 +107,7 @@ export function parseRoute(hash) {
 export function makeDesk(doc, sport) {
   if (!Object.hasOwn(sports, sport)) throw Error('종목을 확인하세요.')
   const frame = doc.createElement('iframe')
-  frame.title = sports[sport] + ' 경기 분석'
+  frame.title = sports[sport] + ' 경기 관전 및 분석'
   frame.allow = "fullscreen 'self'; display-capture 'self'"
   const court = ['basketball', 'tennis'].includes(sport)
   frame.src = court

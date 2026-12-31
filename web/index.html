@@ -33,21 +33,21 @@
         <a href="#tennis" id="tab-tennis" data-court hidden>테니스<i hidden></i></a>
       </nav>
       <div class="actions">
-        <button data-stop="baseball" hidden>야구 공유 종료</button>
-        <button data-stop="soccer" hidden>축구 공유 종료</button>
-        <button data-stop="basketball" hidden>농구 공유 종료</button>
-        <button data-stop="tennis" hidden>테니스 공유 종료</button>
+        <button data-stop="baseball" hidden>야구 연결 종료</button>
+        <button data-stop="soccer" hidden>축구 연결 종료</button>
+        <button data-stop="basketball" hidden>농구 연결 종료</button>
+        <button data-stop="tennis" hidden>테니스 연결 종료</button>
         <button id="keep" title="현재 경기 기록을 보관함에 저장" hidden>
           <svg><use href="#tray" /></svg><span>기록 보관</span>
         </button>
-        <button id="open" title="분석 JSON 열기">
-          <svg><use href="#folder" /></svg><span>기록 열기</span>
-        </button>
-        <button id="settings" aria-expanded="false" aria-controls="settingsPanel" title="설정">
+        <button id="settings" aria-expanded="false" aria-controls="settingsPanel" aria-label="설정 및 기록원 도구" title="설정 및 기록원 도구">
           <svg><use href="#gear" /></svg><span>설정</span>
         </button>
       </div>
-      <div id="settingsPanel" role="group" aria-label="설정" hidden>
+      <div id="settingsPanel" role="group" aria-label="설정 및 기록원 도구" hidden>
+        <button id="open" title="분석 JSON 열기">
+          <svg><use href="#folder" /></svg><span>경기 기록 열기 (JSON)</span>
+        </button>
         <button id="models"><i></i><span>해설 준비 확인 중</span></button>
         <p class="privacy">
           선택한 영상은 이 기기에서 처리합니다. 보관함에는 영상 없이 경기 기록과 좌표를 저장합니다.
@@ -57,26 +57,17 @@
     <div id="notice" role="status" hidden></div>
     <main id="home">
       <div class="intro">
-        <div>
-          <h1>Mighty Sports</h1>
-          <p>옆자리에서 전술을 짚어 주는 친구와 함께 경기를 보세요.</p>
+        <h1>해설과 함께 경기 보기</h1>
+        <div class="shortcuts">
+          <button aria-controls="examples"><svg aria-hidden="true"><use href="#play" /></svg>예시 경기</button>
+          <button aria-controls="library"><svg aria-hidden="true"><use href="#tray" /></svg>경기 보관함</button>
         </div>
       </div>
-      <section class="watch-launch" aria-label="해설과 함께 관전하기">
-        <div class="watch-intro">
-          <strong><svg aria-hidden="true"><use href="#pulse" /></svg>옆자리 해설</strong>
-          <p>지금 전술과 다음에 볼 곳을 짚어 드려요.</p>
-          <button id="watchLive" aria-haspopup="dialog">중계로 관전<svg aria-hidden="true"><use href="#arrow" /></svg></button>
-        </div>
-        <div id="moments" class="watch-clips" role="group" aria-label="전술 장면으로 바로 관전"></div>
-        <div class="watch-videos" role="group" aria-label="영상으로 관전">
-          <span>영상으로 보기</span>
-          <a href="#soccer/demo?t=19.8&amp;watch=1" id="watchDemo">축구</a>
-          <a href="#baseball/practice?t=6.35&amp;watch=1">야구</a>
-          <a href="#basketball/video?t=11.25&amp;watch=1" data-court hidden>농구</a>
-          <a href="#tennis/video?watch=1" data-court hidden>테니스</a>
-        </div>
-      </section>
+      <div class="watch-guide">
+        <p id="liveGuide">원하는 종목에서 <strong>중계 창 연결</strong>을 누르세요. 브라우저에서 OTT나 YouTube가 재생 중인 탭 또는 창을 직접 선택하세요.</p>
+        <p>자막을 보려면 연결 전에 중계 언어를 고르고 탭 오디오도 켜세요. 보호된 영상은 검게 보일 수 있어요.</p>
+        <p>녹화 파일은 아래 종목에 끌어다 놓아도 됩니다.</p>
+      </div>
       <div id="work" hidden></div>
       <section class="sports" aria-label="관전할 종목 선택">
         <article class="base" data-drop="baseball">
@@ -89,13 +80,13 @@
             </div>
           </div>
           <div class="watch-start" role="group" aria-label="야구 관전">
-            <button data-watch="baseball:live"><svg aria-hidden="true"><use href="#screen" /></svg><span>중계로 관전</span><small hidden></small></button>
-            <button data-watch="baseball:file"><svg aria-hidden="true"><use href="#play" /></svg><span>녹화로 관전</span><small hidden></small></button>
-            <button class="card-more" aria-expanded="false" aria-controls="baseball-choices baseball-video baseball-examples baseball-plan">더보기</button>
+            <button data-watch="baseball:live" aria-describedby="liveGuide"><svg aria-hidden="true"><use href="#screen" /></svg><span>중계 창 연결</span><small hidden></small></button>
+            <button data-watch="baseball:file"><svg aria-hidden="true"><use href="#play" /></svg><span>녹화 영상 열기</span><small hidden></small></button>
+            <button class="card-more" aria-expanded="false" aria-controls="baseball-choices baseball-video baseball-examples baseball-plan">기록원 도구</button>
           </div>
-          <div id="baseball-choices" class="choices">
+          <div id="baseball-choices" class="choices" role="group" aria-label="기록용 영상 선택">
             <button data-file="baseball"><svg aria-hidden="true"><use href="#folder" /></svg>야구 영상 열기</button>
-            <button data-view="baseball:screen"><svg aria-hidden="true"><use href="#screen" /></svg>화면 공유</button>
+            <button data-view="baseball:screen"><svg aria-hidden="true"><use href="#screen" /></svg>중계 창 연결</button>
           </div>
           <button id="baseball-video" class="play-example real-video" data-view="baseball:pitching">
             <svg aria-hidden="true"><use href="#play" /></svg>실경기 영상 <span>투구 동작 · 15초</span>
@@ -123,13 +114,13 @@
             </div>
           </div>
           <div class="watch-start" role="group" aria-label="축구 관전">
-            <button data-watch="soccer:live"><svg aria-hidden="true"><use href="#screen" /></svg><span>중계로 관전</span><small hidden></small></button>
-            <button data-watch="soccer:file"><svg aria-hidden="true"><use href="#play" /></svg><span>녹화로 관전</span><small hidden></small></button>
-            <button class="card-more" aria-expanded="false" aria-controls="soccer-choices soccer-video soccer-examples soccer-plan">더보기</button>
+            <button data-watch="soccer:live" aria-describedby="liveGuide"><svg aria-hidden="true"><use href="#screen" /></svg><span>중계 창 연결</span><small hidden></small></button>
+            <button data-watch="soccer:file"><svg aria-hidden="true"><use href="#play" /></svg><span>녹화 영상 열기</span><small hidden></small></button>
+            <button class="card-more" aria-expanded="false" aria-controls="soccer-choices soccer-video soccer-examples soccer-plan">기록원 도구</button>
           </div>
-          <div id="soccer-choices" class="choices">
+          <div id="soccer-choices" class="choices" role="group" aria-label="기록용 영상 선택">
             <button data-file="soccer"><svg aria-hidden="true"><use href="#folder" /></svg>축구 영상 열기</button>
-            <button data-view="soccer:screen"><svg aria-hidden="true"><use href="#screen" /></svg>화면 공유</button>
+            <button data-view="soccer:screen"><svg aria-hidden="true"><use href="#screen" /></svg>중계 창 연결</button>
           </div>
           <button id="soccer-video" class="play-example real-video" data-view="soccer:demo" data-at="19.5">
             <svg aria-hidden="true"><use href="#play" /></svg>실경기 영상 <span>측면 원투패스 · 70초</span>
@@ -166,13 +157,13 @@
             </div>
           </div>
           <div class="watch-start" role="group" aria-label="농구 관전">
-            <button data-watch="basketball:live"><svg aria-hidden="true"><use href="#screen" /></svg><span>중계로 관전</span><small hidden></small></button>
-            <button data-watch="basketball:file"><svg aria-hidden="true"><use href="#play" /></svg><span>녹화로 관전</span><small hidden></small></button>
-            <button class="card-more" aria-expanded="false" aria-controls="basketball-choices basketball-video basketball-examples basketball-plan">더보기</button>
+            <button data-watch="basketball:live" aria-describedby="liveGuide"><svg aria-hidden="true"><use href="#screen" /></svg><span>중계 창 연결</span><small hidden></small></button>
+            <button data-watch="basketball:file"><svg aria-hidden="true"><use href="#play" /></svg><span>녹화 영상 열기</span><small hidden></small></button>
+            <button class="card-more" aria-expanded="false" aria-controls="basketball-choices basketball-video basketball-examples basketball-plan">기록원 도구</button>
           </div>
-          <div id="basketball-choices" class="choices">
+          <div id="basketball-choices" class="choices" role="group" aria-label="기록용 영상 선택">
             <button data-file="basketball"><svg aria-hidden="true"><use href="#folder" /></svg>농구 영상 열기</button>
-            <button data-view="basketball:screen"><svg aria-hidden="true"><use href="#screen" /></svg>화면 공유</button>
+            <button data-view="basketball:screen"><svg aria-hidden="true"><use href="#screen" /></svg>중계 창 연결</button>
           </div>
           <button id="basketball-video" class="play-example real-video" data-view="basketball:video">
             <svg aria-hidden="true"><use href="#play" /></svg>실경기 영상 <span>5 대 5 · 30초</span>
@@ -204,13 +195,13 @@
             </div>
           </div>
           <div class="watch-start" role="group" aria-label="테니스 관전">
-            <button data-watch="tennis:live"><svg aria-hidden="true"><use href="#screen" /></svg><span>중계로 관전</span><small hidden></small></button>
-            <button data-watch="tennis:file"><svg aria-hidden="true"><use href="#play" /></svg><span>녹화로 관전</span><small hidden></small></button>
-            <button class="card-more" aria-expanded="false" aria-controls="tennis-choices tennis-video tennis-examples tennis-plan">더보기</button>
+            <button data-watch="tennis:live" aria-describedby="liveGuide"><svg aria-hidden="true"><use href="#screen" /></svg><span>중계 창 연결</span><small hidden></small></button>
+            <button data-watch="tennis:file"><svg aria-hidden="true"><use href="#play" /></svg><span>녹화 영상 열기</span><small hidden></small></button>
+            <button class="card-more" aria-expanded="false" aria-controls="tennis-choices tennis-video tennis-examples tennis-plan">기록원 도구</button>
           </div>
-          <div id="tennis-choices" class="choices">
+          <div id="tennis-choices" class="choices" role="group" aria-label="기록용 영상 선택">
             <button data-file="tennis"><svg aria-hidden="true"><use href="#folder" /></svg>테니스 영상 열기</button>
-            <button data-view="tennis:screen"><svg aria-hidden="true"><use href="#screen" /></svg>화면 공유</button>
+            <button data-view="tennis:screen"><svg aria-hidden="true"><use href="#screen" /></svg>중계 창 연결</button>
           </div>
           <button id="tennis-video" class="play-example real-video" data-view="tennis:video">
             <svg aria-hidden="true"><use href="#play" /></svg>실경기 영상 <span>데이비스컵 복식 · 17초</span>
@@ -233,10 +224,21 @@
           </button>
         </article>
       </section>
-      <section class="library">
+      <section class="watch-launch" id="examples" aria-labelledby="examplesTitle">
+        <h2 id="examplesTitle" tabindex="-1">예시 경기 바로 보기</h2>
+        <div id="moments" class="watch-clips" role="group" aria-label="전술 장면으로 바로 관전"></div>
+        <div class="watch-videos" role="group" aria-label="영상으로 관전">
+          <span>예시 영상</span>
+          <a href="#soccer/demo?t=19.8&amp;watch=1" id="watchDemo">축구</a>
+          <a href="#baseball/practice?t=6.35&amp;watch=1">야구</a>
+          <a href="#basketball/video?t=11.25&amp;watch=1" data-court hidden>농구</a>
+          <a href="#tennis/video?watch=1" data-court hidden>테니스</a>
+        </div>
+      </section>
+      <section class="library" id="library">
         <div class="section-heading">
           <div class="archive-heading">
-            <h2>경기 보관함</h2>
+            <h2 id="libraryTitle" tabindex="-1">경기 보관함</h2>
             <button type="button" id="hideResults" aria-pressed="false" aria-controls="records">결과 가리기</button>
           </div>
           <div class="filters" role="group" aria-label="종목 필터">
@@ -250,7 +252,7 @@
         <div id="records" class="rows" aria-live="polite"></div>
       </section>
     </main>
-    <section id="desks" hidden aria-label="현재 경기 분석"></section>
+    <section id="desks" hidden aria-label="현재 경기"></section>
     <dialog id="box" aria-labelledby="title">
       <div class="dialog-heading">
         <h2 id="title"></h2>

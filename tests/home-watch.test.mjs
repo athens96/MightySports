@@ -208,14 +208,14 @@ async function home(t, { missing = '', catalog = ready, browser } = {}) {
 }
 const card = (doc, sport) => doc.querySelector(`[data-watch="${sport}:live"]`).closest('article')
 
-test('네 종목 카드는 같은 두 버튼으로 시작하고 계획판과 분석은 더보기 안에 있다', async (t) => {
+test('네 종목 카드는 같은 두 버튼으로 시작하고 계획판과 분석은 기록원 도구 안에 있다', async (t) => {
   const { doc, win } = await home(t)
   for (const sport of Object.keys(names)) {
     const article = card(doc, sport)
     const buttons = [...article.querySelectorAll('button')]
     assert.deepEqual(
       buttons.slice(0, 3).map((b) => b.textContent.trim()),
-      ['중계로 관전', '녹화로 관전', '더보기'],
+      ['중계 창 연결', '녹화 영상 열기', '기록원 도구'],
       names[sport]
     )
     assert.deepEqual(buttons.slice(0, 2).map((b) => b.dataset.watch), [sport + ':live', sport + ':file'])
@@ -239,11 +239,77 @@ test('네 종목 카드는 같은 두 버튼으로 시작하고 계획판과 분
   // The state of the AI models is a setting, not the first thing to read.
   const panel = doc.getElementById('settingsPanel')
   assert.ok(panel.contains(doc.getElementById('models')))
+  assert.ok(panel.contains(doc.getElementById('open')))
   assert.ok(panel.hidden)
   doc.getElementById('settings').click()
   assert.equal(panel.hidden, false)
   doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   assert.ok(panel.hidden)
+})
+
+test('첫 종목 선택과 보관함 이동은 해당 동작으로 초점을 옮기고 설정을 닫으면 초점을 돌려준다', async (t) => {
+  const { doc, win, $, requests } = await home(t)
+  for (const sport of Object.keys(names)) {
+    $('tab-' + sport).click()
+    const live = card(doc, sport).querySelector('[data-watch]')
+    assert.equal(doc.activeElement, live)
+    assert.equal(live.getAttribute('aria-describedby'), 'liveGuide')
+    assert.equal($('box').open, false)
+    assert.equal($('home').hidden, false)
+  }
+  assert.equal(requests.length, 0)
+  doc.querySelector('[aria-controls="examples"]').click()
+  assert.equal(doc.activeElement, $('examplesTitle'))
+  doc.querySelector('[aria-controls="library"]').click()
+  assert.equal(doc.activeElement, $('libraryTitle'))
+  $('settings').click()
+  $('open').focus()
+  doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  assert.equal(doc.activeElement, $('settings'))
+  assert.equal($('settings').getAttribute('aria-expanded'), 'false')
+})
+
+function drop(win, target, files) {
+  const event = new win.Event('drop', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'dataTransfer', { value: { files } })
+  target.dispatchEvent(event)
+  assert.equal(event.defaultPrevented, true)
+}
+
+test('종목에 놓은 녹화 파일은 준비를 다시 확인한 뒤 같은 파일로 한 번만 관전한다', async (t) => {
+  const engines = { ...ready.engines, tennis: { ready: false } }
+  const { doc, win, $, requests, answerWith } = await home(t, { catalog: { ...ready, engines } })
+  const file = new File(['clip'], '결승.mp4', { type: 'video/mp4' })
+  const article = card(doc, 'tennis')
+  drop(win, article, [file, file])
+  assert.match($('notice').textContent, /하나/)
+  drop(win, article.querySelector('h2'), [file])
+  await waitFor(() => $('box').open)
+  assert.match($('body').textContent, /준비 파일/)
+  assert.equal(requests.length, 0)
+  answerWith(ready)
+  $('body').querySelector('button').click()
+  await waitFor(() => requests.some((r) => r[1] === 'open'))
+  const calls = requests.filter((r) => r[1] === 'open')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][0], 'tennis')
+  assert.equal(calls[0][2].file, file)
+  assert.equal(calls[0][2].watchWhenReady, true)
+  assert.equal($('box').open, false)
+})
+
+test('종목 밖에 녹화를 놓으면 종목만 선택해 관전한다', async (t) => {
+  const { win, $, requests } = await home(t)
+  const file = new File(['clip'], '중계.mkv')
+  drop(win, $('home'), [file])
+  const options = [...$('body').querySelectorAll('button')]
+  assert.equal(options.length, 4)
+  options.find((b) => b.textContent === '야구').click()
+  await waitFor(() => requests.some((r) => r[1] === 'open'))
+  const [sport, , target] = requests.find((r) => r[1] === 'open')
+  assert.equal(sport, 'baseball')
+  assert.equal(target.watchWhenReady, true)
+  assert.equal(target.file, file)
 })
 
 test('중계와 녹화는 네 종목 모두 준비가 끝나면 관전으로 이어지도록 요청한다', async (t) => {
@@ -298,10 +364,10 @@ test('준비가 안 된 버튼에만 이유를 쓰고 준비가 끝나면 바로
   assert.equal(reason('tennis:live'), '')
 })
 
-test('화면 공유가 안 되는 브라우저는 중계만 막고 녹화 관전은 남긴다', () => {
+test('중계 창 연결이 안 되는 브라우저는 중계만 막고 녹화 관전은 남긴다', () => {
   const engines = ready.engines
   const noShare = { isSecureContext: true, navigator: { mediaDevices: {} } }
-  assert.match(watchBlock('soccer', 'live', { asked: true, engines, browser: noShare }).reason, /화면 공유/)
+  assert.match(watchBlock('soccer', 'live', { asked: true, engines, browser: noShare }).reason, /중계 창을 연결/)
   assert.equal(watchBlock('soccer', 'file', { asked: true, engines, browser: noShare }), null)
   // Before the server answers nothing is known to be missing.
   assert.equal(watchBlock('soccer', 'file', { asked: false, engines: undefined, browser: noShare }), null)

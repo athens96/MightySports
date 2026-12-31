@@ -311,7 +311,7 @@ function modelDialog() {
       ['MoveNet MultiPose', e.shared.includes('movenet')]
     ]),
     group('중계 음성 자막', e.speech?.ready
-      ? '녹화 파일 또는 직접 공유한 탭의 한국어·영어 해설을 이 기기에서 분석합니다.'
+      ? '녹화 파일 또는 직접 연결한 탭의 한국어·영어 해설을 이 기기에서 분석합니다.'
       : '음성 자막을 쓰려면 python3 start.py --setup-speech 로 준비하세요.', [
       ['TinyASR · 한국어와 영어', e.speech?.ready]
     ]),
@@ -413,10 +413,10 @@ function newGame(file) {
   for (const [sport, name] of Object.entries(sports)) {
     if (courtSport(sport) && !hasCourts()) continue
     buttons.append(
-      button(name + ' 영상', () => go({ sport, view: 'new', file, watchWhenReady: true }), 'main-action')
+      button(name, () => watchSport(sport + ':file', file), 'main-action')
     )
   }
-  modal('녹화로 관전', drop, buttons)
+  modal('녹화 영상 열기', drop, buttons)
 }
 function drag(area, handler) {
   area.addEventListener('dragover', (e) => {
@@ -439,7 +439,8 @@ async function chooseFile(file, sport = null, watch = true) {
   if (!file.type?.startsWith('video/') && !/\.(?:mpe?g|mkv|mov|mp4|avi|ts|m4v|webm|m2ts)$/i.test(file.name))
     throw Error('지원하는 영상 또는 분석 JSON을 선택하세요.')
   if (!sport) return newGame(file)
-  await go({ sport, view: 'new', file, ...(watch ? { watchWhenReady: true } : {}) })
+  if (watch) return watchSport(sport + ':file', file)
+  await go({ sport, view: 'new', file })
 }
 
 async function imported(file, saveNow = false) {
@@ -574,8 +575,9 @@ function confirmRemove(item) {
   )
 }
 
-$('models').onclick = () => { toggleSettings(false); modelDialog() }
+$('models').onclick = () => { toggleSettings(false, true); modelDialog() }
 $('open').onclick = () => {
+  toggleSettings(false, true)
   $('json').value = ''
   $('json').click()
 }
@@ -595,7 +597,7 @@ document.addEventListener('keydown', (e) => {
 })
 // Every card starts with the same two ways to watch. What is missing is only
 // explained on the button that needs it.
-async function watchSport(choice) {
+async function watchSport(choice, file) {
   let block = blocked(choice)
   if (block) {
     // The setup may have finished since the page was opened.
@@ -605,13 +607,14 @@ async function watchSport(choice) {
   const [sport, way] = choice.split(':')
   if (block)
     return modal(
-      sports[sport] + (way === 'live' ? ' 중계로 관전' : ' 녹화로 관전'),
+      sports[sport] + (way === 'live' ? ' 중계 창 연결' : ' 녹화 영상 열기'),
       el('p', 'live-guide', block.reason),
       el('p', 'muted', block.fix),
-      button('다시 확인', () => watchSport(choice), 'main-action')
+      button('다시 확인', () => watchSport(choice, file), 'main-action')
     )
   if (box.open) box.close()
-  if (way === 'file') return videoPicker(sport, true)
+  if (way === 'file' && !file) return videoPicker(sport, true)
+  if (way === 'file') return go({ sport, view: 'new', file, watchWhenReady: true })
   return go({ sport, view: 'screen', watchWhenReady: true })
 }
 for (const b of document.querySelectorAll('[data-watch]')) b.onclick = () => run(() => watchSport(b.dataset.watch))
@@ -632,19 +635,28 @@ for (const moment of moments) {
   b.append(icon('play'), el('span', '', sports[sport] + ' · ' + play))
   $('moments').append(b)
 }
-$('watchLive').onclick = () => {
-  const actions = el('div','input-actions')
-  for(const [sport,name] of Object.entries(sports)){
-    if(courtSport(sport) && !hasCourts())continue
-    const choice=button(name,()=>watchSport(sport+':live'),'main-action')
-    choice.dataset.live=sport
-    actions.append(choice)
+for (const shortcut of document.querySelectorAll('.shortcuts button')) {
+  shortcut.onclick = () => {
+    const section = $(shortcut.getAttribute('aria-controls'))
+    section.querySelector('h2').focus({ preventScroll: true })
+    section.scrollIntoView({ block: 'start' })
   }
-  modal('중계로 관전',
-    el('p','live-guide','종목을 고른 뒤, 중계를 보고 있는 탭을 직접 선택하세요.'),
-    actions,
-    el('p','muted','경기 영역을 확인하고 시작하면 전체창에서 옆자리 해설이 이어져요.'),
-    el('p','muted','자막을 보려면 공유 전에 중계 언어를 고르고 탭 오디오도 공유하세요. 보호된 영상은 검게 보일 수 있습니다.'))
+}
+// Keep existing desks and direct links intact. A first visit from the
+// navigation should offer the sport's inputs before opening a desk.
+for (const article of document.querySelectorAll('[data-drop]')) {
+  const sport = article.dataset.drop
+  $('tab-' + sport).onclick = (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || desks.active.has(sport)) return
+    if (sport === 'soccer' && catalog?.active) return
+    event.preventDefault()
+    run(async () => {
+      if (desks.current() !== 'home') await go({ sport: 'home' })
+      if (desks.current() !== 'home' || article.hidden) return
+      article.querySelector('[data-watch]').focus({ preventScroll: true })
+      article.scrollIntoView({ block: 'center' })
+    })
+  }
 }
 $('keep').onclick = () => run(() => imported(desks.snapshot(), true))
 for (const n of document.querySelectorAll('[data-view]')) {
@@ -673,7 +685,9 @@ for (const n of document.querySelectorAll('[data-filter]'))
 window.addEventListener('dragover', (e) => e.preventDefault())
 window.addEventListener('drop', (e) => {
   e.preventDefault()
-  if (e.dataTransfer?.files.length === 1) run(() => chooseFile(e.dataTransfer.files[0]))
+  const files = e.dataTransfer?.files
+  if (files?.length === 1) run(() => chooseFile(files[0]))
+  else if (files?.length > 1) notify('한 번에 파일 하나를 선택하세요.')
 })
 function navigate() {
   return run(() => go(parseRoute(location.hash), true))

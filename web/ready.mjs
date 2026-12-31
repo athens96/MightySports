@@ -6,7 +6,7 @@ export function watchBlock(sport, way, { asked, engines, browser }) {
   if (asked && !engines) return { reason: '앱 서버와 연결이 끊겼어요', fix: wayBack }
   if (way === 'live' && !canShare(browser))
     return {
-      reason: '이 브라우저는 화면 공유가 안 돼요',
+      reason: '이 브라우저에서는 중계 창을 연결할 수 없어요',
       fix: 'Chrome이나 Edge에서 같은 주소를 여세요. 녹화 파일은 이 브라우저에서도 볼 수 있어요.'
     }
   if (engines?.[sport] && !engines[sport].ready)

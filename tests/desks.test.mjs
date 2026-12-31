@@ -1109,11 +1109,8 @@ test('내 중계로 관전은 권한을 요청하지 않고 종목별 화면 선
   const { root, documents, act, get, click, screens }=await studio(t,'#home',true)
   await act(()=>root.document.body.classList.contains('courts'))
   for (const [i,sport] of ['soccer','baseball','basketball','tennis'].entries()) {
-    click('#watchLive')
-    assert.ok(get('box').open)
-    assert.match(get('body').textContent,/직접/)
-    assert.equal(get('body').querySelectorAll('button[data-live]').length,4)
-    click('[data-live="'+sport+'"]')
+    assert.match(get('liveGuide').textContent, /OTT나 YouTube가 재생 중인 탭 또는 창을 직접 선택/)
+    click('[data-watch="' + sport + ':live"]')
     await act(()=>documents[i]?.document.getElementById('watchAtStart')?.checked)
     const d=documents[i].document
     assert.ok(!get('box').open)

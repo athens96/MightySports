@@ -181,6 +181,7 @@ nav i {
 #settings[aria-expanded='true'] {
   background: #ffffff23;
 }
+#open,
 #models {
   display: flex;
   align-items: center;
@@ -210,8 +211,10 @@ nav i {
   box-shadow: 0 0 0 3px #a7df6812;
 }
 #open {
-  border: 1px solid #455564;
-  margin-left: 4px;
+  margin-bottom: 8px;
+}
+#settingsPanel button:hover {
+  background: #e8eef1;
 }
 #notice {
   position: fixed;
@@ -866,8 +869,7 @@ header button[data-stop]::before {
   border-radius: 2px;
 }
 @media (max-width: 640px) {
-  header:has([data-stop]:not([hidden])) #keep,
-  header:has([data-stop]:not([hidden])) #open {
+  header:has([data-stop]:not([hidden])) #keep {
     display: none;
   }
   header button[data-stop] {
@@ -1414,7 +1416,14 @@ dialog:has(.paired) {
 }
 #home { width:min(1190px,94%); max-width:none; padding-inline:0; scroll-margin-top:var(--header); }
 .sports { align-items:start; }
-.sports article .art { height:166px; }
+#home .sports article .art { height:132px; }
+.sports .sport h2 {font-size:27px; margin:3px 0 6px;}
+.sports .sport p {font-size:14px; line-height:1.4;}
+.sports article:focus-within {border-color:#408674;}
+.sports article {min-width:0;}
+.sports article button, .sport-more summary {white-space:normal; overflow-wrap:anywhere;}
+.sports article :focus-visible {outline-offset:-3px;}
+
 .sports .choices {
   display:grid;
   grid-template-columns:1.25fr 1fr;
@@ -1514,7 +1523,6 @@ dialog:has(.paired) {
 }
 @media (max-width: 1050px) {
   .courts #keep span,
-  .courts #open span,
   .courts #settings span {
     display: none;
   }
@@ -1547,9 +1555,7 @@ dialog:has(.paired) {
   }
 }
 @media (max-width: 760px) {
-  .courts .sports article .art {
-    min-height: 140px;
-  }
+
   .courts .intro {
     margin-bottom: 16px;
   }
@@ -1617,9 +1623,6 @@ dialog:has(.paired) {
     font-size: 12px;
     padding-inline: 4px;
   }
-  .courts #open {
-    margin-left: 0;
-  }
 }
 
 body.inside:has(#desks iframe[data-watching]:not([hidden])) > :is(header, #notice) {
@@ -1630,31 +1633,30 @@ body.inside:has(#desks iframe[data-watching]:not([hidden])) > :is(header, #notic
   height:100dvh;
   background:#050c10;
 }
-.watch-launch, .watch-intro strong, .watch-clips {
+#home .intro {flex-wrap:wrap; gap:6px; margin-bottom:10px;}
+#home h1 {font-size:clamp(24px,3vw,34px);}
+.shortcuts {display:flex; gap:6px;}
+.shortcuts button {background:#fff; border:1px solid #c6d3d8; min-height:44px; color:#234451;}
+.shortcuts button:hover {background:#e3f3ed;}
+#library, #examples {scroll-margin-top:18px;}
+.watch-guide {line-height:1.55; color:#49606e; font-size:14px; margin-bottom:18px;}
+.watch-guide p:first-child {color:var(--ink); font-size:16px; margin-bottom:3px;}
+.watch-guide strong {color:var(--green);}
+.watch-launch, .watch-clips {
   display:flex;
   align-items:center;
+  flex-wrap:wrap;
   gap:9px;
 }
 .watch-launch {
   background:linear-gradient(108deg,#123338,#13283a 62%);
   color:#fff;
   border-radius:15px;
-  justify-content:space-between;
   gap:16px;
-  margin-bottom:18px;
+  margin-top:18px;
   padding:16px 20px;
-  flex-wrap:wrap;
 }
-.watch-intro strong {color:#b3fadc; font-size:17px;}
-.watch-intro svg {width:24px;height:24px;}
-.watch-intro p {font-size:14px; color:#deebf2; margin:5px 0 0;}
-#watchLive {
-  display:inline-flex; align-items:center; gap:9px; min-height:33px; margin-top:10px;
-  background:#b3fadc; color:#0c4137; font-size:13px; font-weight:720; border:0;
-  border-radius:8px; padding:6px 10px;
-}
-#watchLive svg {width:16px; height:16px;}
-#watchLive:is(:hover,:focus-visible) {background:#e1fdf2;}
+.watch-launch h2 {color:#b3fadc; font-size:18px;}
 .live-guide {font-weight:650;}
 .watch-clips {min-width:0; flex:1; flex-wrap:wrap; justify-content:flex-end;}
 .watch-clips button {
@@ -1687,17 +1689,17 @@ body.inside:has(#desks iframe[data-watching]:not([hidden])) > :is(header, #notic
 }
 @media(max-width:605px) {
   .watch-launch {padding:14px;}
-  .watch-intro p {font-size:13px;}
+  .watch-guide, .watch-guide p:first-child {font-size:14px;}
   .watch-clips {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
-  .watch-clips button {font-size:13px; min-width:0; padding:8px 10px;}
+  .watch-clips button {font-size:13px; min-width:0; padding:8px; white-space:normal; justify-content:flex-start;}
 }
 
 /* Watching comes first and looks the same on every card. */
 .watch-start {
   display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:8px;
-  padding:13px 15px 6px;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:6px;
+  padding:12px 12px 4px;
 }
 .watch-start button[data-watch] {
   display:flex;
@@ -1716,10 +1718,34 @@ body.inside:has(#desks iframe[data-watching]:not([hidden])) > :is(header, #notic
 .watch-start button[data-watch]:hover {background:#1b5963;}
 .watch-start button[data-watch] svg {width:17px; height:17px; color:#8ff0d1;}
 .watch-start button[data-watch] small {flex:1 0 100%; font-size:12px; font-weight:560; line-height:1.35; color:#ffdc9b;}
-.watch-start button.blocked {background:#40525b; color:#eef3f5;}
+.watch-start button[data-watch$=":file"] {
+  color:#16444c;
+  background:white;
+  border:1px solid #8da7ad;
+}
+.watch-start button[data-watch$=":file"] svg {color:inherit;}
+.watch-start button[data-watch$=":file"]:hover {background:#e8f5f2;}
+.watch-start button[data-watch].blocked {background:#40525b; color:#eef3f5;}
+.watch-start button[data-watch].blocked:hover {background:#31454f;}
+@media(max-width:760px) {
+  #home .sports article .art {height:68px;}
+  .sports .sport span {display:none;}
+  .sports .sport h2 {margin:0; font-size:23px;}
+  .sports .sport {display:flex; align-items:center; gap:14px; left:4%;}
+  .sports .sport p {font-size:12px; text-shadow:0 1px 3px #102a37;}
+  .sports .art img {width:44%; object-fit:cover;}
+  .watch-start {padding:8px 8px 2px; gap:4px;}
+  .watch-start button[data-watch] {font-size:14px; padding:6px; gap:4px;}
+  .shortcuts button {font-size:13px; padding:6px 9px;}
+}
+@media(max-width:410px) {
+  #home h1 {font-size:20px;}
+  .shortcuts button svg {display:none;}
+  .watch-start button[data-watch] svg {display:none;}
+}
 .watch-start .card-more {
   grid-column:1/-1;
-  min-height:36px;
+  min-height:40px;
   color:#4d6472;
   font-size:13px;
   font-weight:620;
