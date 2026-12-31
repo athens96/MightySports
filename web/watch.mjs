@@ -992,12 +992,12 @@ export function createWatch({
   const focusPlayers = playerFocus($('Feet'))
   let pointed = null
   const pointing = () => (pointed?.shown ? pointed : null)
-  const radar = watchRadar(win, $('Canvas'), () => mini.camera === 'follow', pointing)
+  const radar = watchRadar(win, $('Canvas'), () => mini.camera === 'follow', pointing, () => mini.automatic)
   const mini = miniControls($, text, sport, () => {
     radar(null, false)
     updateMap()
     dock()
-  })
+  }, sport === 'baseball' && miniature ? 'follow' : 'flat')
   const liveMapTitle = $('Canvas').getAttribute('aria-label')
   let lastMap,
     comparing = false
@@ -2570,7 +2570,7 @@ export function createWatch({
       : cropped
         ? '화면 기준 근접'
         : fallback
-          ? '좌표 확인 중 · 2D'
+          ? sport === 'baseball' ? (shownBoard?.relative ? '상대 위치 추정 · 2D' : '야구장 · 2D') : '좌표 확인 중 · 2D'
           : liveMapTitle
     if ($('Canvas').getAttribute('aria-label') !== title) $('Canvas').setAttribute('aria-label', title)
     displayDirection('MapDirection', !map.hidden && !hold ? cue : null, focus || 'H', true)

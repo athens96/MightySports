@@ -2,9 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { foot, web, read, moduleAt } from './fixtures.mjs'
-import { mapFlow, watchRadar } from '../web/watch-map.mjs'
+import { mapFlow, watchRadar, pitchFraming } from '../web/watch-map.mjs'
 import { playerMotion } from '../web/watch-motion.mjs'
 import { CourtHistory } from '../web/court-analysis.mjs'
+import { viewAt, liveCourtMap } from '../web/court-render.mjs'
 import { courtWatch } from '../web/court-watch.mjs'
 import { readCourt } from '../web/court-schema.mjs'
 
@@ -201,13 +202,28 @@ test('농구·테니스 실제 코트 좌표에서 이동을 읽고 야구 투�
     const record = readCourt(json(web, file)),
       history = new CourtHistory(record),
       advance = mapFlow()
-    let count = 0
+    const canvas = createCanvas(456, 296),
+      ctx = canvas.getContext('2d')
+    const paint = watchRadar({ performance: { now: () => 0 } }, canvas)
+    const stroke = ctx.stroke.bind(ctx)
+    let count = 0,
+      painted = 0,
+      drew = false
+    ctx.stroke = () => {
+      if (ctx.strokeStyle === '#ffffffb0') drew = true
+      stroke()
+    }
     for (const f of history.frames) {
       const cue = courtWatch(history, f.t, '')
       if (advance(cue)?.runs.length) count++
+      const display = liveCourtMap(cue, viewAt(history, f.t, { playing: true, playback: true, smooth: true }))
+      drew = false
+      paint(display ? { ...cue, board: display } : null, false)
+      if (drew) painted++
     }
     assert.ok(count > history.frames.length * 0.4)
-    console.log({ file, frames: history.frames.length, count })
+    assert.ok(painted > history.frames.length * 0.4)
+    console.log({ file, frames: history.frames.length, count, painted })
   }
   const advance = mapFlow()
   for (let i = 0; i < 5; i++) assert.equal(advance({ ...picture(i), sport: 'baseball' }), undefined)
@@ -235,4 +251,73 @@ test('보정 전 한 명만 보여도 현재 프레임만 사용하며 낮은 �
   assert.match(paint(), /화면 위치/)
   first.state = 'close'
   assert.equal(paint(), null)
+})
+
+test('킥 3.1초 자동 확대는 선수와 공을 모두 담고 화면 이동·시점 선택·정지 판독을 구분한다', () => {
+  const r = json(foot, 'kick.json'),
+    ed = empty(),
+    read = soccerReader(),
+    frame = pitchFraming()
+  let prior,
+    seen = 0
+  for (const f of r.frames) {
+    const c = read(r, ed, f.t, ''),
+      b = c.board,
+      area = frame(c)
+    if (f.t < 1.3 || f.t > 3.5) continue
+    assert.ok(area?.scale > 1.5 && area.scale <= 2.15)
+    if (prior) assert.ok(Math.abs(prior.scale - area.scale) < 0.08)
+    prior = area
+    for (const [x, y] of [b.ball, ...b.players.map((p) => p.xy)]) {
+      assert.ok(x >= area.left && x <= area.left + 105 / area.scale)
+      assert.ok(y >= area.top && y <= area.top + 68 / area.scale)
+    }
+    seen++
+    if (f.t !== 3.1) continue
+    const live = liveSoccerMap(r, ed, f.t, c)
+    assert.deepEqual(live.ball, b.ball)
+    assert.deepEqual(live.trail, [])
+    const canvas = createCanvas(456, 296),
+      ctx = canvas.getContext('2d')
+    const scale = ctx.scale.bind(ctx)
+    let zoom,
+      auto = true,
+      reduce = false
+    ctx.scale = (x, y) => {
+      if (x > 1) zoom = x
+      scale(x, y)
+    }
+    const paint = watchRadar(
+      { performance: { now: () => 0 }, matchMedia: () => ({ matches: reduce }) },
+      canvas,
+      () => false,
+      () => null,
+      () => auto
+    )
+    paint({ ...c, board: live }, false)
+    assert.ok(zoom > 6)
+    paint(c, false, true)
+    assert.ok(zoom < 4)
+    reduce = true
+    paint(c, false)
+    assert.ok(zoom < 4)
+    reduce = false
+    auto = false
+    paint(c, false)
+    assert.ok(zoom < 4)
+    for (const patch of [
+      { screen: true },
+      { relative: true },
+      { players: b.players.slice(0, 3) },
+      { ball: [90, 44] },
+      { time: 5 }
+    ]) {
+      assert.equal(pitchFraming()({ ...c, board: { ...b, ...patch } }), null)
+    }
+    const reset = pitchFraming()
+    assert.ok(reset(c))
+    assert.equal(reset({ ...c, scene: 10, board: { ...b, ball: null } }), null)
+    console.log({ time: f.t, scale: area.scale, players: b.players.length, ball: b.ball })
+  }
+  assert.equal(seen, 23)
 })

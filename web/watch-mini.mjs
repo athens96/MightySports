@@ -193,24 +193,32 @@ export function liveBrief($, text, visible, cue, sport, level, end, { read = tac
   text('BriefAngle', view.next || '')
 }
 
-export function miniControls($, text, sport, refresh) {
+export function miniControls($, text, sport, refresh, initial = 'flat') {
   const frame = $('Mini'),
     views = $('Views'),
     map = $('Map')
   const buttons = [...views.querySelectorAll('button')]
-  let camera = 'flat'
+  let camera = initial
+  let automatic = sport === 'soccer'
+  const flat = buttons.find(b => b.dataset.watchView === 'flat')
+  const title = flat.title
+  if (automatic) flat.title = '한쪽에 모이면 자동 확대 · 눌러서 경기장 전체 보기'
+  for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.watchView === camera))
   $('Empty').innerHTML = outlines[sport] || ''
   frame.dataset.camera = camera
   for (const button of buttons)
     button.onclick = () => {
       const mode = button.dataset.watchView
-      if (mode === camera) return
+      if (mode === camera && !automatic) return
+      flat.title = title
+      automatic = false
       camera = mode
       frame.dataset.camera = mode
       for (const b of buttons) b.setAttribute('aria-pressed', String(b === button))
       refresh()
     }
   return {
+    get automatic() { return automatic },
     get camera() {
       return camera
     },

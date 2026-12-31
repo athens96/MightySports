@@ -211,8 +211,15 @@ export function liveSoccerMap(r, ed, t, cue) {
     ballEstimated = !!(q?.held || q?.bridged)
     ballOpacity = q?.alpha
     ball = board.ball || ballEstimated ? (q?.point ?? null) : null
+    // At a fast kick the smoother can discard the entire segment. Keep
+    // the current confirmed point alone, never the line across the jump.
+    if (!q && board.measured && board.ball && !frame.ballReviewed && !ed.balls?.[frame.t] &&
+        frame.b[2] >= .2 && ['expert','zoom'].includes(frame.b[3]) &&
+        board.ball.every((v,i) => v === frame.b[4+i] && v >= 0 && v <= board.size[i])) {
+      ball = board.ball
+    }
     // A bridge may fade a dot, but must not look like an observed flight.
-    if (ball) trail = q.trace.slice(q.trace.findLastIndex(part => part.inferred) + 1).flatMap(part => part.path)
+    if (ball && q) trail = q.trace.slice(q.trace.findLastIndex(part => part.inferred) + 1).flatMap(part => part.path)
   }
   const people = board.players.map((p) => moved.get(p.id) ?? p)
   const players = visibleRoster([...people, ...extra], board.players, screen ? 10 : 11)

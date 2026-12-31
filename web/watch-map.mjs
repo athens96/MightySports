@@ -97,7 +97,12 @@ export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,ar
     ctx.stroke()
   }
   if(sport==='soccer' && !board.screen && (area || flow)) {
-    ctx.fillStyle='#a4fff409'
+    if (flow || area?.live) {
+      ctx.fillStyle='#16543f'
+      ctx.fillRect(0,0,w,h)
+      ctx.strokeStyle='#def8e5ac'
+    }
+    ctx.fillStyle=flow || area?.live ? '#a4fff414' : '#a4fff409'
     for(let i=0;i<10;i+=2)ctx.fillRect(i*w/10,0,w/10,h)
   }
   if (sport !== 'baseball') {
@@ -318,7 +323,15 @@ export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,ar
       ctx.restore()
       continue
     }
-    circle(...p.xy, size / k, color)
+    if (sport==='soccer' && !board.screen && (flow || area?.live)) {
+      ctx.save()
+      ctx.shadowColor='#08251ebb'
+      ctx.shadowOffsetY=2
+      ctx.strokeStyle='#effff0'
+      ctx.lineWidth=1.65/k
+      circle(...p.xy, size / k, color)
+      ctx.restore()
+    } else circle(...p.xy, size / k, color)
     if(annotate && (board.band?.players?.includes(p.id) || board.pins?.some(q=>q.id===p.id && q.kind==='movement'))) {
       ctx.strokeStyle='#9afdb5'
       circle(...p.xy,(size+4)/k)
@@ -346,6 +359,11 @@ export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,ar
     circle(...chosen.xy,16/k)
   }
   if (valid(board.ball)) {
+    if (area?.live && !board.ballEstimated) {
+      ctx.strokeStyle='#fff49d'
+      ctx.lineWidth=2.5/k
+      circle(...board.ball,9/k,'#28351f')
+    }
     ctx.lineWidth = 3 / k
     ctx.strokeStyle = '#151f25'
     if(board.ballOpacity!=null)ctx.globalAlpha=.8*board.ballOpacity
@@ -584,13 +602,74 @@ export function mapFlow() {
   }
 }
 
-export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null) {
+// Keep the touchlines in their original coordinate system. A tight shot is
+// useful only when both teams are present on one end of a registered pitch.
+export function pitchFraming() {
+  let last, area
+  function reset() {
+    last = area = null
+    return null
+  }
+  return function frame(cue) {
+    const b = cue?.board
+    if (cue?.sport !== 'soccer' || !b || b.screen || b.relative || b.fromProjection ||
+        b.size[0] !== 105 || b.size[1] !== 68 || cue.scene == null || cue.gapped ||
+        cue.obscured || cue.leadIn || cue.delayed || b.time > cue.t + .00001 ||
+        !Number.isFinite(cue.t) || !Number.isFinite(b.time) || cue.t - b.time > .34) return reset()
+    const continuing = last && sameCamera(last, cue) && cue.t >= last.t &&
+      cue.t - last.t <= .34 && (frameGap(last, cue) || b.time === last.board.time)
+    const active = continuing && area?.live
+    const wide = () => {
+      last = cue
+      area = {scale:1, left:0, top:0}
+      return null
+    }
+    const inside = p => pointOK(p) && p.every((v,i) => v >= 0 && v <= b.size[i])
+    const players = b.players.filter(p => !p.outside && !p.estimated && inside(p.xy))
+    const stable = players.filter(p => !p.unstable && !p.corrected && p.side && p.side !== '?')
+    if (stable.length < (active ? 4 : 6) || new Set(stable.map(p => p.side)).size < 2) return wide()
+    const points = players.map(p => p.xy)
+    if (!active && (!inside(b.ball) || b.ballEstimated || b.measured === false)) return wide()
+    if (inside(b.ball)) points.push(b.ball)
+    for (const path of [b.option, ...(b.moves || []), ...(b.passes || []), ...(b.lines || [])])
+      if (path) points.push(...path.filter(inside))
+    const xs = points.map(p => p[0]), ys = points.map(p => p[1])
+    const left = Math.min(...xs), right = Math.max(...xs)
+    const top = Math.min(...ys), bottom = Math.max(...ys)
+    const edge = active ? 52 : 46
+    if (right > edge && left < 105 - edge) return wide()
+    const fit = (margin) => Math.min(105 / (right - left + margin), 68 / (bottom - top + margin))
+    const target = Math.min(2.15, fit(7))
+    if (target < (active ? 1.08 : 1.24)) return wide()
+    const dt = continuing ? b.time - last.board.time : 0
+    // A dead zone keeps tiny changes to the bounding box from pumping
+    // the zoom. Widen immediately if an observed point would leave frame.
+    const ease = (old, value, tolerance) => !continuing ? value :
+      Math.abs(value - old) < tolerance ? old : old + (value - old) * (1 - Math.exp(-dt / .38))
+    const scale = Math.min(fit(2), ease(area?.scale, target, .045))
+    if (scale <= 1) return wide()
+    const offset = (span, lo, hi, previous) => {
+      const width = span / scale
+      const ideal = Math.max(0, Math.min(span - width, (lo + hi - width) / 2))
+      const lower = Math.min(span - width, Math.max(0, hi + 1 - width))
+      const upper = Math.max(0, Math.min(span - width, lo - 1))
+      return Math.min(upper, Math.max(lower, ease(previous, ideal, 1)))
+    }
+    area = {live:true, scale, left:offset(105, left, right, area?.left), top:offset(68, top, bottom, area?.top)}
+    last = cue
+    return area
+  }
+}
+
+export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automatic=()=>true) {
+  const frame=pitchFraming()
+  let crop=null
   const advance=mapFlow()
   let shown=null, flow, close=false
   const draw = (cue, highlight=false) => {
     shown={cue,highlight,id:pointed()?.id}
     drawWatchMap(canvas, cue, {
-      flow, highlight, area: close ? screenCrop(cue.board) : null, pointed: highlight ? null : pointed()
+      flow, highlight, area: close ? screenCrop(cue.board) : crop, pointed: highlight ? null : pointed()
     })
   }
   let prior=null, previousAt, scheduled=null, fixed=false
@@ -620,6 +699,7 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null) {
     if (!cue?.board) {
       rows=[]
       flow=advance(null)
+      crop=frame(null)
       shown=null
       previousAt=undefined
       return
@@ -631,7 +711,12 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null) {
     previousAt=at
     const reduced=win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     const measured=cue.board.observedBoard
-    if (elapsed>1150) advance(null)
+    if (elapsed>1150) {
+      advance(null)
+      frame(null)
+    }
+    const source=measured ? {...cue,board:measured} : cue
+    crop=frame(!highlight && !close && !reduced && automatic() ? source : null)
     flow=advance(highlight ? null : measured ? {...cue,board:measured} : running ? cue : null)
     const row=observation(cue)
     if(!running || reduced || !delta || elapsed>1150)rows=[]

@@ -3167,7 +3167,8 @@ test('실시간 테니스는 요청하면 보정 전에도 공을 강조하고 �
     videoWidth: 1280,
     videoHeight: 720
   }
-  const { watch, cue, $ } = mounted(t, { sport: 'tennis', image: () => ({ node }) })
+  const { watch, cue, $, window } = mounted(t, { sport: 'tennis', image: () => ({ node }) })
+  window.HTMLCanvasElement.prototype.getContext = () => null
   $('watchBroadcast').getBoundingClientRect = () => ({ left: 10, top: 10, width: 900, height: 600 })
   const button = $('watchBallToggle'),
     halo = $('watchBall')

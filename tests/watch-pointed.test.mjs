@@ -194,6 +194,8 @@ test('해설이 한 선수를 짚으면 네 종목 미니 전술판에 같은 �
   const looks = []
   for (const [sport, { cue, line, at }] of Object.entries(cases)) {
     const { $, show } = open(t, sport)
+    // onPark checks the overhead diamond projection.
+    if (sport === 'baseball') camera($, 'flat')
     for (const time of [3, 3.1, 3.2, 3.3]) {
       const now = cue(time)
       const rings = show(now)
@@ -564,4 +566,29 @@ test('축구와 야구 예시는 2D·3D·근접에서 해설이 짚은 선수를
       $('box').close()
       await waitFor(() => !$('box').open)
     }
+})
+
+test('야구 연습 경기에서 기본 근접은 타석을 담고 직접 고른 시점은 다음 장면에서도 유지한다', async (t) => {
+  const { diamondWatch } = await moduleAt(bb, 'diamond-watch.mjs')
+  const record = json(bb, '../../docs/broadcast/practice.json')
+  const reader = diamondWatch({ ...record, practice: true, actions: record.analysis.vision.events })
+  let rendered
+  const { $, show } = mounted(t, 'baseball', {
+    miniature(canvas, mode, { t, pointed }) {
+      const frame = reader.frame(t, true)
+      const caption = watchPark(canvas, mode, frame, pointed)
+      if (caption) rendered = { mode, t, ball: frame.ball.length }
+      return caption
+    }
+  })
+  show(reader(4.3, ''))
+  assert.equal(rendered.mode, 'follow')
+  assert.ok(rendered.ball)
+  assert.equal($('watchViews').querySelector('[aria-pressed=true]').dataset.watchView, 'follow')
+  camera($, 'flat')
+  show(reader(6, ''))
+  assert.deepEqual(rendered, { mode: 'flat', t: 6, ball: 0 })
+  camera($, 'tilt')
+  show(reader(6.5, ''))
+  assert.equal(rendered.mode, 'tilt')
 })
