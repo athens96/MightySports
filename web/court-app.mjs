@@ -10,7 +10,7 @@ import { putDesign, reviewDesigns, setTeamPlan } from './court-plan.mjs'
 import { chart, courtPlayback, liveCourtMap, renderCourt, renderOriginal, ringPlayer, mapClick, nearestDot, viewAt } from './court-render.mjs'
 import { renderEvents, renderPanel } from './court-panel.mjs'
 import { findScene, openScene, recordingFor } from './court-scenes.mjs'
-import { courtDemo } from './court-demos.mjs'
+import { courtDemo, trainingRest, endTraining } from './court-demos.mjs'
 import { decisionTime } from './court-hoops.mjs'
 import { clamp, percent } from './court-math.mjs'
 import { sourceControls } from './court-input.mjs'
@@ -208,6 +208,7 @@ export function mountCourt(doc, options = {}) {
       },
     motion: (c) => courtMotion(s.history, c),
     miniature(canvas, mode, { t, playing, smooth, cue, pointed, drawTactics, replay, reviewCamera, focus }) {
+      if (!replay && trainingRest(s.history, t)) return null
       const analyzing = Boolean(s.job)
       const motion = playing ? smooth : smoothing()
       const continuous = motion && !replay && !doc.hidden
@@ -457,10 +458,11 @@ export function mountCourt(doc, options = {}) {
     const live = !e && s.panel === 'tactics' ? s.report?.events.at(-1) : null
     const event = e || (live && s.time - live.known < 1.4 ? live : null)
     const at = videoTime()
+    const rest = trainingRest(s.history, at)
     const smooth = smoothing()
     const moving = s.playing || Boolean(s.job && !s.job.paused)
     $('motionLegend').hidden = !smooth
-    visual = renderCourt(court, s.history, watch.active ? at : s.time, {
+    visual = renderCourt(court, s.history, rest?.still ?? (watch.active ? at : s.time), {
       ...desk.view(),
       design:
         !watch.active && !s.compare && s.layers.guide && s.history.record.designs?.length
@@ -472,8 +474,8 @@ export function mountCourt(doc, options = {}) {
               collecting: !!s.job
             }).find((row) => at <= row.end + 1e-7 && ['open', 'ready', 'short'].includes(row.status))
           : null,
-      priorCamera: moving && smooth ? visual?.chart : null,
-      playing: moving,
+      priorCamera: moving && smooth && !rest ? visual?.chart : null,
+      playing: moving && !rest,
       playback: true,
       analyzing: Boolean(s.job),
       previous: moving && smooth ? s.job?.preview : null,
@@ -503,6 +505,7 @@ export function mountCourt(doc, options = {}) {
     if($('ballLegend').textContent!==legend)write('ballLegend',legend)
     const liveTennis = Boolean(!basket && sharing() && s.job && !s.hideVideo)
     watch.update(at, commentary, {
+      force: !!rest,
       smooth,
       courtFrame: visual?.frame,
       courtSample: !s.job && smooth ? observed : null,
@@ -576,8 +579,9 @@ export function mountCourt(doc, options = {}) {
       ignored: ['검토 제외', '이 구간은 집계에서 제외됩니다.'],
       empty: ['표본 대기', '분석한 첫 장면을 기다립니다.']
     }[r.now.status]
-    write('phase', status?.[0] || r.context.label)
-    write('phaseCaption', status?.[1] || r.context.why)
+    const rest = trainingRest(s.history, s.time)
+    write('phase', rest ? '훈련 휴식' : status?.[0] || r.context.label)
+    write('phaseCaption', rest ? '' : status?.[1] || r.context.why)
     write(
       'sampleBadge',
       r.now.players.length +
@@ -694,6 +698,7 @@ export function mountCourt(doc, options = {}) {
     pause()
     resetMini()
     watch.reset()
+    endTraining(s.history.record)
     s.history = new CourtHistory(s.history.record)
     s.pick = null
     if (!key) clearPick()
@@ -1135,6 +1140,7 @@ export function mountCourt(doc, options = {}) {
   })
   async function open({
     view = 'demo',
+    miniGame = false,
     id,
     file,
     t,
@@ -1210,7 +1216,8 @@ export function mountCourt(doc, options = {}) {
       const d =
         view === 'record'
           ? readCourt(data ?? (await file.text()))
-          : courtDemo(sport, match === 'doubles' ? 'doubles' : 'singles')
+          : courtDemo(sport, match === 'doubles' ? 'doubles' : 'singles', { miniGame })
+      if (view === 'record') endTraining(d)
       if (d.sport !== sport)
         throw Error('기록의 종목이 다릅니다. ' + courtShapes[d.sport].label + '에서 열어 주세요.')
       if (key !== session || active()) return
@@ -1305,6 +1312,7 @@ export function mountCourt(doc, options = {}) {
       try {
         const duration = await reader.file(file)
         if (duration < end() - 0.2) throw Error('영상 길이가 기록보다 짧습니다. 원본 파일과 시각을 확인하세요.')
+        endTraining(s.history.record)
         s.hideVideo = false
         tip('같은 시각에 맞춰 원본을 연결했습니다. 영상의 출처와 장면이 일치하는지 확인하세요.')
       } catch (err) {
@@ -1533,7 +1541,7 @@ export function mountCourt(doc, options = {}) {
         ? { view: 'scene', id: options.scene, t: options.t }
         : options.data
           ? { view: 'record', data: options.data, t: options.t }
-          : { view: 'demo', t: options.t, match: options.match }
+          : { view: 'demo', t: options.t, match: options.match, miniGame: options.miniGame }
   )
   ready.catch(fail)
   return { ready, open, active, sharing, pause, snapshot, stopSharing, dispose,

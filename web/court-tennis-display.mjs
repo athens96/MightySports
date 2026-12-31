@@ -1,5 +1,6 @@
 // Stage directions for court-demos.mjs only. No positions, inferred bounces,
 // event lookup or sampling ahead. The display height never enters the record.
+import { drillOffset } from './court-demos.mjs'
 import { clamp, located } from './court-math.mjs'
 
 const drills = [
@@ -20,7 +21,8 @@ export const tennisScale = (mini) => (mini ? 1.39 : 1)
 export function tennisDisplay(history, view, mini, still) {
   const { frame, time } = view
   const { ball, scene } = frame
-  const times = drills[scene - 1]
+  const offset = drillOffset(history.record, scene)
+  const times = offset ? drills[scene - 1]?.map(t => t + offset) : drills[scene - 1]
   if (
     history.record.source !== 'demo' ||
     history.record.sport !== 'tennis' ||
@@ -35,8 +37,8 @@ export function tennisDisplay(history, view, mini, still) {
     ball.estimated ||
     ball.corrected ||
     ball.unstable ||
-    time < (scene - 1) * 12 ||
-    time >= scene * 12 ||
+    time < (scene - 1) * 12 + offset ||
+    time >= scene * 12 + offset ||
     frame.t > time + 1e-7 ||
     time - frame.t > 0.055
   )

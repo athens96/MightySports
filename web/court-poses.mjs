@@ -1,5 +1,6 @@
 // Poses are local to the player rig. They never move a track or create a ball.
 // Read only the contiguous, already observed part of the current scene.
+import { drillOffset } from './court-demos.mjs'
 import { tennisDisplay } from './court-tennis-display.mjs'
 import { clamp, connected, dist, located, one } from './court-math.mjs'
 
@@ -29,10 +30,11 @@ const dribblePress = (t, still) => (still ? 0.5 : 0.5 - 0.47 * Math.cos(t * Math
 export const basketballScale = (mini) => (mini ? 1.24 : 1.05)
 const shotJump = (u, still) => (still ? 0 : 0.34 * Math.sin(Math.PI * u))
 
-function drillBall(view, mini, still) {
+function drillBall(view, mini, still, offset) {
   const scale = basketballScale(mini)
   const high = mini ? 2.49 : 2.25
-  const { frame: f, time: t } = view
+  const f = view.frame
+  const t = view.time - offset
   if (![1, 2, 3].includes(f.scene)) return
   const b = f.ball
   const actor = one(f, f.contact?.id)
@@ -76,7 +78,7 @@ function drillBall(view, mini, still) {
       // A chest pass starts in a neutral stance. Only turn the offset
       // toward the receiving hands once the ball is in flight.
       const point = place(0, 0.6 * (1 - u), z, { gather: 1 })
-      point.trailStart = a
+      point.trailStart = a + offset
       point.x -= 0.69 * scale * Math.cos(angle) * u
       point.y -= 0.69 * scale * Math.sin(angle) * u
       return point
@@ -132,7 +134,7 @@ export function basketballDisplay(history, view, mini, still) {
   }
   if (b.estimated || b.corrected || b.unstable) return
   if (history.record.source === 'demo' && b.source === 'synthetic' && !f.untouched && b.z == null)
-    return drillBall(view, mini, still)
+    return drillBall(view, mini, still, drillOffset(history.record, f.scene))
 }
 
 function recent(frames, index, time, player) {

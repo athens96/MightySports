@@ -75,6 +75,7 @@ export function parseRoute(hash) {
       ...watch,
       ...board,
       ...(t && Number.isFinite(+t) && +t >= 0 ? { t: +t } : {}),
+      ...(view === 'demo' && watch.watch && params.get('training') === '1' ? { miniGame: true } : {}),
       ...(sport === 'basketball' && view==='video' && params.get('angle')==='top' ? {angle:'top'} : {}),
       ...(sport === 'tennis' && params.get('match') === 'doubles' ? { match: 'doubles' } : {}),
       ...(team === 'A' || team === 'B' ? { team } : {})

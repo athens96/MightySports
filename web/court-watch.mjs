@@ -1,3 +1,4 @@
+import { trainingRest } from './court-demos.mjs'
 import { courtShapes, currentFrame, isTennisDetection } from './court-schema.mjs'
 import { connected, dist, located, meter, movement, nearest, one, percent, team, onScreen, imagePoint, screenTrail } from './court-math.mjs'
 import { basketContext, optionReason } from './court-hoops.mjs'
@@ -934,6 +935,10 @@ export function courtWatch(history, t, focus, checked = false) {
   const sides = ['A','B'].map((id,i) => ({ id, name: teams[i], color: courtShapes[sport].colors[i] }))
   const base = { t, sport, sides }
   if (!now) return {...base, wait:statusText.empty}
+  const rest = trainingRest(history, t)
+  if (rest && rest.index === index)
+    return { ...base, scene: now.scene, wait: '훈련 휴식',
+      ...(!checked && { reviewBreak: 'rest/' + now.scene, reviewAt: rest.at }) }
   if (t - now.t > Math.max(.35, 1.6 / (config.fps || record.fps || 10))) return { ...base, wait: '새 장면 대기' }
   if (now.status === 'unmapped') {
     const players = now.players.filter(onScreen)

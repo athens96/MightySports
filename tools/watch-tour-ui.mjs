@@ -60,7 +60,8 @@ function choose(game) {
   }
   if (court) {
     host.replaceChildren($('tourCourt').content.cloneNode(true))
-    const app=mountCourt(document,{sport,match,t:at,offline:true,scene:game.scene})
+    const miniGame = !game.scene && ['basketball','tennis','doubles'].includes(id)
+    const app=mountCourt(document,{sport,match,t:at,offline:true,scene:game.scene,miniGame})
     session={close:app.dispose,watch:()=>app.watch(true,true)}
     app.ready.then(()=>{
       if(session?.close===app.dispose)$('tourWatch').disabled=false

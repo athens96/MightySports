@@ -347,7 +347,35 @@ const setup = (sport, match) => ({
   anchors: [],
   colors: []
 })
-export function courtDemo(sport, match = 'singles') {
+// Only this in-memory drill may announce a rest. A saved game can retain
+// its sample times and choreography, but never the authority to start a review.
+const training = new WeakMap()
+const restSeconds = 4
+export function trainingRest(history, t) {
+  const { record, frames } = history
+  const rest = training.get(record)
+  if (!rest || t < rest.at || t >= rest.at + restSeconds) return
+  const f = frames[rest.index]
+  if (record.source !== 'demo' || record.duration !== 24 + restSeconds ||
+      JSON.stringify(record.edits) !== rest.edits || f?.status !== 'play' ||
+      f.scene !== 1 || f.t !== rest.still || !f.ball || f.ball.source !== 'synthetic' ||
+      f.gapped || f.obscured || f.ball.estimated || f.ball.corrected) return
+  return rest
+}
+
+export function endTraining(record) {
+  training.delete(record)
+}
+
+// The authored times in the rig refer to the 24-second drill. Also align
+// the rig when viewing a saved copy, independently of review eligibility.
+export function drillOffset(record, scene) {
+  const next = record.sport === 'basketball' ? 8 : 12
+  return scene > 1 && record.source === 'demo' && record.duration === 24 + restSeconds &&
+    record.frames?.[next * rate]?.t === next + restSeconds ? restSeconds : 0
+}
+
+export function courtDemo(sport, match = 'singles', { miniGame = false } = {}) {
   if (!Object.hasOwn(courtShapes, sport)) throw Error('지원하는 코트가 아닙니다.')
   const basketball = sport === 'basketball'
   const frames = []
@@ -369,7 +397,7 @@ export function courtDemo(sport, match = 'singles') {
         { type: 'stroke', t: 0.65, id: 'A1', serve: true },
         { type: 'stroke', t: 12.75, id: 'B1', serve: true }
       ]
-  return {
+  const record = {
     format: 'sports-vision.court',
     version: 1,
     sport,
@@ -382,4 +410,14 @@ export function courtDemo(sport, match = 'singles') {
     edits,
     notes: []
   }
+  if (miniGame) {
+    // Hold the last picture with the ball for four seconds. No extra
+    // samples enter the detector or contribute to possession statistics.
+    const at = basketball ? 7.15 : 10.9
+    const index = Math.round(at * rate) - 1
+    for (const row of [...frames, ...edits]) if (row.t >= at) row.t = round(row.t + restSeconds)
+    record.duration += restSeconds
+    training.set(record, Object.freeze({ at, index, still: frames[index].t, edits: JSON.stringify(edits) }))
+  }
+  return record
 }
