@@ -47,6 +47,180 @@ function gradient(c, a, b, ...colors) {
   colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color))
   return g
 }
+// The layout is fixed in court metres. Group seats by shade once per sport.
+// Each moving view needs just two projections per row, even in the wide shot.
+const terraces = new Map()
+function terraceLayout(sides) {
+  return sides.map(([x, y, a, d]) => {
+    const length = Math.hypot(a - x, d - y)
+    const rows = []
+    for (let j = 0; j < 12; j++) {
+      const pad = j * 0.8
+      const count = Math.round((length + 2 * pad) / 0.82)
+      const shades = [[], [], [], []]
+      if (j % 4 === 3) shades[0].push(0, 1)
+      else {
+        for (let i = 0; i < count; i++) {
+          if (i % 10 === 9) continue
+          const shade = (i * 7 + j * 13 + i * j) % 19
+          shades[shade < 2 ? 3 : shade < 5 ? 2 : shade < 13 ? 1 : 0].push((i + 0.1) / count, (i + 0.9) / count)
+        }
+      }
+      rows.push({ pad, z: 1.55 + j * 0.53, shades })
+    }
+    const lights = []
+    const count = Math.round(length / 4)
+    for (let i = 0; i < count; i++) lights.push((i + (i % 3 ? 0.11 : 0.42)) / count, (i + 0.89) / count)
+    return { x, y, a, d, middle: { x: (x + a) / 2, y: (y + d) / 2 }, rows, lights }
+  })
+}
+
+function stands(ctx, b, sides, borders, tennis) {
+  if (!terraces.has(b.sport)) terraces.set(b.sport, terraceLayout(sides))
+  const centre = b.depth({ x: b.w / 2, y: b.h / 2 })
+  const rows = []
+  const paint = tennis
+    ? ['#1e474e', '#39656b', '#537d7c', '#718677', '#96e4ce']
+    : ['#202f4d', '#37496d', '#506990', '#916055', '#ffb563']
+  for (const { x, y, a, d, middle, rows: tiers, lights } of terraces.get(b.sport)) {
+    // Determine the far stands by orientation, independent of the tracked player.
+    if (b.depth(middle) > centre + 1e-6) continue
+    const rim = (z, pad) => [borders(z, pad, x, y), borders(z, pad, a, d)]
+    const bottom = rim(0, 0)
+    if (Math.max(bottom[0].y, bottom[1].y) < 0) continue
+    const rear = rim(8, 10)
+    shape(ctx, [bottom[0], bottom[1], rear[1], rear[0]], tennis ? '#112f39' : '#101b32')
+    for (const { z, pad, shades } of tiers) {
+      const [p, q] = rim(z, pad)
+      if (Math.max(p.y, q.y) < -b.scale || Math.max(p.x, q.x) < -b.scale || Math.min(p.x, q.x) > b.width + b.scale)
+        continue
+      rows.push({ p, q, shades })
+    }
+    const [p, q] = rim(0.64, 0)
+    const top = rim(1.1, 0)
+    shape(ctx, [top[0], top[1], bottom[1], bottom[0]], tennis ? '#083734' : '#162a49')
+    shape(ctx, top, null, tennis ? '#488b83' : '#5687aa', b.scale * 0.07)
+    rows.push({ p, q, shades: { 4: lights } })
+  }
+  if (!rows.length) return
+  for (let k = 0; k < paint.length; k++) {
+    ctx.beginPath()
+    for (const { p, q, shades } of rows) {
+      const spans = shades[k]
+      if (!spans) continue
+      const dx = q.x - p.x,
+        dy = q.y - p.y
+      for (let i = 0; i < spans.length; i += 2) {
+        // Perspective-correct interpolation keeps each seat still during a pan.
+        const u = spans[i],
+          v = spans[i + 1]
+        const a = (p.k * u) / (q.k + (p.k - q.k) * u)
+        const d = (p.k * v) / (q.k + (p.k - q.k) * v)
+        const x = p.x + dx * a,
+          end = p.x + dx * d
+        if (Math.max(x, end) < -b.scale || Math.min(x, end) > b.width + b.scale) continue
+        ctx.moveTo(x, p.y + dy * a)
+        ctx.lineTo(end, p.y + dy * d)
+      }
+    }
+    if (!tennis && k === 4) {
+      ctx.lineWidth = b.scale * 0.42
+      ctx.strokeStyle = '#ff9c3826'
+      ctx.stroke()
+    }
+    ctx.lineWidth = Math.max(1, b.scale * (k === 4 ? 0.15 : 0.28))
+    ctx.strokeStyle = paint[k]
+    ctx.stroke()
+  }
+}
+
+// Staggered maple boards. Keep just the metre coordinates, never projected pixels.
+function boards(w, h) {
+  const tones = [[], []]
+  for (let i = 0; i < 36; i++) {
+    const y = (i * h) / 36
+    for (let j = -1; j * 3.8 < w; j++) {
+      const x = j * 3.8 + ((i * 1.47) % 3.8)
+      const tone = Math.sin((i + 2) * (j + 21))
+      if (Math.abs(tone) < 0.45 || x >= w || x + 3.8 <= 0) continue
+      const l = Math.max(0, x),
+        r = Math.min(w, x + 3.78),
+        end = y + h / 36
+      tones[tone > 0 ? 1 : 0].push({ x: l, y }, { x: r, y }, { x: r, y: end }, { x: l, y: end })
+    }
+  }
+  return tones
+}
+let maple
+function parquet(ctx, b) {
+  maple ??= boards(b.w, b.h)
+  for (const tone of maple) {
+    ctx.beginPath()
+    for (let i = 0; i < tone.length; i += 4) {
+      const a = b.project(tone[i]),
+        c = b.project(tone[i + 2])
+      const p = b.project(tone[i + 1]),
+        q = b.project(tone[i + 3])
+      if (
+        Math.max(a.x, p.x, c.x, q.x) < 0 ||
+        Math.min(a.x, p.x, c.x, q.x) > b.width ||
+        Math.max(a.y, p.y, c.y, q.y) < 0 ||
+        Math.min(a.y, p.y, c.y, q.y) > b.height
+      )
+        continue
+      ctx.moveTo(a.x, a.y)
+      ctx.lineTo(p.x, p.y)
+      ctx.lineTo(c.x, c.y)
+      ctx.lineTo(q.x, q.y)
+      ctx.closePath()
+    }
+    ctx.fillStyle = tone === maple[0] ? '#852c0710' : '#fffbd31b'
+    ctx.fill()
+  }
+}
+
+let markings
+function basketballLines(w, h) {
+  const arc = (pt, cx, r, a, d, n = 54) =>
+    sequence(n, (f) => {
+      const t = a + f * (d - a)
+      return pt(cx + r * Math.cos(t), r * Math.sin(t))
+    })
+  const middle = [
+    { x: w / 2, y: 0 },
+    { x: w / 2, y: h }
+  ]
+  const circle = arc((x, y) => ({ x, y: h / 2 + y }), w / 2, 1.8, 0, tau)
+  const limit = Math.asin(6.6 / 6.75)
+  const ends = [-1, 1].map((side) => {
+    const pt = (x, y) => ({ x: side < 0 ? x : w - x, y: h / 2 + y })
+    const key = [pt(0, -2.45), pt(5.8, -2.45), pt(5.8, 2.45), pt(0, 2.45)]
+    const lines = [
+      [pt(0, -6.6), ...arc(pt, 1.575, 6.75, -limit, limit), pt(0, 6.6)],
+      arc(pt, 1.575, 1.3, -tau / 4, tau / 4),
+      arc(pt, 5.8, 1.8, -tau / 4, tau / 4)
+    ]
+    const inner = arc(pt, 5.8, 1.8, tau / 4, tau * 0.75)
+    // Anchor the gaps to the free-throw circle instead of screen-space dash lengths.
+    const dashes = []
+    for (let i = 0; i < 12; i++) {
+      const start = tau / 4 + ((i + 0.2) * Math.PI) / 12
+      dashes.push(arc(pt, 5.8, 1.8, start, start + (0.6 * Math.PI) / 12, 2))
+    }
+    const ticks = []
+    for (const u of [1.75, 2.6, 3.45, 4.3, 5.15])
+      for (const sign of [1, -1]) ticks.push([pt(u, 2.45 * sign), pt(u, 2.63 * sign)])
+    return { key, lines, inner, dashes, ticks }
+  })
+  return { middle, circle, ends }
+}
+
+function surfaceColors(b, tennis) {
+  if (!b.playback) return tennis ? ['#22577d', '#3285b0', '#2c729b'] : ['#ca8e51', '#f3c78a', '#f4d09a', '#e5ad6d']
+  if (!tennis) return ['#c57d40', '#f9cf92', '#e9ab60', '#fad699', '#cd8648']
+  return b.real ? ['#173673', '#3267bf', '#234888'] : ['#185082', '#207cbc', '#18558e']
+}
+
 function surface(ctx, b) {
   const { w, h, scale, project } = b
   const tennis = b.sport === 'tennis'
@@ -60,80 +234,78 @@ function surface(ctx, b) {
     [w + mx, h + my, -mx, h + my],
     [-mx, h + my, -mx, -my]
   ]
-  const backdrop = gradient(ctx, { x: 0, y: 0 }, { x: 0, y: b.height }, '#071c29', '#14394b', '#081e2d')
+  const backdrop = b.playback
+    ? tennis
+      ? '#09242f'
+      : '#0d182b'
+    : gradient(ctx, { x: 0, y: 0 }, { x: 0, y: b.height }, '#071c29', '#14394b', '#081e2d')
   ctx.fillStyle = backdrop
   ctx.fillRect(0, 0, b.width, b.height)
   // Set the arena back from the playing surface. Only the outer stands
   // behind the play are visible, so a camera orbit never hides a baseline.
   const borders = (z, pad, x, y) => uv(x + Math.sign(x - w / 2) * pad, y + Math.sign(y - h / 2) * pad, z)
-  const visible = sides.filter(([x, y, a, d]) => b.depth({ x: (x + a) / 2, y: (y + d) / 2 }) < 0)
-  for (const [x, y, a, d] of visible) {
-    const rim = (z, pad) => [borders(z, pad, x, y), borders(z, pad, a, d)]
-    for (let j = 0; j < 14; j++) {
-      const top = rim(0.43 * j + 1.1, j * 0.66)
-      const rear = rim(0.43 * j + 1.6, (j + 1) * 0.66)
-      shape(ctx, [...top, ...rear.reverse()], j % 5 === 4 ? '#0d2632' : '#183746')
-      const k = scale * (0.145 + j * 0.001)
-      ctx.setLineDash([k * 2.6, k * 0.97])
-      shape(ctx, top, null, j % 3 === 2 ? '#285161' : '#244653', k * 1.64)
-      ctx.setLineDash([])
-      if (b.playback && j % 5 !== 4) {
-        // Staggered accents on the seat backs, stable under camera motion.
-        ctx.setLineDash([k * 1.75, k * (13 + (j % 4)), k * 2.3, k * (8 + (j % 3))])
-        shape(ctx, top, null, ['#4a787d', '#7e7267', '#406681'][j % 3], k * 1.4)
+  if (b.playback) stands(ctx, b, sides, borders, tennis)
+  else {
+    const visible = sides.filter(([x, y, a, d]) => b.depth({ x: (x + a) / 2, y: (y + d) / 2 }) < 0)
+    for (const [x, y, a, d] of visible) {
+      const rim = (z, pad) => [borders(z, pad, x, y), borders(z, pad, a, d)]
+      for (let j = 0; j < 14; j++) {
+        const top = rim(0.43 * j + 1.1, j * 0.66)
+        const rear = rim(0.43 * j + 1.6, (j + 1) * 0.66)
+        shape(ctx, [...top, ...rear.reverse()], j % 5 === 4 ? '#0d2632' : '#183746')
+        const k = scale * (0.145 + j * 0.001)
+        ctx.setLineDash([k * 2.6, k * 0.97])
+        shape(ctx, top, null, j % 3 === 2 ? '#285161' : '#244653', k * 1.64)
         ctx.setLineDash([])
+        if (j % 5 === 4) shape(ctx, rear, null, '#4d6b70', Math.max(1, scale * 0.04))
       }
-      if (j % 5 === 4) shape(ctx, rear, null, '#4d6b70', Math.max(1, scale * 0.04))
-    }
-    const top = rim(1.03, 0),
-      bottom = rim(0, 0)
-    shape(
-      ctx,
-      [...top, ...bottom.reverse()],
-      gradient(ctx, top[0], bottom[0], '#215666', '#0b2738'),
-      '#072233',
-      1.3
-    )
-    shape(ctx, top, null, '#72c4bd', scale * 0.045)
-    const n = Math.max(3, Math.round(Math.hypot(a - x, d - y) / 4.5))
-    const row = rim(0.52, 0)
-    for (let i = 0; i < n; i++) {
-      const u = (i + 0.17) / n,
-        v = (i + 0.84) / n
-      shape(ctx, [mid(...row, u), mid(...row, v)], null, i % 3 === 0 ? '#ffcc79' : '#86e2d5', scale * 0.103)
+      const top = rim(1.03, 0),
+        bottom = rim(0, 0)
+      shape(
+        ctx,
+        [...top, ...bottom.reverse()],
+        gradient(ctx, top[0], bottom[0], '#215666', '#0b2738'),
+        '#072233',
+        1.3
+      )
+      shape(ctx, top, null, '#72c4bd', scale * 0.045)
+      const n = Math.max(3, Math.round(Math.hypot(a - x, d - y) / 4.5))
+      const row = rim(0.52, 0)
+      for (let i = 0; i < n; i++) {
+        const u = (i + 0.17) / n,
+          v = (i + 0.84) / n
+        shape(ctx, [mid(...row, u), mid(...row, v)], null, i % 3 === 0 ? '#ffcc79' : '#86e2d5', scale * 0.103)
+      }
     }
   }
   shape(
     ctx,
     rect(-mx, -my, w + mx, h + my),
-    gradient(
-      ctx,
-      uv(0, 0),
-      uv(w, h),
-      ...(tennis ? ['#0a4e54', '#18736b', '#105452'] : ['#0b3d50', '#155464', '#0b3649'])
-    )
+    b.playback
+      ? tennis
+        ? '#12665b'
+        : '#213859'
+      : gradient(
+          ctx,
+          uv(0, 0),
+          uv(w, h),
+          ...(tennis ? ['#0a4e54', '#18736b', '#105452'] : ['#0b3d50', '#155464', '#0b3649'])
+        )
   )
   const big = rect(-mx + 0.28, -my + 0.27, w + mx - 0.28, h + my - 0.27)
   shape(ctx, big, null, '#c0eee75c', scale * 0.04, true)
-  if (!tennis) shape(ctx, rect(-0.31, -0.31, w + 0.31, h + 0.31), '#f0c68e')
-  shape(
-    ctx,
-    rect(0, 0, w, h),
-    gradient(
-      ctx,
-      uv(-3, 3),
-      uv(w, h),
-      ...(b.real && tennis
-        ? ['#193c76', '#3367ac', '#285898']
-        : tennis
-          ? ['#22577d', '#3285b0', '#2c729b']
-          : ['#ca8e51', '#f3c78a', '#f4d09a', '#e5ad6d'])
-    )
-  )
+  if (!tennis) shape(ctx, rect(-0.31, -0.31, w + 0.31, h + 0.31), b.playback ? '#e7a255' : '#f0c68e')
+  const court = rect(0, 0, w, h)
+  shape(ctx, court, gradient(ctx, uv(-3, 3), court[2], ...surfaceColors(b, tennis)))
   // A 3x backing canvas is displayed at about 228 CSS pixels.
-  const lw = Math.max(1.07, scale * 0.06, b.playback ? b.width * 0.0037 : 0)
-  const stripe = (pts, l = lw) => shape(ctx, pts, null, light, l)
-  const edge = (points, fill) => shape(ctx, points, fill, light, lw, true)
+  const lw = Math.max(1.07, scale * 0.06, b.playback ? b.width * 0.0046 : 0)
+  const stripes = b.playback ? [] : null
+  const stripe = (pts) => (stripes ? stripes.push(pts) : shape(ctx, pts, null, light, lw))
+  const edge = (points, fill) => {
+    if (!stripes) return shape(ctx, points, fill, light, lw, true)
+    if (fill) shape(ctx, points, fill)
+    stripes.push([...points, points[0]])
+  }
   if (tennis) {
     if (b.playback) {
       const glow = gradient(ctx, uv(0, h), uv(w, 0), '#d2fcff05', '#8edfff21', '#d2fcff05')
@@ -152,49 +324,60 @@ function surface(ctx, b) {
       '#001e394d'
     )
   } else {
-    ctx.save()
-    ctx.beginPath()
-    for (const [i, p] of rect(0, 0, w, h).entries()) i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)
-    ctx.clip()
-    if (b.playback) {
-      for (const x of [2.8, 10.8, 18.8, 26.8]) {
-        const shine = gradient(ctx, uv(x - 2, h / 2), uv(x + 2, h / 2), '#fffbd400', '#fffde62e', '#ffffff00')
-        shape(ctx, rect(x - 2, 0, x + 2, h), shine)
+    if (b.playback) parquet(ctx, b)
+    else {
+      ctx.save()
+      ctx.beginPath()
+      for (const [i, p] of court.entries()) i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)
+      ctx.clip()
+      const step = h / 60
+      for (let i = 0; i < 60; i++) {
+        const y = i * step
+        shape(ctx, [uv(0, y), uv(w, y)], null, '#64361124', Math.max(0.45, scale * 0.012))
+        for (let j = -1; j <= 6; j++) {
+          const x = 4.15 * j + (i % 3) * 1.39
+          const f = Math.sin((i + 2) * (j + 21))
+          if (Math.abs(f) > 0.38) shape(ctx, rect(x, y, x + 4.12, y + step), f > 0 ? '#fffbdd17' : '#87430b0e')
+        }
       }
+      ctx.restore()
     }
-    const step = h / 60
-    for (let i = 0; i < 60; i++) {
-      const y = i * step
-      shape(ctx, [uv(0, y), uv(w, y)], null, '#64361124', Math.max(0.45, scale * 0.012))
-      for (let j = -1; j <= 6; j++) {
-        const x = 4.15 * j + (i % 3) * 1.39
-        const f = Math.sin((i + 2) * (j + 21))
-        if (Math.abs(f) > 0.38) shape(ctx, rect(x, y, x + 4.12, y + step), f > 0 ? '#fffbdd17' : '#87430b0e')
+    markings ??= basketballLines(w, h)
+    const place = (p) => project(p)
+    stripe(markings.middle.map(place))
+    edge(markings.circle.map(place), b.playback ? '#a34b1942' : '#9f552a32')
+    for (const side of markings.ends) {
+      edge(side.key.map(place), b.playback ? '#274776ed' : '#18627177')
+      for (const line of side.lines) stripe(line.map(place))
+      if (b.playback) {
+        for (const dash of side.dashes) stripe(dash.map(place))
+      } else {
+        ctx.setLineDash([scale * 0.28, scale * 0.2])
+        stripe(side.inner.map(place))
+        ctx.setLineDash([])
       }
-    }
-    ctx.restore()
-    stripe([uv(w / 2, 0), uv(w / 2, h)])
-    const arc = (fn, start, end) => sequence(54, (t) => fn(start + t * (end - start)))
-    edge(
-      arc((a) => uv(w / 2 + 1.8 * Math.cos(a), h / 2 + 1.8 * Math.sin(a)), 0, tau),
-      '#9f552a32'
-    )
-    for (const side of [-1, 1]) {
-      const pt = (x, y) => uv(side < 0 ? x : w - x, h / 2 + y)
-      edge([pt(0, -2.45), pt(5.8, -2.45), pt(5.8, 2.45), pt(0, 2.45)], b.playback ? '#145065c4' : '#18627177')
-      const semicircle = (cx, r, a, d) => arc((t) => pt(cx + r * Math.cos(t), r * Math.sin(t)), a, d)
-      const limit = Math.asin(6.6 / 6.75)
-      stripe([pt(0, -6.6), ...semicircle(1.575, 6.75, -limit, limit), pt(0, 6.6)])
-      stripe(semicircle(1.575, 1.3, -tau / 4, tau / 4))
-      stripe(semicircle(5.8, 1.8, -tau / 4, tau / 4))
-      ctx.setLineDash([scale * 0.28, scale * 0.2])
-      stripe(semicircle(5.8, 1.8, tau / 4, tau * 0.75))
-      ctx.setLineDash([])
-      for (const u of [1.75, 2.6, 3.45, 4.3, 5.15])
-        for (const sign of [1, -1]) stripe([pt(u, 2.45 * sign), pt(u, 2.63 * sign)])
+      for (const tick of side.ticks) stripe(tick.map(place))
     }
   }
-  edge(rect(0, 0, w, h))
+  edge(court)
+  if (stripes) {
+    ctx.beginPath()
+    for (const points of stripes) {
+      ctx.moveTo(points[0].x, points[0].y)
+      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y)
+    }
+    // The smallest thumbnail samples a 684px backing store at about 6:1.
+    // A soft shoulder keeps oblique lines visible between sample centres.
+    if (b.width / 108 > lw) {
+      ctx.strokeStyle = tennis ? '#e8fbff70' : '#fffaf05c'
+      ctx.lineWidth = b.width / 108
+      ctx.stroke()
+    }
+    ctx.strokeStyle = light
+    ctx.lineWidth = lw
+    ctx.stroke()
+    return
+  }
   const sheen = ctx.createRadialGradient(
     b.width * 0.45,
     b.height * 0.46,
@@ -211,32 +394,46 @@ function surface(ctx, b) {
 }
 
 const grounds = new WeakMap()
+// Cache exactly the last projection per canvas, without retaining the frame or camera history.
+const floorKeys = [
+  'sport',
+  'mode',
+  'isNear',
+  'real',
+  'playback',
+  'width',
+  'height',
+  'scale',
+  'bearing',
+  'elevation',
+  'ox',
+  'oy'
+]
 export function arenaFloor(canvas, b, ctx) {
-  if (!canvas.ownerDocument) return surface(ctx, b)
-  const identity = [
-    b.sport,
-    b.mode,
-    b.playback,
-    b.width,
-    b.height,
-    b.scale,
-    b.bearing,
-    b.elevation,
-    b.ox,
-    b.oy,
-    b.at.x,
-    b.at.y
-  ].join(',')
+  if (!canvas.ownerDocument) {
+    if (!b.playback) return surface(ctx, b)
+    ctx.save()
+    ctx.lineJoin = 'round'
+    ctx.lineCap = 'butt'
+    surface(ctx, b)
+    ctx.restore()
+    return
+  }
   let stored = grounds.get(canvas)
-  if (stored?.identity !== identity) {
-    const node = stored?.node || canvas.ownerDocument.createElement('canvas')
+  if (!stored) {
+    stored = { node: canvas.ownerDocument.createElement('canvas') }
+    grounds.set(canvas, stored)
+  }
+  if (stored.x !== b.at.x || stored.y !== b.at.y || floorKeys.some((key) => stored[key] !== b[key])) {
+    const { node } = stored
     if (node.width !== b.width) node.width = b.width
     if (node.height !== b.height) node.height = b.height
     const bg = node.getContext('2d')
     bg.lineJoin = 'round'
     surface(bg, b)
-    stored = { identity, node }
-    grounds.set(canvas, stored)
+    stored.x = b.at.x
+    stored.y = b.at.y
+    for (const key of floorKeys) stored[key] = b[key]
   }
   ctx.drawImage(stored.node, 0, 0)
 }
