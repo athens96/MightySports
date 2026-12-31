@@ -1,0 +1,253 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createRequire } from 'node:module'
+import { JSDOM } from 'jsdom'
+import { foot, moduleAt, read } from './fixtures.mjs'
+import { createWatch } from '../web/watch.mjs'
+import { soccerTactic, tacticInk, watchScene } from '../web/watch-map.mjs'
+
+const { createCanvas } = createRequire(foot + '/index.mjs')('@napi-rs/canvas')
+const { soccerReader } = await moduleAt(foot, 'commentary.mjs')
+const { empty } = await moduleAt(foot, 'match.mjs')
+const demo = () => JSON.parse(read(foot, 'demo.json'))
+
+// Keep the actual two-pass evidence. Supply a synthetic stopped countdown
+// after that sequence, then a running second-half clock at 36 seconds.
+function interval() {
+  const r = demo()
+  const still = r.frames.find((f) => f.t === 20)
+  r.frames = r.frames.map((f) => ({
+    ...(f.t > 20 ? still : f),
+    t: f.t,
+    period: f.t < 36 ? '전반' : '후반',
+    clock: f.t >= 36 ? '39:59' : '00:' + String(Math.max(0, 24 - Math.floor(f.t))).padStart(2, '0'),
+    clockAt: Math.floor(f.t)
+  }))
+  return r
+}
+
+function viewer(test, record, reduced = false) {
+  const { window } = new JSDOM('<article><section></section></article>', {
+    pretendToBeVisual: true,
+    url: 'https://test.invalid'
+  })
+  const doc = window.document
+  window.matchMedia = () => ({ matches: reduced })
+  const contexts = new WeakMap()
+  window.HTMLCanvasElement.prototype.getContext = function () {
+    if (!contexts.has(this)) contexts.set(this, createCanvas(this.width, this.height).getContext('2d'))
+    return contexts.get(this)
+  }
+  const views = []
+  const watch = createWatch({
+    doc,
+    sport: 'soccer',
+    player: doc.querySelector('article'),
+    stage: doc.querySelector('section'),
+    seek() {
+      assert.fail('원본 재생 시각 변경')
+    },
+    miniature(canvas, mode, view) {
+      views.push({ ...view, mode })
+      return view.cue.board && '위치 추정'
+    }
+  })
+  const reader = soccerReader(),
+    edits = empty()
+  const update = (t, options = {}, data = record) =>
+    watch.update(t, (time) => reader(data, edits, time), { playing: true, smooth: false, ...options })
+  const $ = (id) => doc.getElementById('watch' + id)
+  const pixels = () => $('Canvas').getContext('2d').canvas.toBuffer('image/png')
+  update(19)
+  watch.enter(false)
+  test.after(() => {
+    watch.dispose()
+    window.close()
+  })
+  return { update, $, pixels, views, watch }
+}
+
+test('에버턴 예시에서 패스가 확정될 때만 연결하고 제안 경로·관측 공백을 제외한다', () => {
+  const r = demo(),
+    ed = empty(),
+    read = soccerReader()
+  assert.equal(soccerTactic(read(r, ed, 19.66669))?.passes.length, 1)
+  const c = read(r, ed, 19.6667),
+    play = soccerTactic(c)
+  assert.equal(play.title, '원투패스')
+  assert.equal(play.passes.length, 2)
+  assert.ok(c.board.option)
+  for (const patch of [
+    { passIds: [] },
+    { inconclusive: true },
+    { wait: '광고' },
+    { leadIn: true },
+    { delayed: true },
+    { obscured: true },
+    { gapped: true },
+    { at: 20 },
+    { sport: 'basketball' },
+    { board: { ...c.board, screen: true } },
+    { board: { ...c.board, time: 18 } },
+    { board: { ...c.board, passes: [[], []] } }
+  ])
+    assert.equal(soccerTactic({ ...c, ...patch }), undefined)
+  const run = soccerTactic({
+    ...c,
+    channel: {},
+    passIds: [],
+    board: {
+      ...c.board,
+      moves: [
+        [
+          [22, 23],
+          [29, 30]
+        ]
+      ],
+      passes: []
+    }
+  })
+  assert.match(run.note, /두 수비/)
+  assert.equal(run.passes.length, 0)
+})
+
+test('실제 관전에서 2D와 입체 시점에 같은 관측 경로만 넘긴다', (t) => {
+  const { update, $, pixels, views } = viewer(t, demo())
+  const first = pixels()
+  update(19.6667)
+  assert.notDeepEqual(pixels(), first)
+  assert.match($('Tactic').textContent, /원투패스/)
+  for (const mode of ['tilt', 'follow']) {
+    $('Views')
+      .querySelector('[data-watch-view="' + mode + '"]')
+      .click()
+    const view = views.at(-1)
+    assert.equal(view.mode, mode)
+    const points = [],
+      ctx = createCanvas(456, 296).getContext('2d')
+    const project = (x, y, z) => {
+      points.push([x, y, z])
+      return [x * 4, y * 4, 1]
+    }
+    view.drawTactics(ctx, project, 19)
+    assert.equal(points.length, 0)
+    view.drawTactics(ctx, project, view.t)
+    assert.deepEqual(
+      points,
+      view.cue.board.passes.flat().map((p) => [...p, 0])
+    )
+    assert.equal(ctx.lineWidth, 1)
+  }
+})
+
+test('전반 종료 대기 때만 과거 시각과 움직임을 표시하고 닫기·수동 재생·즉시 복귀를 지원한다', (t) => {
+  const { update, $, pixels, views } = viewer(t, interval())
+  update(19.6667)
+  for (let i = 20; i <= 28; i++) update(i)
+  assert.ok($('ReviewTools').hidden)
+  update(29)
+  assert.match($('TacticTime').textContent, /앞선 작전 · 00:19.6/)
+  const first = pixels()
+  update(30)
+  assert.notDeepEqual(pixels(), first)
+  $('ReviewPlay').click()
+  assert.ok($('Tactic').hidden)
+  update(31)
+  assert.ok($('Tactic').hidden)
+  $('ReviewPlay').click()
+  $('Views').querySelector('[data-watch-view=tilt]').click()
+  assert.equal(views.at(-1).t, 19.6667)
+  assert.equal(views.at(-1).replay, true)
+  assert.equal(typeof views.at(-1).drawTactics, 'function')
+  $('ReviewAuto').click()
+  assert.equal($('ReviewAuto').getAttribute('aria-pressed'), 'false')
+  assert.ok($('Tactic').hidden)
+  for (let i = 32; i <= 35; i++) update(i)
+  $('ReviewPlay').click()
+  assert.ok(!$('Tactic').hidden)
+  update(36)
+  assert.ok($('ReviewTools').hidden && $('Tactic').hidden)
+  assert.equal(views.at(-1).t, 36)
+})
+
+test('동작 줄이기는 정지 도식으로 한 번만 보여 주고 탐색·경기 교체로 기억을 비운다', (t) => {
+  const { update, $, pixels } = viewer(t, interval(), true)
+  for (let i = 20; i <= 29; i++) update(i)
+  const first = pixels()
+  update(30)
+  assert.deepEqual(pixels(), first)
+  for (let i = 31; i <= 34; i++) update(i)
+  assert.ok($('Tactic').hidden && !$('ReviewTools').hidden)
+  update(34.1, {}, interval())
+  assert.ok($('ReviewTools').hidden)
+  update(20)
+  update(29, { discontinuity: true })
+  assert.ok($('ReviewTools').hidden)
+})
+
+test('추적 손실·방송 전환·광고·재개 움직임에 복기 허용 신호가 남지 않는다', () => {
+  for (const patch of [
+    { map: false },
+    { broadcastWipe: true },
+    { state: 'close', sameBoard: true },
+    { state: 'off' },
+    { state: 'black' },
+    { scene: 88 },
+    { p: [] },
+    { b: [10, 10, 0.9, 'expert', 60, 34] }
+  ]) {
+    const r = interval(),
+      ed = empty(),
+      read = soccerReader()
+    const f = r.frames.find((f) => f.t === 30)
+    r.frames.find((f) => f.t === 29.8333).b = [10, 10, 0.9, 'expert', 52, 34]
+    Object.assign(f, patch)
+    assert.equal(read(r, ed, 30).reviewBreak, undefined)
+  }
+  const r = interval()
+  r.frames = r.frames.filter((f) => f.t <= 29)
+  assert.equal(soccerReader()(r, empty(), 30).reviewBreak, undefined)
+})
+
+test('자막 득점 후 센터 서클의 정지된 공을 확인하고 첫 이동과 신호 손실에 닫는다', async () => {
+  const { transitionDemo } = await moduleAt(foot, 'transition-demo.mjs')
+  const r = transitionDemo()
+  r.events = [
+    { type: 'score', source: 'caption', score: [0, 0], t: 0, known: 0.3, id: 'a', side: '?' },
+    { type: 'goal', source: 'caption', side: 'H', score: [1, 0], t: 8.4, known: 9, id: 'b' }
+  ]
+  for (const f of r.frames)
+    Object.assign(f, { b: [525, 340, 0.9, 'expert', 52.5, 34], clockAt: f.t, clock: '05:03', period: '전반' })
+  const ed = empty(),
+    read = soccerReader()
+  assert.equal(read(r, ed, 12).reviewBreak, undefined)
+  assert.equal(read(r, ed, 13).reviewBreak, 'goal/9')
+  const f = r.frames.find((f) => f.t === 14)
+  f.b = [545, 340, 0.9, 'expert', 54.5, 34]
+  assert.equal(read(r, ed, 14).reviewBreak, undefined)
+  f.b = []
+  assert.equal(soccerReader()(r, ed, 14).reviewBreak, undefined)
+  f.b = [525, 340, 0.9, 'expert', 52.5, 34]
+  r.events[1].score = [2, 0]
+  assert.equal(soccerReader()(r, ed, 14).reviewBreak, undefined)
+})
+
+test('리얼 시점도 동일한 투영 콜백을 받고 과거 도식에 현재 지목을 붙이지 않는다', () => {
+  const cue = soccerReader()(demo(), empty(), 19.6667)
+  const drawTactics = tacticInk(soccerTactic(cue))
+  const canvas = createCanvas(456, 296)
+  const scene = watchScene(
+    {},
+    canvas,
+    (target, mode, view) => {
+      assert.equal(mode, 'real')
+      assert.equal(view.drawTactics, drawTactics)
+      assert.equal(view.pointed, null)
+      view.drawTactics(target.getContext('2d'), (x, y) => [x * 4, y * 4, 0.5], view.t)
+      return '리얼'
+    },
+    () => ({ id: 7 })
+  )
+  assert.equal(scene.show('real', { cue, t: cue.t, smooth: false, replay: true, drawTactics }), '리얼')
+  scene.reset()
+})

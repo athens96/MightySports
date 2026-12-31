@@ -38,7 +38,7 @@ export function pointRing(ctx, place, [x, y], { unit = 1, size = 0, least = 15 }
 
 // Replay can also contain hollow off-camera estimates. Dashed cyan
 // paths are suggestions, never observations or predicted outcomes.
-export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,area=null,track=null,highlight=false,pointed=null,flow=null}={}) {
+export function drawWatchMap(canvas, { board, sides, sport, drawTactics, t }, {annotate=false,area=null,track=null,highlight=false,pointed=null,flow=null}={}) {
   if (!board) return []
   const [w, h] = board.size
   const ctx = canvas.getContext('2d')
@@ -295,6 +295,12 @@ export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,ar
     ctx.lineWidth=4 / k
     line(path,true)
     if(gap(path[0],chosen.xy)*k>=16)circle(...path[0],5 / k,'#132f31')
+    ctx.restore()
+  }
+  if (drawTactics && !board.screen) {
+    ctx.save()
+    ctx.scale(1/k,1/k)
+    drawTactics(ctx, (x,y) => [k*x,k*y], t)
     ctx.restore()
   }
   const dots=board.players || []
@@ -679,6 +685,109 @@ export function pitchFraming() {
   }
 }
 
+// Only routes accepted by the soccer reader are eligible. In particular,
+// board.option is a proposed pass, and board.passes alone can belong to a
+// suppressed card. Keep the evidence separate from interpolated display dots.
+export function soccerTactic(c) {
+  const b = c.board
+  if (c.sport !== 'soccer' || c.scene == null || c.wait || c.inconclusive || c.gapped || c.delayed ||
+      c.obscured || c.leadIn || c.reviewPeriod || !c.phase || /후보|판단 보류/.test(c.phase) || !b || b.screen || b.relative ||
+      b.size?.[0] !== 105 || b.size[1] !== 68 || !b.players?.length ||
+      !(b.time <= c.t && c.t - b.time <= .34 && c.at <= c.t && c.t - c.at <= 2.6)) return
+  const valid = path => Array.isArray(path) && path.length >= 2 && path.length <= 120 &&
+    path.every(p => pointOK(p) && p.every((v,i) => v >= 0 && v <= b.size[i]))
+  const passes = c.passIds?.length && c.passIds.length === b.passes?.length ? b.passes : []
+  const moves = c.channel || c.runner || c.group || passes.length ? b.moves || [] : []
+  if ((!passes.length && !moves.length) || !passes.every(valid) || !moves.every(valid)) return
+  const lines = (b.lines || []).filter(valid).slice(0, 3)
+  let title = c.phase, note
+  if (c.channel) {
+    title = '사이 침투'
+    note = '두 수비 사이로 뛰었어요'
+  } else if (c.runner) {
+    note = c.runner.kind === 'overlap' ? '동료 바깥으로 추월했어요' : '동료 안쪽으로 추월했어요'
+  } else if (c.group) {
+    note = c.group.kind === 'shift' ? '같은 쪽으로 옮겼어요' :
+      c.group.sign > 0 ? '간격을 넓혔어요' : '서로 가까워졌어요'
+  } else if (passes.length) {
+    if (title === '원투패스') note = '주고 바로 돌려받았어요'
+    else if (title === '측면 전환') note = '반대편으로 보냈어요'
+    else if (title === '패스로 라인 돌파') note = '수비 사이를 갈랐어요'
+    else if (title === '수비 라인 우회') note = '수비 밖으로 돌아갔어요'
+    else if (title === '제3자 침투') note = '먼저 뛰어 받아냈어요'
+    else if (moves.length) note = '옮겨 가며 받았어요'
+    else if (passes.length > 1) note = passes.length + '번 이어 갔어요'
+    else {
+      const [a,b] = passes[0]
+      note = Math.abs(a[1]-b[1]) > Math.abs(a[0]-b[0]) ? '옆으로 펼쳤어요' :
+        Math.min(b[1],68-b[1]) < 15 ? '측면에서 받았어요' : '안쪽에서 받았어요'
+    }
+  }
+  if (!note) return
+  return { title, note, passes, moves, lines, at:c.at }
+}
+
+// Both renderers project ground coordinates into logical canvas pixels.
+// The moving stroke is a diagram of the recorded route, not a ball estimate.
+export function tacticInk(play, progress = 1) {
+  if (!play) return
+  return (ctx, project, time) => {
+    if (!(time >= play.at)) return
+    ctx.save()
+    ctx.lineCap = ctx.lineJoin = 'round'
+    ctx.setLineDash([])
+    function route(path, color, part, arrow = true) {
+      if (part <= 0) return
+      const points = path.map(([x,y]) => project(x,y,0))
+      if (!points.every(p => Number.isFinite(p?.[0]) && Number.isFinite(p?.[1]))) return
+      const end = Math.min(1, Math.max(0,part)) * (points.length-1)
+      const [x,y] = points[0]
+      const [u,v] = points.at(-1)
+      const span = Math.hypot(u-x,v-y)
+      if (span < 2) return
+      ctx.beginPath()
+      ctx.moveTo(x,y)
+      for (let i=1; i<=end; i++) ctx.lineTo(points[i][0],points[i][1])
+      const n = Math.floor(end)
+      if (end>n) {
+        const a=points[n], b=points[n+1]
+        ctx.lineTo(a[0]+(b[0]-a[0])*(end-n),a[1]+(b[1]-a[1])*(end-n))
+      }
+      if (arrow && end > 0) {
+        ctx.moveTo(x+4,y)
+        ctx.arc(x,y,4,0,2*Math.PI)
+        if (part>=1) {
+          ctx.moveTo(u+12,v)
+          ctx.arc(u,v,12,0,2*Math.PI)
+        }
+        if (span>12 && part>=.6) {
+          const mid = Math.ceil((points.length-1)*.55)
+          const [a,b] = points[mid-1], [c,d] = points[mid]
+          const ratio = (points.length-1)*.55-mid+1
+          const angle = Math.atan2(d-b,c-a)
+          ctx.save()
+          ctx.translate(a+(c-a)*ratio,b+(d-b)*ratio)
+          ctx.rotate(angle)
+          ctx.moveTo(-6,-5)
+          ctx.lineTo(1,0)
+          ctx.lineTo(-6,5)
+          ctx.restore()
+        }
+      }
+      ctx.strokeStyle = '#092232e0'
+      ctx.lineWidth = arrow ? 7 : 5
+      ctx.stroke()
+      ctx.strokeStyle = color
+      ctx.lineWidth = arrow ? 3.6 : 2.5
+      ctx.stroke()
+    }
+    for (const line of play.lines) route(line,'#ff988c',1,false)
+    for (const run of play.moves.slice(0,4)) route(run,'#62faff',progress)
+    play.passes.forEach((pass,i) => route(pass,'#ffdc59',progress*play.passes.length-i))
+    ctx.restore()
+  }
+}
+
 // Perspective views have their own projection and motion model. Sample that
 // model inside the received interval, without running the commentary reader.
 export function watchScene(win,canvas,miniature,pointing) {
@@ -692,7 +801,7 @@ export function watchScene(win,canvas,miniature,pointing) {
     const {cue,t,smooth}=view
     const draw=time=>{
       displayed=time
-      return miniature(canvas,mode,{...view,t:time,pointed:pointing()})
+      return miniature(canvas,mode,{...view,t:time,pointed:view.replay ? null : pointing()})
     }
     // Baseball receives a separate delayed stream from LiveScene, including
     // new frames while the scoreboard clock stands still.
@@ -724,7 +833,7 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automati
   const draw = (cue, highlight=false) => {
     shown={cue,highlight,id:pointed()?.id}
     drawWatchMap(canvas, cue, {
-      flow, highlight, area: close ? screenCrop(cue.board) : crop, pointed: highlight ? null : pointed()
+      flow, highlight, area: cue.tacticArea || (close ? screenCrop(cue.board) : crop), pointed: highlight ? null : pointed()
     })
   }
   const clock=miniClock(win,canvas)
@@ -748,7 +857,7 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automati
     const continuous=playing && !reduced && !highlight && cue?.board && !cue.gapped &&
       !cue.obscured && !cue.delayed && !cue.leadIn
     // A repeat can change the sentence but must not restart the display clock.
-    if(continuous && running && sameCamera(first,cue) &&
+    if(continuous && running && sameCamera(first,cue) && !!first.drawTactics===!!cue.drawTactics &&
        (cue.board.time??cue.t)===(first.board.time??first.t) && cue.t>=first.t &&
        cue.board.observedBoard?.time===first.board.observedBoard?.time)return repoint()
     if(!continuous)clock.reset()
@@ -1041,6 +1150,15 @@ export function comparisonArea(cue) {
     const range=sample && measuredGap(sample.board)
     if(range)(range.axis?y:x).push(range.lo,range.hi)
   }
+  return focusArea(x,y,w,h)
+}
+
+export function tacticArea(play) {
+  const points = [...play.passes, ...play.moves, ...play.lines].flat()
+  return {live:true, ...focusArea(points.map(p => p[0]),points.map(p => p[1]),105,68)}
+}
+
+function focusArea(x,y,w,h) {
   const l=Math.min(...x),r=Math.max(...x),t=Math.min(...y),d=Math.max(...y)
   if(l<0||r>w||t<0||d>h)return null
   const scale=Math.floor(10*Math.min(2.5,w/(r-l+13),h/(d-t+13)))/10

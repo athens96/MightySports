@@ -7,7 +7,7 @@ import { broadcastWait, lacking, plainCaption, plainPhase, pointedPlayer, rowNam
 import { layoutPanel, watchLayout } from './watch-layout.mjs'
 import { watchNotes } from './watch-notes.mjs'
 import { voicePanel } from './watch-voice.mjs'
-import { watchScene, watchRadar, followPointed, labelOverlap, motionBoard, questionBoard, sameField, deskComparison, deskPlayers, comparisonArea, comparisonStart, routeOverlay } from './watch-map.mjs'
+import { soccerTactic, tacticInk, tacticArea, watchScene, watchRadar, followPointed, labelOverlap, motionBoard, questionBoard, sameField, deskComparison, deskPlayers, comparisonArea, comparisonStart, routeOverlay } from './watch-map.mjs'
 
 const svg = (path) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`
 const stand = svg('M2 13h5l3-9 4 16 3-10 2 3h3')
@@ -188,6 +188,14 @@ const hudHTML = `
     </div>
     </div>
     ${miniMarkup}
+    <div id="watchTactic" hidden aria-live="polite" aria-atomic="true">
+      <strong id="watchTacticTime"></strong>
+      <b id="watchTacticName"></b> <span id="watchTacticNote"></span>
+    </div>
+    <div id="watchReviewTools" hidden role="group" aria-label="앞선 작전 하이라이트">
+      <button type="button" id="watchReviewPlay"></button>
+      <button type="button" id="watchReviewAuto" aria-label="작전 자동 다시보기"></button>
+    </div>
   </div>`
 
 const instant = t => stamp(t)+'.'+Math.floor(((t||0)%1)*10+.00001)
@@ -866,6 +874,78 @@ function sourceMenu(player) {
   }
 }
 
+// Replay a frozen observation with an animated diagram. The broadcast
+// clock drives the stroke, so pause, seek and disposal need no extra timer.
+function tacticView($, text, refresh) {
+  let clips = [], session, showing, started, auto = true
+  $('Mini').append($('ReviewTools'))
+  $('Map').prepend($('Tactic'))
+  const close = () => { started = undefined }
+  $('ReviewPlay').onclick = () => {
+    if (started != null) close()
+    else if (showing) started = showing.now
+    refresh()
+  }
+  $('ReviewAuto').onclick = () => {
+    auto = !auto
+    if (!auto) close()
+    refresh()
+  }
+  function clear() {
+    clips = []
+    session = showing = null
+    close()
+    $('Tactic').hidden = $('ReviewTools').hidden = true
+  }
+  function present(cue, enabled, playing, reduced) {
+    const live = enabled && soccerTactic(cue)
+    if (live && !cue.group && (cue.runner || cue.channel || cue.priority >= 2)) {
+      const id = JSON.stringify([cue.scene,cue.side,cue.passIds || cue.key])
+      if (!clips.some(clip => clip.id === id)) {
+        const {board, sides, scene, period, sport, t} = cue
+        const still = {sport, scene, period, t, sides, tacticArea:tacticArea(live), board:{
+          size:board.size, time:board.time, ball:board.ball, players:board.players
+        }}
+        clips.unshift({id, still, live})
+        clips.length = Math.min(3,clips.length)
+      }
+    }
+    const stop = enabled && cue.reviewBreak && cue.wait && !cue.gapped && !cue.obscured &&
+      !cue.delayed && !cue.leadIn && !cue.board && cue.scene != null
+    const prior = stop && clips.find(({still}) => still.t < cue.t &&
+      still.period === (cue.reviewPeriod || cue.period))
+    if (!prior) {
+      showing = null
+      close()
+    } else {
+      showing = {now:cue.t}
+      if (session !== cue.reviewBreak) {
+        session = cue.reviewBreak
+        if (auto && playing && !prior.shown) started = cue.t
+      }
+      if (cue.t-started >= 4 || started > cue.t) close()
+    }
+    const replay = started != null && prior
+    if (replay) prior.shown = true
+    $('ReviewTools').hidden = !prior
+    if (prior) {
+      text('ReviewPlay', replay ? '닫기' : '다시보기')
+      text('ReviewAuto', auto ? '자동 켬' : '자동 끔')
+      $('ReviewAuto').setAttribute('aria-pressed', String(auto))
+    }
+    const play = replay ? prior.live : live
+    $('Tactic').hidden = !play
+    text('TacticTime', replay ? '앞선 작전 · '+instant(prior.live.at) : '')
+    text('TacticName', play?.title)
+    text('TacticNote', play?.note)
+    if (!play) return {}
+    $('Tactic').dataset.kind = play.passes.length ? 'pass' : 'run'
+    const progress = replay && playing && !reduced ? Math.min(1,(cue.t-started)/2.8) : 1
+    return { still:replay && prior.still, drawTactics:tacticInk(play,progress) }
+  }
+  return {present,clear}
+}
+
 export function createWatch({
   doc = document,
   player,
@@ -998,6 +1078,7 @@ export function createWatch({
     updateMap()
     dock()
   }, sport === 'baseball' && miniature ? 'follow' : 'flat')
+  const tactics = sport === 'soccer' && tacticView($,text,() => { updateMap(); dock() })
   const liveMapTitle = $('Canvas').getAttribute('aria-label')
   let lastMap,
     comparing = false
@@ -1330,6 +1411,7 @@ export function createWatch({
   doc.addEventListener('keydown', onKey)
   function dispose() {
     disposed=true
+    if (tactics) tactics.clear()
     audio.dispose()
     shared.dispose()
     kits.dispose()
@@ -2027,6 +2109,7 @@ export function createWatch({
     if(Number.isFinite(source?.options.startTime) && source.options.seekable!==false)seek?.(source.options.startTime)
   })
   function clear() {
+    if (tactics) tactics.clear()
     clearConversation()
     audio.resetEvidence()
     kits.close()
@@ -2607,6 +2690,25 @@ export function createWatch({
     // A mini camera reads the same media clock, independently of the speech
     // queue. A pitch or a run can be visible before a call is confirmed.
     const mode = mini.camera
+    const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const {still,drawTactics} = tactics ? tactics.present(cue,
+      visible && source && !suspended && !anchor && !hold && !doc.hidden && !source.options.endLabel &&
+      !logOpen && !whyOpen && level !== 'off' && cue.t <= source.t, playing, reduced) : {}
+    if (still) {
+      lastMap = null
+      sceneView.reset()
+      const caption = mode !== 'flat' && miniature && sceneView.show(mode, {
+        t:still.t, cue:still, playing:false, smooth:false, focus, drawTactics, replay:true
+      })
+      mini.display(true,true,'',caption ? mode : '')
+      map.classList.remove('sv-current-map','sv-image-view','sv-recent-map','sv-cue-map')
+      displayDirection('MapDirection',null)
+      radar(null,false)
+      if (!caption) radar({...still,drawTactics},false,true)
+      $('Canvas').setAttribute('aria-label','앞선 작전 · '+instant(still.t))
+      mapCaption(!caption && still.tacticArea.scale ? '앞선 위치 추정 · 확대' : '앞선 위치 추정')
+      return
+    }
     const sceneCaption =
       visible &&
       !suspended &&
@@ -2618,12 +2720,10 @@ export function createWatch({
       sceneView.show(mode, {
         t: source.t,
         cue,
+        drawTactics,
         playing,
         focus,
-        smooth:
-          playing &&
-          source.options.smooth !== false &&
-          !win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        smooth: playing && source.options.smooth !== false && !reduced
       })
     if (!sceneCaption) sceneView.reset()
     // An explicit empty frame from the baseball player supersedes a
@@ -2678,7 +2778,8 @@ export function createWatch({
       const board = playing && source?.options.liveMap?.(cue)
       lastMap = board?.observedBoard ? { ...cue, board: board.observedBoard } : cue
       const smooth = playing && source?.options.smooth !== false && (!board || !!board.observedBoard)
-      radar(board ? { ...cue, board } : cue, smooth)
+      const display = board || drawTactics ? { ...cue, board:board || cue.board, drawTactics } : cue
+      radar(display, smooth)
       mapCaption(
         cropped || fallback
           ? title
@@ -2701,6 +2802,7 @@ export function createWatch({
     const cue = suspended && !input.reviewing ?
       {t,sport,wait:input.paused?'분석 일시정지':'분석 재개 중'} : read(t, focus)
     if(current && current.revision!==cue.revision)clear()
+    if (tactics && current?.matchToken !== cue.matchToken) tactics.clear()
     if(current?.reviewPeriod && !cue.reviewPeriod){
       if(deskOpen)toggleDetails(true,false)
       if(whyOpen)toggleDetails(false,false)
@@ -2766,6 +2868,7 @@ export function createWatch({
     // Keep both, without running the analysis at the display refresh rate.
     if (
       !options.force &&
+      !current?.reviewBreak &&
       !endChanged &&
       !renderingChanged &&
       wasPlaying === options.playing &&

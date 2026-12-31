@@ -3272,3 +3272,48 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   #watchConversation .sv-prior:has(+ .sv-prior) {display:none;}
   #watchConversation .sv-prior {-webkit-line-clamp:1;}
 }
+
+/* Soccer mini-pitch. All rows participate in the existing HUD layout. */
+#watchTactic {
+  text-align:center;
+  font-size:clamp(11px,1cqw,14px);
+  line-height:1.35;
+  color:#f3fff9;
+  padding:1px 0 3px;
+  word-break:keep-all;
+}
+#watchTacticTime:not(:empty) {
+  display:block;
+  color:#092632;
+  background:#ffe09c;
+  border-radius:5px;
+  margin-bottom:3px;
+  font-variant-numeric:tabular-nums;
+}
+#watchTacticName {color:#ffdc59;}
+#watchTactic[data-kind=run] #watchTacticName {color:#62faff;}
+#watchReviewTools {
+  display:flex;
+  gap:3px;
+  margin-top:3px;
+}
+#watchBroadcast #watchReviewTools button {
+  flex:1;
+  min-width:0;
+  min-height:28px;
+  padding:3px 0;
+  font-size:clamp(11px,1cqw,14px);
+  letter-spacing:-.03em;
+  color:#f2fffe;
+  background:#22454c;
+  border-radius:6px;
+  touch-action:manipulation;
+}
+#watchBroadcast #watchReviewTools button[aria-pressed=true] {background:#a3f6d6;color:#092f28;}
+#watchBroadcast #watchReviewTools button:focus-visible {outline:2px solid #ffdf88;}
+@container (max-width:740px) {
+  #watchTacticName {display:block;}
+  #watchTactic {line-height:1.2;}
+  #watchTacticTime {letter-spacing:-.04em;}
+  #watchBroadcast #watchReviewTools button {font-size:10px;}
+}

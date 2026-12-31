@@ -1897,6 +1897,33 @@ function sameShot(record,ed,frame,t) {
   return false
 }
 
+// A waiting commentary line can survive missing tracking. A mini replay
+// needs a continuous, current field view as well as the confirmed break.
+// After a goal require the ball to have settled at the centre spot.
+function reviewWindow(record,ed,t,frame,goal) {
+  if (frame?.state!=='play' || frame.scene==null || frame.t>t || t-frame.t>1.3/record.fps ||
+      goal && t-known(goal)<4) return
+  if (!(frame.clockAt<=frame.t && frame.t-frame.clockAt<=5))return
+  if (!goal && frame.period!=='후반' && !(frame.period==='전반' && /^0+:00$/.test(frame.clock)))return
+  const centre=goal || frame.period==='후반'
+  let next=t, ball
+  for(let i=frameIndex(record.frames,frame.t); i>=0; i--) {
+    const f=record.frames[i]
+    if(f.state!=='play' || f.broadcastWipe || !f.map || !f.p?.length || f.scene!==frame.scene || f.period!==frame.period ||
+       next-f.t>1.55/record.fps || skipped(ed,f.t) || record.settings.skip?.some(([a,b])=>a<=f.t && f.t<b))return
+    const b=f.b
+    const measured=b?.length>=6 && b[2]>=.25 && !['flow','air'].includes(b[3]) &&
+      Number.isFinite(b[4]) && Number.isFinite(b[5])
+    if(centre && (!measured || Math.hypot(b[4]-52.5,b[5]-34)>3))return
+    if(measured) {
+      ball??=b.slice(4,6)
+      if(distance(ball,b.slice(4,6))>1)return
+    }
+    if(frame.t-f.t>=.6)return goal ? 'goal/'+known(goal) : 'half'
+    next=f.t
+  }
+}
+
 // A stopped countdown may be followed by stoppage time. Keep the observed
 // score and require fresh play, not an isolated detection on the touchline.
 // Scan a delivered frame at most once until this playhead is rewound.
@@ -2025,7 +2052,7 @@ export function soccerReader() {
     const fresh=!compiled || compiled.record !== record || compiled.edits !== edits || previous > t
     if(fresh || revised(record)){
       revision=fresh?0:revision+1
-      compiled = { record, edits, H: {}, A: {}, field:fieldOrder(record), opening:openingWindow(record,edits), replays:replayWindow(record,edits), stopped:playBreak(record,edits), restart:playBreak(record,edits) }
+      compiled = { matchToken:{}, record, edits, H: {}, A: {}, field:fieldOrder(record), opening:openingWindow(record,edits), replays:replayWindow(record,edits), stopped:playBreak(record,edits), restart:playBreak(record,edits) }
       cache = null
     }
     const opening=compiled.opening(t)
@@ -2077,7 +2104,7 @@ export function soccerReader() {
     const sides = ['H', 'A'].map((id, i) => ({ id, name: teamName(record, id), color: colors[i] }))
     const point = frame?.state === 'play' && frame.b?.length >= 2 && record.info?.sampleWidth && record.info?.sampleHeight && frame.t <= t && t - frame.t < .32
       ? [frame.b[0] / record.info.sampleWidth,frame.b[1] / record.info.sampleHeight] : null
-    const base = {t:clock, sport:'soccer', revision, sides, score:cache.score, point,scene:frame?.scene,period:frame?.period,...broadcastClock(record,observed,frame,t)}
+    const base = {t:clock, sport:'soccer', matchToken:compiled.matchToken, revision, sides, score:cache.score, point,scene:frame?.scene,period:frame?.period,...broadcastClock(record,observed,frame,t)}
     if(cache.scoreInfo?.revised!=null && t-cache.scoreInfo.revised<2.5 && frame?.state==='play' && !skipped(observed,t))
       return {...base,wait:'점수 자막 변경',situation:'바뀐 중계 점수 확인 중'}
     if(replay.waiting && !opening.waiting && ['play','close'].includes(frame?.state) && !skipped(observed,t))
@@ -2091,11 +2118,12 @@ export function soccerReader() {
       return {...base,point:null,wait:'경기 재개 확인 중',situation:'후반 00:00 · 종료 미확정'}
     if(cache.scored?.source==='caption' && cache.scored.score && frame?.state==='play' && !skipped(ed,t) &&
        compiled.restart(t,cache.scored))
-      return {...base,point:null,wait:'경기 재개 확인 중',situation:'득점 후 · 경기 재개 대기'}
+      return {...base,point:null,wait:'경기 재개 확인 중',situation:'득점 후 · 경기 재개 대기',
+        reviewBreak:cache.scoreInfo?.change && !replay.waiting ? reviewWindow(record,ed,t,frame,cache.scored) : undefined}
     if(opening.waiting && !skipped(observed,t) &&
         (frame?.state==='play' || opening.reviewPeriod && sameShot(record,observed,frame,t)))
       return {...base,point:null,wait:opening.waiting,situation:opening.situation,
-        ...(opening.reviewPeriod?{reviewPeriod:opening.reviewPeriod}:{})}
+        ...(opening.reviewPeriod?{reviewPeriod:opening.reviewPeriod,reviewBreak:replay.waiting ? undefined : reviewWindow(record,ed,t,frame)}:{})}
     const last = cache.cards.findLast(a => validSide(a.team) && a.scene === frame?.scene && t - a.known <= 2.5)
     let side = validSide(focus) ? focus : last?.team ?? 'H'
     let moment = coachingMoment(record, ed, t, side, cache.cards, cache.reader)
