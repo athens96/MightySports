@@ -165,6 +165,109 @@ function setup(c) {
   c.lineCap = 'round'
 }
 
+// The seating bowl closes at both foul corners. Build the shared section
+// boundaries once, including the aisles along the long foul-line stands.
+const outfieldBays = arc(0).filter((_, i) => i % 2 === 0)
+const bowl = [
+  ...outfieldBays,
+  ...backstop.flatMap(([x, z], i) => {
+    if (i !== 0 && i !== backstop.length - 2) return [[x, z]]
+    const [endX, endZ] = backstop[i + 1]
+    return range(6, j => [x + (endX - x) * j / 6, z + (endZ - z) * j / 6])
+  })
+]
+const tiers = range(19, i => {
+  const d = 0.6 + i * 1.65
+  return bowl.map(([x, z], j) => {
+    const far = j < outfieldBays.length
+    const [u, v] = far ? wall(2 * j / (outfieldBays.length - 1) - 1, d)
+      : [x + d * Math.max(-1, Math.min(1, x / 15)), z - d]
+    return [u, (far ? 3 : 1) + i * 0.67, v]
+  })
+})
+const baySeats = bowl.map(([x, z], j) => {
+  const [u, v] = bowl[(j + 1) % bowl.length]
+  return Math.ceil(Math.hypot(x - u, z - v) / 1.1)
+})
+
+function outsidePark(points) {
+  return points.every(p => p[0] < -12) || points.every(p => p[0] > W + 12) ||
+    points.every(p => p[1] < -12) || points.every(p => p[1] > H + 12)
+}
+
+function watchStands(c, project, broadcast) {
+  const rows = tiers.map(row => row.map(([x, y, z]) => project(x, y, z)))
+  const band = (inner, outer, fill) =>
+    path(c, [...inner, inner[0], outer[0], ...outer.slice().reverse()], fill)
+  const seats = broadcast ? '#285565' : '#397772'
+  const walk = broadcast ? '#536971' : '#ad946d'
+  path(c, rows.at(-1), seats, broadcast ? '#48606b' : '#8f8066', 2)
+  c.lineCap = 'butt'
+  for (let i = 0; i < rows.length - 1; i += 2) {
+    const row = rows[i]
+    const aisle = i === 0 || i === 8 || i === 16
+    band(row, rows[i + 1], aisle ? walk : '#153d4b99')
+    // Fixed seat counts per bay prevent the pattern from drifting as
+    // the camera pans. Omit details smaller than the row itself.
+    c.beginPath()
+    for (let j = 0; j < row.length; j++) {
+      const a = rows[i + 1][j], b = rows[i + 1][(j + 1) % row.length]
+      if (outsidePark([a, b])) continue
+      const dx = b[0] - a[0], dy = b[1] - a[1]
+      const count = baySeats[j]
+      if (Math.abs(dx) + Math.abs(dy) < 2.4 * count) continue
+      for (let k = 0; k < count; k++) {
+        const start = (k + 0.12) / count, end = (k + 0.88) / count
+        c.moveTo(a[0] + dx * start, a[1] + dy * start)
+        c.lineTo(a[0] + dx * end, a[1] + dy * end)
+      }
+    }
+    c.strokeStyle = broadcast ? '#507982' : '#759d88'
+    c.lineWidth = Math.min(10, project.lens.scale * 0.47)
+    c.stroke()
+  }
+  // The covered upper deck shades the seats behind the second walkway.
+  band(rows[10], rows.at(-1), '#0a243637')
+  for (let j = 0; j < bowl.length; j++) {
+    if (j < outfieldBays.length && j % 2) continue
+    if (Math.abs(bowl[j][0]) === 4) continue
+    const stair = rows.map(row => row[j])
+    if (outsidePark(stair)) continue
+    const width = Math.min(18, stair[0][2] * 1.1)
+    path(c, stair, null, broadcast ? '#4c626b' : '#817d69', width)
+    if (width > 5) {
+      c.setLineDash([1, width * 0.43])
+      path(c, stair, null, '#273e4799', width)
+      c.setLineDash([])
+    }
+    path(c, stair, null, '#9eb0a4', 0.9)
+  }
+  c.lineCap = 'round'
+}
+
+function watchDugout(c, project, side, broadcast) {
+  const p = (u, h, d = 0) => project(side * (25 + u + d), h, 12 + u - d)
+  const roof = [p(0, 2.3), p(18, 2.3), p(18, 2.3, 4.5), p(0, 2.3, 4.5)]
+  const base = [p(0, 0), p(18, 0), p(18, 0, 4.5), p(0, 0, 4.5)]
+  if (outsidePark([...base, ...roof])) return
+  path(c, [p(-0.5, 0, -0.6), p(18, 0, -0.6), ...base.slice(2)], '#372a2c50')
+  path(c, base, '#25434a')
+  path(c, [base[2], base[3], roof[3], roof[2]], '#254c52')
+  path(c, [base[0], base[1], roof[1], roof[0]], '#193742')
+  for (const u of [0, 18]) path(c, [p(u, 0), p(u, 0, 4.5), p(u, 2.3, 4.5), p(u, 2.3)], '#326064')
+  path(c, [p(0, 0.46), p(18, 0.46)], null, '#916f51', 3)
+  for (let i = 0; i <= 18; i += 3) path(c, [p(i, 0), p(i, 2.3)], null, '#59807b', 2)
+  path(c, [p(0, 0.9), p(18, 0.9)], null, '#86a69a', 1.5)
+  const rear = p(9, 2.3, 4.5), front = p(9, 2.3)
+  const canopy = c.createLinearGradient(rear[0], rear[1], front[0], front[1])
+  canopy.addColorStop(0, broadcast ? '#264f60' : '#417372')
+  canopy.addColorStop(1, broadcast ? '#3a7174' : '#649685')
+  path(c, roof, canopy, '#1b4449', 1.6)
+  path(c, [roof[0], roof[1], p(18, 2.3, 1), p(0, 2.3, 1)], broadcast ? '#7eadb440' : '#ffd89252')
+  for (let i = 2; i < 18; i += 2) path(c, [p(i, 2.3), p(i, 2.3, 4.5)], null, '#143d494d', 1)
+  path(c, roof.slice(0, 2), null, broadcast ? '#96bab4' : '#dabe87', 1.8)
+}
+
 // The ground, raised steps, rails and floodlights share one 3D camera. Cache
 // this layer between viewpoint changes. Video frames redraw only the actors.
 export function paintPark(c, project, watch = false) {
@@ -193,27 +296,27 @@ export function paintPark(c, project, watch = false) {
   }
   const circle = (x, z, r) =>
     range(48, (i) => [x + Math.cos((tau * i) / 48) * r, z + Math.sin((tau * i) / 48) * r])
-  const farSide = (d) => [[-82 - d, 62], ...arc(d), [82 + d, 62]]
-  // In tight shots most of the seating lies beyond the viewport, where
-  // tessellating the long dashed rows can cost more than the field itself.
-  const seats = !watch || project.lens.scale < 7
-  // Tiered stands with breaks at stairwells.
-  for (let i = 16; i >= 0; i--) {
-    const front = level(farSide(2.4 + i * 1.5), 2.4 + i * 0.74)
-    path(c, front, null, i === 7 ? '#648083' : i % 2 ? '#16424b' : '#21525b', 4)
-    if (i === 7 || !seats) continue
-    c.setLineDash([1.2, 2.6])
-    path(c, front, null, i % 3 === 0 ? '#6d908d' : '#396971', 1.2)
-    c.setLineDash([])
-  }
-  for (let j = -5; j <= 5; j++) {
-    const col = wall(j / 5, 3),
-      end = wall(j / 5, 26)
-    path(c, [project(col[0], 3, col[1]), project(end[0], 15, end[1])], null, '#17343c', 3.5)
+  if (watch) watchStands(c, project, broadcast)
+  else {
+    const farSide = (d) => [[-82 - d, 62], ...arc(d), [82 + d, 62]]
+    // Tiered stands with breaks at stairwells.
+    for (let i = 16; i >= 0; i--) {
+      const front = level(farSide(2.4 + i * 1.5), 2.4 + i * 0.74)
+      path(c, front, null, i === 7 ? '#648083' : i % 2 ? '#16424b' : '#21525b', 4)
+      if (i === 7) continue
+      c.setLineDash([1.2, 2.6])
+      path(c, front, null, i % 3 === 0 ? '#6d908d' : '#396971', 1.2)
+      c.setLineDash([])
+    }
+    for (let j = -5; j <= 5; j++) {
+      const col = wall(j / 5, 3),
+        end = wall(j / 5, 26)
+      path(c, [project(col[0], 3, col[1]), project(end[0], 15, end[1])], null, '#17343c', 3.5)
+    }
   }
   const surround = [...arc(0), ...backstop]
   // Low concrete perimeter and amber warning track.
-  floor(surround, '#976347', '#183538', 10)
+  floor(surround, '#976347', '#183538', watch ? 2 : 10)
   const grass = [...arc(-4.6), [76, 60], [13, -4], [6, -8], [-6, -8], [-13, -4], [-76, 60]]
   floor(grass, gradient(c, 12, H, '#488844', '#397843'))
   c.save()
@@ -400,6 +503,7 @@ export function paintPark(c, project, watch = false) {
   for (const side of [-1, 1]) {
     const [x, z] = wall(side)
     path(c, [project(x, 0, z), project(x, 14, z)], null, '#ffcd53', 1.9)
+    if (watch) continue
     const a = side * 43
     const b = side * 25
     const dugout = [
@@ -412,22 +516,30 @@ export function paintPark(c, project, watch = false) {
     path(c, level(dugout, 2.3), '#21545c', '#679491', 0.85)
   }
   // Close rows wrap around the backstop.
-  for (let i = 0; i < 10; i++) {
-    const row = backstop.map(([x, z]) => [x + Math.sign(x) * i * 1.45, z - 1 - i * 1.45])
-    const line = level(row, 1 + i * 0.25)
-    path(c, line, null, i % 2 ? '#173b44' : '#0c3039', 4)
-    if (!seats) continue
-    c.setLineDash([1.6, 2.5])
-    path(c, line, null, i % 3 ? '#27505a' : '#386067', 1.6)
-    c.setLineDash([])
+  if (!watch) {
+    for (let i = 0; i < 10; i++) {
+      const row = backstop.map(([x, z]) => [x + Math.sign(x) * i * 1.45, z - 1 - i * 1.45])
+      const line = level(row, 1 + i * 0.25)
+      path(c, line, null, i % 2 ? '#173b44' : '#0c3039', 4)
+      c.setLineDash([1.6, 2.5])
+      path(c, line, null, i % 3 ? '#27505a' : '#386067', 1.6)
+      c.setLineDash([])
+    }
+  } else if (!broadcast) {
+    path(c, level(backstop), null, '#234c50', 4)
+    path(c, level(backstop), null, '#b6a67e', 1.3)
   }
   // Padded wall behind the catcher in the centre-field broadcast shot.
   if (broadcast) {
     for (let i = 1; i < backstop.length; i++) {
       const segment = [backstop[i - 1], backstop[i]]
       const [a, b] = segment
+      const foot = level(segment)
+      const cap = level(segment, 1.28)
+      if (outsidePark([...foot, ...cap])) continue
       const pieces = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)
-      path(c, [...level(segment), ...level(segment, 1.28).reverse()], '#10535a', '#082b37', 1.6)
+      path(c, [...foot, cap[1], cap[0]], '#165c61', '#082b37', 1.6)
+      path(c, [...foot, ...level(segment, 0.31).reverse()], '#082e3b66')
       for (let j = 0; j < pieces; j++) {
         const x = a[0] + (b[0] - a[0]) * j / pieces
         const z = a[1] + (b[1] - a[1]) * j / pieces
@@ -436,13 +548,18 @@ export function paintPark(c, project, watch = false) {
         const top = project(x, 1.2, z)
         path(c, [bottom, top], null, '#082e38', 2)
         path(c, [[bottom[0] + 1, bottom[1]], [top[0] + 1, top[1]]], null, '#5c9891', 0.8)
+        if (j % 2 === 0) path(c, [project(x, 1.28, z), project(x, 1.62, z)], null, '#28424a', 2.5)
       }
-      path(c, level(segment, 1.28), null, '#97cbbe', 2.1)
+      path(c, cap, null, '#97cbbe', 2.1)
       path(c, level(segment, 0.14), null, '#092a3c', 2.4)
       path(c, level(segment, 1.6), null, '#1c444e', 3.4)
       path(c, level(segment, 1.66), null, '#78a3a4', 0.8)
     }
     path(c, level(backstop, 1.12), null, '#77afa981', 1.6)
+  }
+  // Both roofs sit in front of the padding along the foul lines.
+  if (watch) {
+    for (const side of [-1, 1]) watchDugout(c, project, side, broadcast)
   }
   c.restore()
 }
