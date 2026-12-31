@@ -23,7 +23,7 @@ import { blockedAt } from './analysis.mjs'
 import { createTrackEditor } from './track-editor.mjs'
 import { createLive } from './live.mjs'
 import { motionEnabled } from './park.mjs'
-import { watchPark } from './park-renderer.mjs'
+import { watchPark, watchParkAt } from './park-renderer.mjs'
 import { pictureClock } from '../../../web/watch-motion.mjs'
 import { createWatch } from '../../../web/watch.mjs'
 import { setupWords } from '../../../web/watch-lines.mjs'
@@ -554,7 +554,8 @@ function track() {
   render()
 }
 
-let desk, watchFrame, replayMini
+let desk, watchFrame, replayMiniTime
+let parkSequence = 0
 // The analyzer takes exclusive control of the video during verification.
 let replayEnabled = false
 const vision = createLive({
@@ -562,7 +563,7 @@ const vision = createLive({
   replayEnabled: () => replayEnabled,
   detectionRequested: () => watch.active ? !!watch.detectionRequested : get('overlayOn').checked,
   replayFrame() {
-    if (watch.active && canReplay() && !document.hidden && replayMini?.time !== video.currentTime) {
+    if (watch.active && canReplay() && !document.hidden && replayMiniTime !== video.currentTime) {
       // The next delivery can appear between scoreboard updates.
       if (watch.reviewingMini) syncWatch()
       else watch.refreshMini()
@@ -617,27 +618,24 @@ const watch = createWatch({
     return { node: get('picture'), aspect, point: p ? p.spot : c.point }
   },
   motion: (c, options) => watchRead?.motion(c, options ?? { smooth: motionEnabled() }),
-  miniature(canvas, mode, { t, playing, smooth, cue, pointed, drawTactics, replay: reviewing }) {
+  miniature(canvas, mode, view) {
+    const { t, playing, smooth, cue, pointed, replay: reviewing } = view
     // The file loop and the much slower scoreboard can report the same
     // picture. Camera changes also need the exact playhead between reports.
     const replay = canReplay()
     // An explicit review owns its timestamp, even while the video continues.
     const time = replay && !reviewing ? video.currentTime : t
     // A seek can move the video clock before the next commentary sample.
-    if (replay && !reviewing && time < cue.t) drawTactics = undefined
+    const drawTactics = replay && !reviewing && time < cue.t ? undefined : view.drawTactics
     const blocked = document.hidden || manual || (paused && stream) ||
       (reviewing && (running || time > video.currentTime)) ||
       (replay ? video.seeking || video.ended : cue.wait === '반복 화면 의심')
-    const last = replayMini
-    if (replay && !blocked && last && last.reader === watchRead && last.time === time &&
-        last.mode === mode && last.smooth === smooth && last.playing === playing &&
-        last.drawTactics === drawTactics && last.role === pointed?.role) return last.caption
-    const frame = blocked ? null : watchRead?.frame(time, smooth, running ? (watchFrame ?? null) : undefined)
-    const caption = watchPark(canvas, mode, frame, pointed, { drawTactics, playing, smooth }) || false
-    replayMini = replay && !blocked
-      ? { reader: watchRead, time, mode, playing, smooth, drawTactics, role: pointed?.role, caption }
-      : null
-    return caption
+    replayMiniTime = replay && !blocked ? time : null
+    if (running) {
+      const frame = blocked ? null : watchRead?.frame(time, smooth, watchFrame ?? null)
+      return watchPark(canvas, mode, frame, pointed, { drawTactics, playing, smooth }) || false
+    }
+    return watchParkAt(canvas, mode, blocked ? null : watchRead, { ...view, t: time, drawTactics }, parkSequence) || false
   },
   beforeEnter: () => Boolean(source && !busy && !editing && !video.hidden),
   seek(t) {
@@ -816,7 +814,7 @@ function syncWatch(force = false, pausedHere = false) {
   ].join('/')
   const changed = watchBasis !== basis || source !== lastWatchSource
   if (changed) {
-    watchFrame = replayMini = null
+    watchFrame = replayMiniTime = null
     watch.reset(true)
   }
   if (changed || watchToken !== token || !watchRead) {
@@ -1563,6 +1561,7 @@ video.addEventListener('ended', () => {
 for (const event of ['play', 'seeked']) video.addEventListener(event, followExample)
 for (const event of ['loadeddata','seeking','seeked','timeupdate','pause','play','ended']) {
   video.addEventListener(event, () => {
+    if (event === 'seeking' || event === 'seeked' || event === 'loadeddata') parkSequence++
     if (!busy && !stream && !editing) syncWatch(event !== 'timeupdate', event === 'pause' && !video.seeking)
   })
 }

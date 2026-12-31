@@ -132,6 +132,30 @@ for (const linked of [false, true])
       emit('seeked')
       assert.equal(get('watchMini').dataset.rendering, 'real')
       assert.ok(plate.equals(image()))
+      for (const mode of ['tilt', 'follow', 'real']) {
+        time = 4.8
+        emit('seeked')
+        changeCamera(mode)
+        await video.play()
+        emit('play')
+        for (let step = 1; step <= 9; step++) {
+          time = 4.8 + step / 30
+          tick()
+        }
+        assert.equal(get('watchMini').dataset.rendering, mode)
+        const moving = image()
+        await video.pause()
+        emit('pause')
+        assert.ok(moving.equals(image()), mode + ' 5.10초 정지')
+        await video.play()
+        emit('play')
+        assert.ok(moving.equals(image()), mode + ' 재개')
+        time += 1 / 30
+        tick()
+        assert.ok(!moving.equals(image()), mode + ' 다음 관측')
+        await video.pause()
+        emit('pause')
+      }
       await video.play()
       emit('play')
       await click('watchLeave')

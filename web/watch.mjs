@@ -2961,6 +2961,7 @@ export function createWatch({
         : replayFrame(clip,progress)
       const caption = mode !== 'flat' && miniature && sceneView.show(mode, {
         t:still.t, cue:still, playing:moving, smooth:moving && !!clip.rows, focus, reviewCamera,
+        review:sport === 'baseball' ? replay : undefined, reduced,
         drawTactics:sport === 'baseball' ? parkInk(drawTactics,still.board) : drawTactics, replay:true
       })
       if (reviewCamera && progress===1) {
@@ -3051,6 +3052,7 @@ export function createWatch({
         drawTactics:drawTactics?.park || drawTactics,
         playing,
         focus,
+        reduced: reduced || source.options.smooth === false,
         smooth: playing && source.options.smooth !== false && !reduced
       }, source.options.courtFrame)
     // Avoid a brief change of field scale for a one-sample delivery.

@@ -1,6 +1,6 @@
 // The left side replays the measured geometry of the original shot. The
 // separate collection clock on the right reveals classifications only when known.
-import { camera, paintPark, paintPlay, watchPark } from '/baseball/park-renderer.mjs'
+import { camera, paintPark, paintPlay, watchParkAt } from '/baseball/park-renderer.mjs'
 import { replayScene } from '/baseball/park-scene.mjs'
 import { baseballTimeline } from '/baseball/tactics.mjs'
 import { visibleEvents } from '/baseball/observations.mjs'
@@ -215,14 +215,14 @@ export function replayStage(item, data, source, { onSeek, onPlay, onPhase }) {
   })
   const edits = empty()
   const comment = soccer ? (time, focus) => read(data.visual, edits, time, focus) : read
+  let parkSequence = 0, paintedSequence = 0
   const watch = createWatch({
     player:root,stage:surface,sport:item.sport,seek:onPhase,
     motion: soccer ? c=>soccerMotion(data.visual,edits,c) : read.motion,
     miniature(canvas, mode, view) {
       if (soccer) return watchPitch(canvas, data.visual, edits, mode, view)
-      const { smooth, playing, pointed, drawTactics } = view
-      const frame = view.t > t || view.cue.wait === '반복 화면 의심' ? null : read.frame(view.t, smooth)
-      return watchPark(canvas, mode, frame, pointed, { drawTactics, playing, smooth }) || false
+      const blocked = view.t > t || view.cue.wait === '반복 화면 의심'
+      return watchParkAt(canvas, mode, blocked ? null : read, view, parkSequence) || false
     },
     image:(c,p)=> ready ? {node:video,point:p?p.spot:c.point} : null,
     changed(active) {
@@ -258,6 +258,7 @@ export function replayStage(item, data, source, { onSeek, onPlay, onPhase }) {
       scrub.value = String(t)
       scrub.setAttribute('aria-valuetext', clock(t,true))
       watch.update(t,comment,{
+        force: !soccer && paintedSequence !== parkSequence,
         pauseForChoice:holdFrame,
         pausedHere,
         pictureReady: ready && video.readyState>=2 && !video.seeking && Math.abs(origin+video.currentTime-t)<=.05,
@@ -267,6 +268,7 @@ export function replayStage(item, data, source, { onSeek, onPlay, onPhase }) {
         endLabel: t >= data.end-.001 ? '재생 구간 끝' : '',
         playing: t < data.end-.001 && (virtual || (ready && !video.paused && !video.seeking))
       })
+      paintedSequence = parkSequence
     }
   }
   function stopped() {
@@ -295,6 +297,7 @@ export function replayStage(item, data, source, { onSeek, onPlay, onPhase }) {
     if (connected && !video.paused) video.pause()
   }
   function clear() {
+    parkSequence++
     pause()
     connected = ready = false
     if (url) URL.revokeObjectURL(url)
@@ -410,6 +413,7 @@ export function replayStage(item, data, source, { onSeek, onPlay, onPhase }) {
     if (callback == null && !video.seeking && !video.paused) sync(matchTime())
   }
   video.onseeked = () => {
+    parkSequence++
     if (!ready || dead) return
     if (matchTime() < data.start || matchTime() > data.end)
       video.currentTime = Math.max(data.start, Math.min(data.end, matchTime())) - origin
@@ -430,6 +434,7 @@ export function replayStage(item, data, source, { onSeek, onPlay, onPhase }) {
       if (!fromMedia && secs !== t) watch.resetMiniReview()
       t = secs
       if (!fromMedia) {
+        parkSequence++
         pause()
         align()
       }

@@ -916,17 +916,40 @@ function relativeWindow(c, project, field, local, mode, pointed) {
 }
 
 const watchFields = new WeakMap()
+
+// Re-sample the current record on every draw, including a pause. Only the
+// sampling mode and lens can continue across the same playback instant.
+export function watchParkAt(canvas, mode, reader, view, sequence) {
+  const prior = watchFields.get(canvas)?.playback
+  const { t, playing, pointed, drawTactics, reduced } = view
+  const { width, height } = canvas
+  const review = view.review ?? view.replay
+  const last = prior?.source
+  const same = last && last.reader === reader && last.sequence === sequence && last.review === review
+  const source = same ? last : { reader, sequence, review }
+  const hold = !playing && !reduced && mode !== 'flat' && same && prior.smooth && prior.t === t &&
+    prior.mode === mode && prior.width === width && prior.height === height
+  const smooth = !reduced && (view.smooth || !!hold)
+  const frame = reader?.frame(t, smooth)
+  const playback = { source, mode, width, height, t, smooth }
+  return watchPark(canvas, mode, frame, pointed, { drawTactics, playing, smooth, hold, playback })
+}
+
 export function watchPark(canvas, mode, frame, pointed, options = {}) {
   const scene = watchSample(frame)
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
   if (!scene || !canvas.width || !canvas.height) {
-    watchFields.delete(canvas)
+    // A faded observation must stay invisible on pause. Discard the lens
+    // and floor, keeping only the sampling choice for this instant.
+    if (frame && options.playback && canvas.width && canvas.height)
+      watchFields.set(canvas, { playback: options.playback })
+    else watchFields.delete(canvas)
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     return null
   }
   let park = watchFields.get(canvas)
-  if (!park || park.floor.width !== canvas.width || park.floor.height !== canvas.height) {
+  if (!park?.floor || park.floor.width !== canvas.width || park.floor.height !== canvas.height) {
     const floor =
       canvas.ownerDocument?.createElement('canvas') ?? new canvas.constructor(canvas.width, canvas.height)
     floor.width = canvas.width
@@ -947,11 +970,12 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
   const field = mixed ? group(false) : scene
   const actors = mixed ? samples.filter((p) => !isLocal(p)) : samples
   const reference = watchReference(frame)
-  const smooth = !flat && options.playing !== false && (options.smooth ?? scene.smooth)
+  const smooth = !flat && (options.playing !== false || options.hold) && (options.smooth ?? scene.smooth)
   const elapsed = scene.ms - park.ms
   const continuing =
     smooth &&
     park.smooth &&
+    park.playback?.source === options.playback?.source &&
     mode === park.mode &&
     scene.shot === park.shot &&
     reference && reference.key === park.key &&
@@ -982,7 +1006,10 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
     else paintPark(floor, next, true)
     park.project = next
   }
-  Object.assign(park, { mode, smooth, side, uncalibrated, ms: scene.ms, shot: scene.shot, key: reference?.key })
+  Object.assign(park, {
+    mode, smooth, side, uncalibrated, ms: scene.ms, shot: scene.shot, key: reference?.key,
+    playback: options.playback
+  })
   ctx.drawImage(park.floor, 0, 0)
   if (!flat && !relative && typeof options.drawTactics === 'function') {
     const ground = (x, z) => (Number.isFinite(x) && Number.isFinite(z) ? next(x, 0, z).slice(0, 2) : null)
