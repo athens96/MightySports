@@ -1,5 +1,5 @@
 import { perspective, actorAt, inTennisView } from './court-camera.mjs'
-import { basketballDisplay } from './court-poses.mjs'
+import { basketballCoordinateHeight, basketballDisplay } from './court-poses.mjs'
 import { arenaFloor, arenaPlay } from './court-arena.mjs'
 import { panPositions, steadyPlayers } from './court-stabilize.mjs'
 import { basketAt, nearHandler, sameHandler } from './court-basket-flight.mjs'
@@ -404,6 +404,7 @@ function basketTrail(history, view, chart, samples, still) {
   const head = display(view)
   if (!head) {
     const ball = view.frame.ball
+    if (history.record.source === 'coordinates' && !view.decision) return []
     return ball?.source === 'synthetic' && ball.estimated ? [] : samples.map(chart.place)
   }
   const trace = [chart.project(head, head.z)]
@@ -1179,7 +1180,15 @@ export function renderCourt(canvas, history, t, options = {}) {
   }
   const observed = history.frames[index] || empty
   const spatial = ['tilt', 'follow', 'real'].includes(options.camera)
-  const c = spatial ? perspective(sport, w, h, view, options) : chart(sport, w, h)
+  // An invalid raw height can collapse the entire canvas scale before
+  // the ball is drawn. Strip it only from the 3D display input.
+  const ball = f.ball
+  const invalidHeight =
+    spatial && sport === 'basketball' && history.record.source === 'coordinates' &&
+    ball?.source === 'coordinates' && !ball.aerial && ball.z != null &&
+    basketballCoordinateHeight(ball) === undefined
+  const visual = invalidHeight ? { ...view, frame: { ...f, ball: { ...ball, z: undefined } } } : view
+  const c = spatial ? perspective(sport, w, h, visual, options) : chart(sport, w, h)
   const focus = options.focus,
     side = options.side || 'A'
   const selected = f.players.find((o) => o.id === focus)

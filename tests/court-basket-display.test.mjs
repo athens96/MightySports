@@ -5,7 +5,7 @@ import { foot } from '../tools/sources.mjs'
 import { chronicle } from '../web/court-analysis.mjs'
 import { courtDemo } from '../web/court-demos.mjs'
 import { openScene } from '../web/court-scenes.mjs'
-import { basketballDisplay, courtPose } from '../web/court-poses.mjs'
+import { basketballCoordinateHeight, basketballDisplay, courtPose } from '../web/court-poses.mjs'
 import { renderCourt, viewAt } from '../web/court-render.mjs'
 import { arenaPlay } from '../web/court-arena.mjs'
 import { dist } from '../web/court-math.mjs'
@@ -128,4 +128,56 @@ test('MS-34 · 228px와 근접 화면의 공 픽셀, 정지·축소 동작, 관�
   assert.equal(courtPose(demo, view, shooter, 0, true).flick, 0)
   assert.equal(display(2, true, true).z, display(2.25, true, true).z)
   assert.equal(JSON.stringify(demo.record), original)
+})
+
+test('MS-34 · 좌표의 피트 값만 한 번 환산하고 보정 높이와 미관측을 구별한다', () => {
+  const ball = Object.freeze({ source: 'coordinates', x: 14, y: 7.5, z: 10 })
+  assert.equal(basketballCoordinateHeight(ball), 3.048)
+  assert.equal(basketballCoordinateHeight({ ...ball, z: 0 }), 0)
+  assert.equal(basketballCoordinateHeight({ ...ball, z: 22 }), 22 * 0.3048)
+  assert.equal(basketballCoordinateHeight(null), undefined)
+  for (const change of [
+    { source: 'hoop' },
+    { source: 'synthetic' },
+    { estimated: true },
+    { corrected: true },
+    { unstable: true },
+    { aerial: true },
+    { z: 23 },
+    { z: '10' },
+    { z: null }
+  ])
+    assert.equal(basketballCoordinateHeight({ ...ball, ...change }), undefined)
+  const aerial = { ...ball, z: 3.17, aerial: true, estimated: true }
+  const view = { frame: { status: 'play', ball: aerial } }
+  assert.equal(basketballDisplay({ record: { source: 'coordinates' } }, view, true, false).z, 3.17)
+})
+
+test('MS-34 · 잘못된 z는 228px에서 원래 평면 위치로 표시하고 공 자체가 없으면 숨긴다', async () => {
+  const history = chronicle(await openScene('basketball', 'fastbreak'))
+  const base = viewAt(history, 6.2, options)
+  const canvas = createCanvas(228, 148)
+  const ctx = canvas.getContext('2d')
+  const scratch = createCanvas(228, 148).getContext('2d')
+  const show = (ball, camera) => {
+    const view = { ...base, frame: { ...base.frame, ball } }
+    const { chart, frame } = renderCourt(canvas, history, base.time, { ...options, camera, view })
+    assert.equal(frame.ball, ball)
+    assert.ok(chart.scale > 1)
+    return { chart, point: arenaPlay(scratch, chart, view, new Map(), history, null, false) }
+  }
+  for (const camera of ['tilt', 'follow', 'real']) {
+    const { point: raised } = show(base.frame.ball, camera)
+    for (const z of [undefined, NaN, Infinity, -Infinity, -1, 1e9, Number.MAX_VALUE]) {
+      const ball = Object.freeze({ ...base.frame.ball, z })
+      assert.equal(basketballCoordinateHeight(ball), undefined)
+      const { chart, point } = show(ball, camera)
+      assert.ok(dist(point, chart.place(ball)) < 1e-6)
+      assert.ok(dist(point, raised) > 1)
+      const [r, g, b] = ctx.getImageData(Math.floor(point.x + 1), Math.floor(point.y - 1), 1, 1).data
+      assert.ok(r > 120 && r > g && g > b, [z, r, g, b].join(' '))
+    }
+    assert.equal(show(null, camera).point, undefined)
+    assert.deepEqual(show(base.frame.ball, camera).point, raised)
+  }
 })

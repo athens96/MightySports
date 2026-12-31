@@ -108,16 +108,28 @@ function drillBall(view, mini, still) {
   return place(angle, reach, height, grip)
 }
 
+// validation/make_watch_scenes keeps the supplier's raw feet. Use the
+// same upper bound as court-basket-flight's metre-based reconstruction.
+// Undefined means no usable observation, distinct from a measured zero.
+export function basketballCoordinateHeight(ball) {
+  if (ball?.source !== 'coordinates' || ball.aerial || ball.estimated || ball.corrected || ball.unstable) return
+  if (!Number.isFinite(ball.z) || ball.z < 0) return
+  const metres = ball.z * 0.3048
+  if (metres <= 6.9) return metres
+}
+
 export function basketballDisplay(history, view, mini, still) {
   const f = view.frame,
     b = f.ball
   if (view.decision || f.status !== 'play' || !located(b)) return
-  // Fitted rays are already in metres. The coordinate feed retains raw
-  // feet (validation/make_watch_scenes); negative readings are invalid.
+  // Fitted rays are already in metres and take precedence over the feed.
   if (b.aerial && Number.isFinite(b.z)) return { x: b.x, y: b.y, z: Math.max(0, b.z) }
+  if (history.record.source === 'coordinates') {
+    const z = basketballCoordinateHeight(b)
+    if (z !== undefined) return { x: b.x, y: b.y, z }
+    return
+  }
   if (b.estimated || b.corrected || b.unstable) return
-  if (history.record.source === 'coordinates' && b.source === 'coordinates' && Number.isFinite(b.z) && b.z >= 0)
-    return { x: b.x, y: b.y, z: b.z * 0.3048 }
   if (history.record.source === 'demo' && b.source === 'synthetic' && !f.untouched && b.z == null)
     return drillBall(view, mini, still)
 }
