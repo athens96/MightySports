@@ -1,5 +1,7 @@
 # Mighty Sports 실경기 검증 안내
 
+> `reports/`로 연결된 링크는 로컬에서 따로 만든 보고서를 가리킨다. 저장소에는 포함하지 않으므로, 보고서가 없는 환경이나 GitHub에서는 열리지 않는다.
+
 [관전 해설 결과](../WATCH_RESULTS.md) · [해설과 다음 수 재현](WATCH_METHOD.md) · [리플레이 검사](WATCH_REPLAY.md) · [한 경기 복기](../reports/Watch-Replay.html#t=3499.8)
 
 [검증 결과와 권장 사용 범위](REAL_RESULTS.md) · [네 종목 통합 보고서](../reports/real-validation/index.html) · [축구 전술 전용판](../reports/MightySports-Football-Audit.html)

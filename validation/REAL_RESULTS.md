@@ -2,6 +2,8 @@
 
 The information used here was obtained free of charge from and is copyrighted by Retrosheet.  Interested parties may contact Retrosheet at "www.retrosheet.org".
 
+> `reports/`로 연결된 링크는 로컬에서 따로 만든 보고서를 가리킨다. 저장소에는 포함하지 않으므로, 보고서가 없는 환경이나 GitHub에서는 열리지 않는다.
+
 [네 종목 통합 보고서](../reports/real-validation/index.html) · [축구 전술 보고서](../reports/MightySports-Football-Audit.html) · [숫자와 출처 확인](../reports/real-validation/index.html#evidence?key=pass5&sort=name) · [검증 재현](README.md)
 
 **코치가 다시 볼 장면을 찾고 판단 근거를 확인하는 용도에 적합하다.** 화면에서 빠진 선수, 끊긴 공의 궤적, 두 자료의 시계 차이가 각각 다른 오류를 만든다. 경기 전체의 득점·승패는 경기 기록과 대조하고, 원투·역습·스크린 같은 전술은 원 장면을 다시 볼 수 있는 후보로 남기는 편이 안전하다. 아래의 실험 설정은 앱 기본값에 적용하지 않았다.

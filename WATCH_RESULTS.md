@@ -1,5 +1,7 @@
 # 옆자리 해설은 어디까지 믿을 수 있을까
 
+> `reports/`로 연결된 링크는 이 컴퓨터에서 따로 만든 보고서를 가리킵니다. 저장소에는 포함하지 않으므로, 보고서가 없는 환경이나 GitHub에서는 열리지 않습니다.
+
 [직접 한 수 고르기](reports/Watch-Replay.html#t=3499.8) · [무음 관전 예시 31개](reports/MightySports-Watch.html) · [사용법](WATCH.md) · [재현 절차](validation/WATCH_METHOD.md) · [전체 집계 JSON](reports/Watch-Validation.json)
 
 **가장 먼저 볼 만한 것은 한 장면에서 바뀐 거리와 방향입니다.** 예를 들어 [벨몬트가 한 골을 뒤진 장면](reports/MightySports-Watch.html#belmont)에서 수비가 공을 잡은 선수에게 약 2.4m까지 다가옵니다. 그다음 긴 패스가 연결됐지만 받는 선수에게도 수비가 따라붙습니다. 왜 짧게 풀기 어려웠는지, 공만 앞으로 보내면 압박에서 벗어나는지 두 시점의 배치를 놓고 볼 수 있습니다.
