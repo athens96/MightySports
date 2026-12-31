@@ -30,7 +30,7 @@ test('MS-55 · 먼 바닥 투영은 리얼에서도 방향만 남기고 구도�
   }
   for (const camera of cameras) {
     for (const [history, t] of [
-      [again, 2.25],
+      [again, 2.36],
       [again, 2.3],
       [again, 2.48],
       [again, 4.75],
@@ -54,6 +54,45 @@ test('MS-55 · 먼 바닥 투영은 리얼에서도 방향만 남기고 구도�
         assert.ok(Math.hypot(q.x - p.x, q.y - p.y) > 0.01)
       }
     }
+  }
+})
+
+test('MS-55 · 런오프 안의 공은 외곽선을 넘어도 관측점과 짧은 꼬리를 유지한다', () => {
+  const canvas = createCanvas(228, 148)
+  const ctx = canvas.getContext('2d')
+  for (const camera of cameras) {
+    for (const [history, t] of [
+      [again, 19.75],
+      [cross, 18.65],
+      [cross, 3.983],
+      [again, 2.25],
+      [again, 2.6]
+    ]) {
+      const options = setup(history, t, camera)
+      const { chart, frame } = renderCourt(canvas, history, t, options)
+      assert.ok(frame.ball.x > chart.w)
+      assert.equal(chart.ballUncertain, false)
+      assert.equal(chart.ballEdge, null)
+      const p = chart.place(frame.ball)
+      const [red, green] = ctx.getImageData(Math.floor(p.x), Math.floor(p.y), 1, 1).data
+      assert.ok(red > 150 && green > 170)
+      const painted = ctx.getImageData(0, 0, 228, 148).data
+      renderCourt(canvas, history, t, { ...options, view: { ...options.view, track: [] } })
+      const plain = ctx.getImageData(0, 0, 228, 148).data
+      if (t === 2.6) assert.ok(painted.every((v, i) => v === plain[i]))
+      if (t === 19.75 && camera === 'follow') assert.ok(painted.some((v, i) => v !== plain[i]))
+    }
+  }
+})
+
+test('MS-55 · 확대해 화면 밖으로 나간 런오프 공은 거리 판정을 바꾸지 않고 방향만 보인다', () => {
+  const canvas = createCanvas(684, 444)
+  for (const camera of cameras) {
+    const options = setup(again, 2.25, camera, { zoom: 180 })
+    const lens = perspective('tennis', 684, 444, options.view, options)
+    const { chart } = renderCourt(canvas, again, 2.25, options)
+    assert.equal(chart.ballUncertain, false)
+    assert.equal(chart.ballEdge.angle, lens.ballEdge.angle)
   }
 })
 
@@ -100,6 +139,7 @@ test('MS-55 · 가림과 방향 전환 뒤 과거 경로를 연결하지 않고 
       [again, 2.58],
       [again, 2.74],
       [again, 2.88],
+      [again, 4.8667],
       [again, 4.89],
       [cross, 3.72],
       [davis, 5.36],
@@ -114,7 +154,7 @@ test('MS-55 · 가림과 방향 전환 뒤 과거 경로를 연결하지 않고 
         assert.equal(chart.ballEdge, null)
         assert.ok(!Number.isFinite(frame.ball?.x))
       }
-      if (chart.ballEdge || !Number.isFinite(frame.ball?.x) || t === 4.89) {
+      if (chart.ballEdge || !Number.isFinite(frame.ball?.x) || t === 4.8667) {
         assert.ok(withTail.every((v, i) => v === withoutTail[i]))
         continue
       }
@@ -123,7 +163,8 @@ test('MS-55 · 가림과 방향 전환 뒤 과거 경로를 연결하지 않고 
       for (let i = 0; i < withTail.length; i += 4) {
         if (withTail[i] === withoutTail[i]) continue
         const distance = Math.hypot(((i / 4) % 342) - p.x, Math.floor(i / 4 / 342) - p.y)
-        assert.ok(distance < 58)
+        // Only the short segment since the 4.8667s return may remain.
+        assert.ok(distance < (t === 4.89 ? 16 : 58))
         changed++
       }
       if (t === 2.88 || t === 5.82) assert.ok(changed > 0)
