@@ -62,6 +62,7 @@ class Watch:
     """
 
     name = ""
+    statuses = ("play",)
     # Shortest and longest step between two pictures, as in the training. A
     # faster video is thinned. A slower one keeps the older rule.
     pace = 0.0, 0.0
@@ -87,7 +88,7 @@ class Watch:
 
     def update(self, image, t, shot, people, ball, run):
         h, w = image.shape[:2]
-        if shot.status not in ("play", "unmapped") or not 1.5 <= w / h <= 2:
+        if shot.status not in self.statuses or not 1.5 <= w / h <= 2:
             self.clear()
             return None
         if self.scene != shot.scene:
@@ -123,6 +124,7 @@ class Swing(Watch):
     """The whole tennis court from behind a baseline."""
 
     name = "swing"
+    statuses = ("play", "unmapped")
     pace = 0.057, 0.0935  # The broadcasts ran at 12.5 to 15 pictures a second.
 
     def look(self, image, t, shot, people, ball):

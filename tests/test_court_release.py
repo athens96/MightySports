@@ -6,7 +6,9 @@ import numpy as np
 import pytest
 
 from courts import action
-from courts.geometry import Shot
+from courts.detector import Box
+from courts.geometry import Settings, Shot
+from courts.session import Session
 
 W, H = 1920, 1080
 
@@ -82,6 +84,37 @@ def test_a_release_belongs_to_an_earlier_moment():
     assert rows[:4] == [None, {}, {}, {}]
     assert rows[16] == {"t": 1.2, "q": 0.881}
     assert max(r["q"] for i, r in enumerate(rows[4:]) if i != 12) < 0.01
+
+
+def test_screen_only_keeps_players_without_invalid_release_packets():
+    class Nets:
+        def predict(self, key, image):
+            if key == "basketball":
+                return [Box("person", (280, 130, 295, 160), 0.95, "basketball")]
+            return []
+
+        def watcher(self, sport):
+            return action.Release(), Net()
+
+    session = Session(Settings.from_dict({"sport": "basketball", "autoCourt": False}), Nets())
+    view = np.random.default_rng(1).integers(0, 256, (360, 640, 3), np.uint8)
+    frames = [session.step(view, i / 10) for i in range(9)]
+    assert all(f["status"] == "unmapped" and f["players"] for f in frames)
+    assert all("release" not in f for f in frames)
+
+
+def test_release_restarts_after_losing_the_court_even_with_the_same_scene():
+    watch, net = action.Release(), Net()
+    view = ramp()
+
+    def step(i, status):
+        return watch.update(view, i / 10, Shot(status, 1, None), crowd(), ball(700), net)
+
+    assert [step(i, "play") for i in range(5)][-1]["t"] == 0
+    assert step(5, "unmapped") is None
+    restored = [step(i, "play") for i in range(6, 11)]
+    assert restored[:4] == [None, {}, {}, {}]
+    assert restored[4]["t"] == 0.6
 
 
 @pytest.mark.parametrize("tall", [0.03, 0.2, 0.4])

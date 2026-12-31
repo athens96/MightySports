@@ -331,7 +331,7 @@ class Session:
             score = watch.update(image, t, shot, seen, obj, run)
             # Present while the players are being read, even between two scores.
             # Without it the ball rule decides alone.
-            if score is not None:
+            if shot.status == "play" and score is not None:
                 action = {watch.name: score or None}
         return {
             "t": round(t, 4),
