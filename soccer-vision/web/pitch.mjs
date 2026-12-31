@@ -8,7 +8,7 @@ import {
   tacticalLabels
 } from './stadium.mjs'
 import { visibleRoster } from '../../web/watch-motion.mjs'
-import { pointRing } from '../../web/watch-map.mjs'
+import { pointRing, drawWatchMap, mapFlow } from '../../web/watch-map.mjs'
 import { sample, atPlayhead, frameIndex, sideOf, playerOf, sideColor, kitColors } from './match.mjs'
 import { reviewedFrame } from './ball.mjs'
 import { fieldMotion, motionBreak, pictureMotion, compatibleBoxes, pitchView } from './motion.mjs'
@@ -211,12 +211,14 @@ export function liveSoccerMap(r, ed, t, cue) {
     ballEstimated = !!(q?.held || q?.bridged)
     ballOpacity = q?.alpha
     ball = board.ball || ballEstimated ? (q?.point ?? null) : null
-    if (ball) trail = q.trace.flatMap((segment) => segment.path)
+    // A bridge may fade a dot, but must not look like an observed flight.
+    if (ball) trail = q.trace.slice(q.trace.findLastIndex(part => part.inferred) + 1).flatMap(part => part.path)
   }
   const people = board.players.map((p) => moved.get(p.id) ?? p)
   const players = visibleRoster([...people, ...extra], board.players, screen ? 10 : 11)
   return {
     ...board,
+    observedBoard: board,
     time: t,
     players,
     ball,
@@ -491,12 +493,66 @@ function screenBoard(ctx, w, h, r, ed, t, f, opts) {
   return targets
 }
 
+// A sparse picture can fail the two-team test for commentary and still
+// contain useful detections. Keep them in image space, without possession.
+function sparsePicture(record, ed, frame) {
+  const { sampleWidth: w, sampleHeight: h } = record.info
+  if (!(w >= 96 && h >= 96) || record.projection?.method === 'coordinates') return
+  const k = 16 / w
+  const players = []
+  for (const [id, raw, role, x, y, right, bottom] of frame.p) {
+    const height = bottom - y, width = right - x
+    if (!['player', 'keeper'].includes(role) || !(x >= 0 && y > 0 && right <= w && bottom < h &&
+        height >= Math.max(9, .023 * h) && height < .32 * h && width > .11 * height && width < 1.8 * height)) continue
+    const mid = (x + right) / 2
+    players.push({ id, side: sideOf(ed, raw, id), xy: [mid * k, bottom * k],
+      spot: [mid / w, y / h], spotWidth: width / w, spotHeight: height / h })
+  }
+  const [x, y, score, kind] = frame.b
+  const ball = !frame.ballReviewed && x >= 0 && x < w && y >= 0 && y < h && score >= .2 &&
+    !['air','flow','manual','coordinates'].includes(kind) ? [x * k, y * k] : null
+  if (!players.length && !ball) return
+  return { time: frame.t, screen: true, size: [16, h * k], aspect: w / h, players, ball }
+}
+
+function sparseMap(canvas, record, ed, t, frame, cue) {
+  if (cue?.board || cue?.obscured || cue?.wait !== '경기장 기준점 부족' ||
+      frame.scene !== cue.scene || frame.period !== cue.period || frame.t > t ||
+      motionBreak(ed, record.settings, frame.t, t)) return null
+  const board = sparsePicture(record, ed, frame)
+  if (!board) return null
+  const rows = [board]
+  for (let i = frameIndex(record.frames, t) - 1; i >= 0; i--) {
+    const f = record.frames[i], end = rows[0].time
+    if (f.state !== 'play' || f.map || f.scene !== frame.scene || f.period !== frame.period ||
+        frame.t - f.t > 1.15 || end - f.t > 1.38 / record.fps || motionBreak(ed, record.settings, f.t, end)) break
+    const previous = sparsePicture(record, ed, reviewedFrame(f, ed))
+    if (!previous) break
+    rows.unshift(previous)
+  }
+  const advance = mapFlow()
+  let flow
+  for (const row of rows) flow = advance({...cue, t:row.time, board:row})
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  ctx.save()
+  ctx.setTransform(1,0,0,1,0,0)
+  drawWatchMap(canvas, {...cue,board}, {flow})
+  ctx.restore()
+  if (canvas.dataset) canvas.dataset.imageSpace = 'true'
+  return '화면 위치 · 2D · 거리 미측정'
+}
+
 // Fullscreen owns a second camera. Never drive the analysis camera or seek the video.
 export function watchPitch(canvas, record, edits, mode, { t, smooth, cue, pointed }) {
   if (!record) return null
   const ed = atPlayhead(edits, t)
+  if (canvas.dataset) delete canvas.dataset.imageSpace
+  const current = sample(record, ed, t)
+  if (current?.state !== 'play') return null
+  if (!current.map) return sparseMap(canvas, record, ed, t, current, cue)
   const frame = interpolate(record, ed, t)
-  if (frame?.state !== 'play' || !frame.map) return null
+  if (frame?.state !== 'play') return null
   const view = pitchView(record, ed, t, frame, smooth)
   if (view.mode === 'screen' || (cue?.leadIn && view.mode === 'recent')) return null
   drawPitch(canvas, record, ed, t, frame, {

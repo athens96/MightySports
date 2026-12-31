@@ -38,7 +38,7 @@ export function pointRing(ctx, place, [x, y], { unit = 1, size = 0, least = 15 }
 
 // Replay can also contain hollow off-camera estimates. Dashed cyan
 // paths are suggestions, never observations or predicted outcomes.
-export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,area=null,track=null,highlight=false,pointed=null}={}) {
+export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,area=null,track=null,highlight=false,pointed=null,flow=null}={}) {
   if (!board) return []
   const [w, h] = board.size
   const ctx = canvas.getContext('2d')
@@ -60,13 +60,13 @@ export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,ar
   ctx.lineCap = 'round'
   ctx.lineWidth = 2 / k
   ctx.strokeStyle = '#f1f9ff75'
-  const line = (points, arrow = false) => {
+  const line = (points, arrow = false, live = false) => {
     if (!points || points.length < 2 || !points.every(valid)) return
     ctx.beginPath()
     ctx.moveTo(...points[0])
     for (let i = 1; i < points.length; ++i) ctx.lineTo(...points[i])
     ctx.stroke()
-    if (!arrow || !annotate) return
+    if (!arrow || !(annotate || live)) return
     // Mid-segment chevrons avoid hiding a pass destination under the receiver.
     const lengths=points.slice(1).map((p,i)=>gap(p,points[i]))
     const span=lengths.reduce((a,b)=>a+b,0)
@@ -96,7 +96,7 @@ export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,ar
     }
     ctx.stroke()
   }
-  if(sport==='soccer' && !board.screen && area) {
+  if(sport==='soccer' && !board.screen && (area || flow)) {
     ctx.fillStyle='#a4fff409'
     for(let i=0;i<10;i+=2)ctx.fillRect(i*w/10,0,w/10,h)
   }
@@ -173,6 +173,36 @@ export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,ar
       for (const [x, y] of board.diamond) circle(x, y, 5 / k, '#e5eeee')
     }
   }
+  const shirt = side => {
+    const color = sides.find(s => s.id === side)?.color
+    return /^#[a-f0-9]{6}$/i.test(color) ? color : '#a6b6c3'
+  }
+  // A widening tail ends under its own marker. Never draw through a
+  // missing observation or extend the line ahead of a moving dot.
+  if (flow) {
+    const focus = pointed?.id
+    const selected = flow.runs.find(r => r.id === focus)
+    const runs = selected ? [selected, ...flow.runs.filter(r => r !== selected)] : flow.runs
+    ctx.save()
+    for (const run of runs.slice(0, 5).reverse()) {
+      const actor = board.players.find(p => p.id === run.id && p.side === run.side)
+      if (!actor || actor.estimated || !valid(actor.xy) || !run.path.every(valid)) continue
+      const path = board.observedBoard ? run.path : [...run.path.slice(0,-1), actor.xy]
+      const accent = run === selected || run.focus
+      ctx.strokeStyle = '#071725bc'
+      ctx.lineWidth = (accent ? 7 : 5) / k
+      line(path)
+      ctx.strokeStyle = run === selected ? '#ff95c7' : shirt(run.side)
+      for (let i = 1; i < path.length; i++) {
+        ctx.lineWidth = (1.5 + (accent ? 4 : 2.5) * i / (path.length - 1)) / k
+        line([path[i-1],path[i]])
+      }
+      ctx.strokeStyle = '#ffffffb0'
+      ctx.lineWidth = 1.4 / k
+      line(path, true, true)
+    }
+    ctx.restore()
+  }
   if(tennis && board.rally?.length===3 && board.rally.every(valid)){
     // Both segments are observations. Keep the first wider so an immediate
     // return along the same path still leaves a visible outline.
@@ -235,9 +265,19 @@ export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,ar
   }
   ctx.strokeStyle = '#fff4bb'
   ctx.lineWidth = 4 / k
-  if(board.aerial)ctx.setLineDash([5/k,4/k])
-  line(board.trail)
-  if(board.aerial)ctx.setLineDash([])
+  if(board.aerial || board.ballEstimated)ctx.setLineDash([5/k,4/k])
+  let tail = board.trail
+  if (board.screen && flow && !board.ballEstimated && valid(board.ball) && !tail?.length)
+    tail = board.observedBoard ? flow.ball : [...flow.ball.slice(0,-1),board.ball]
+  if (tail?.length > 1) {
+    ctx.strokeStyle = '#17232ec2'
+    ctx.lineWidth = 7 / k
+    line(tail)
+    ctx.strokeStyle = '#fff4bb'
+    ctx.lineWidth = 4 / k
+    line(tail, !!flow, !!flow)
+  }
+  if(board.aerial || board.ballEstimated)ctx.setLineDash([])
   // Never paint the later part of the highlighted run when scrubbing back.
   const path=track?.points.filter(f=>f.t<=board.time+.00001).map(f=>f.xy)
   const chosen=path?.length && board.players.find(p=>p.id===track.id && p.side===track.side)
@@ -257,9 +297,8 @@ export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,ar
     if (!valid(p.xy)) continue
     ctx.lineWidth = 2.5 / k
     ctx.strokeStyle = '#070e19'
-    const size = sport === 'tennis' || sport === 'baseball' ? 10 : 8
-    const side = sides.find(s => s.id === p.side)
-    const color = /^#[a-f0-9]{6}$/i.test(side?.color) ? side.color : '#a6b6c3'
+    const size = sport === 'tennis' || sport === 'baseball' ? 10 : flow && dots.length > 12 ? 6.5 : 8
+    const color = shirt(p.side)
     // Keep dark shirts distinguishable from the pitch without changing
     // the kit colour. Only the player in possession gets a white outer ring.
     const rgb = parseInt(color.slice(1),16)
@@ -318,6 +357,14 @@ export function drawWatchMap(canvas, { board, sides, sport }, {annotate=false,ar
     }
   }
   ctx.restore()
+  if (board.screen && !annotate && !area && top >= 24) {
+    ctx.save()
+    ctx.fillStyle = '#bfe7ed'
+    ctx.font = '600 ' + Math.min(top-8, W/28) + 'px system-ui'
+    ctx.textAlign = 'center'
+    ctx.fillText('화면 기준 · 카메라 이동 포함', W/2, top-7)
+    ctx.restore()
+  }
   if (!annotate || !board.pins?.length) return []
   const pixel=([x,y])=> [left+x*k,top+y*k]
   return annotatePlayers(ctx,board,valid,pixel,W,H)
@@ -383,6 +430,7 @@ const lerp = (a,b,u) => [a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u]
 export function frameGap(from,to) {
   const a=from?.board, b=to?.board
   if(!sameCamera(from,to))return 0
+  if (from.gapped || to.gapped || from.obscured || to.obscured || to.t < from.t) return 0
   const elapsed=(b.time ?? to.t)-(a.time ?? from.t)
   return elapsed>0 && elapsed<=.24 ? elapsed : 0
 }
@@ -399,7 +447,8 @@ export function tweenWatchMap(from,to,fraction) {
   }
   const players=(b.players || []).map(p=>{
     const prev=index.get(p.id)
-    if (!prev || prev.side!==p.side || !pointOK(prev.xy) || !pointOK(p.xy) ||
+    if (!prev || prev.side!==p.side || prev.label!==p.label || prev.unstable || p.unstable ||
+        prev.corrected || p.corrected || b.players.some(q=>q!==p && q.id===p.id) || !pointOK(prev.xy) || !pointOK(p.xy) ||
         gap(prev.xy,p.xy) > (b.screen ? .24+seconds*5 : .75+seconds*13)) return p
     return {...p,xy:lerp(prev.xy,p.xy,u)}
   })
@@ -423,6 +472,7 @@ function sameCamera(from,to) {
   return !!(a && b && from.sport===to.sport && from.scene!=null && from.scene===to.scene &&
     from.period===to.period && from.revision===to.revision &&
     a.size[0]===b.size[0] && a.size[1]===b.size[1] && a.screen===b.screen &&
+    a.registration===b.registration && a.fromProjection===b.fromProjection && (!a.aspect || !b.aspect || a.aspect===b.aspect) &&
     a.relative===b.relative && a.period===b.period && a.segment===b.segment)
 }
 
@@ -448,6 +498,7 @@ export function radarStep(rows,from,to) {
       if(ball){
         next.ball=ball.xy
         if(ball.estimated){
+          next.ballEstimated=true
           next.ballOpacity=ball.opacity
           next.trail=[]
         }
@@ -476,12 +527,70 @@ function screenCrop(board) {
   return { scale, left: offset(0, w), top: offset(1, h) }
 }
 
+// Keep only consecutive observations. The renderer can fade a missing player,
+// but that continuation is never a sample in the next run.
+export function mapFlow() {
+  let last, tracks = new Map(), flight = []
+  return function advance(cue) {
+    const b = cue?.board
+    const time = b?.time ?? cue?.t
+    const prev = last
+    const dt = frameGap(prev, cue)
+    if (!b || !Number.isFinite(cue.t) || !Number.isFinite(time) || time > cue.t + .00001 || cue.gapped || cue.obscured ||
+        cue.sport === 'baseball') {
+      last = null
+      tracks.clear()
+      flight = []
+      return
+    }
+    if (prev && sameCamera(prev, cue) && time === (prev.board.time ?? prev.t) &&
+        cue.t >= prev.t && cue.t - time <= .34)
+      return prev.flow
+    if (!dt || cue.t < prev.t || cue.t - prev.t > .34) {
+      tracks.clear()
+      flight = []
+    }
+    const next = new Map(), runs = []
+    const history = !b.screen && cue.sport === 'soccer' ? 1.7 : 1.15
+    const k = Math.min(428 / b.size[0], 268 / b.size[1])
+    for (const p of b.players ?? []) {
+      if (p.id == null || !p.side || p.side === '?' || p.estimated || p.outside || p.corrected ||
+          !samePlayer(cue, p, cue.sport)) continue
+      const prior = tracks.get(p.id)
+      const q = prior?.actor
+      const linked = q && q.side === p.side && q.label === p.label &&
+        gap(q.xy, p.xy) <= (b.screen ? .18 + dt * 5 : .55 + dt * 11) &&
+        !labelOverlap(b, p, prev.board)
+      const points = linked ? prior.points.filter(r => time - r.time <= history) : []
+      points.push({time, xy:p.xy})
+      next.set(p.id, {actor:p, points})
+      if (points.length < 3) continue
+      const span = k * gap(points[0].xy, p.xy)
+      if (span < 13) continue
+      const focus = b.owner === p.id || b.pins?.some(pin => pin.id === p.id && pin.kind !== 'option')
+      runs.push({id:p.id, side:p.side, focus, span, path:points.map(r => r.xy)})
+    }
+    tracks = next
+    runs.sort((a,b) => Number(b.focus) - Number(a.focus) || b.span - a.span)
+    if (!b.screen || !pointOK(b.ball) || b.ball.some((x,i) => x < 0 || x > b.size[i]) || b.ballEstimated || b.ballOpacity != null || b.aerial) flight = []
+    else {
+      if (flight.length && gap(flight.at(-1).xy, b.ball) > .16 + dt * 14) flight = []
+      flight = flight.filter(r => time - r.time <= .55)
+      flight.push({time, xy:b.ball})
+    }
+    const flow = {runs, ball:flight.map(r => r.xy)}
+    last = {board:b, sport:cue.sport, scene:cue.scene, period:cue.period, revision:cue.revision, t:cue.t, flow}
+    return flow
+  }
+}
+
 export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null) {
-  let shown=null
+  const advance=mapFlow()
+  let shown=null, flow, close=false
   const draw = (cue, highlight=false) => {
     shown={cue,highlight,id:pointed()?.id}
     drawWatchMap(canvas, cue, {
-      highlight, area: follow() ? screenCrop(cue.board) : null, pointed: highlight ? null : pointed()
+      flow, highlight, area: close ? screenCrop(cue.board) : null, pointed: highlight ? null : pointed()
     })
   }
   let prior=null, previousAt, scheduled=null, fixed=false
@@ -491,6 +600,12 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null) {
     if(scheduled==null && shown && shown.id!==pointed()?.id)draw(shown.cue,shown.highlight)
   }
   return function present(cue,playing,highlight=false) {
+    const camera=follow()
+    if (camera!==close) {
+      close=camera
+      prior=null
+      advance(null)
+    }
     if(prior===cue && fixed===highlight && (playing || highlight))return repoint()
     const first=fixed?null:prior
     // The HUD may receive several updates carrying the very same analysis
@@ -504,6 +619,7 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null) {
     running=playing && !highlight && !!cue?.board
     if (!cue?.board) {
       rows=[]
+      flow=advance(null)
       shown=null
       previousAt=undefined
       return
@@ -514,6 +630,9 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null) {
     const ms=Math.min(760,elapsed,delta*4100)
     previousAt=at
     const reduced=win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const measured=cue.board.observedBoard
+    if (elapsed>1150) advance(null)
+    flow=advance(highlight ? null : measured ? {...cue,board:measured} : running ? cue : null)
     const row=observation(cue)
     if(!running || reduced || !delta || elapsed>1150)rows=[]
     rows=rows.filter(r=>r.time<row.time && row.time-r.time<=memory)

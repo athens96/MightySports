@@ -32,7 +32,7 @@ export const briefMarkup = `
 export const miniMarkup = `
   <div id="watchMini" role="group" aria-label="미니 경기장" hidden>
     <div id="watchViews" role="group" aria-label="미니 경기장 시점">
-      <button type="button" data-watch-view="flat" aria-pressed="true" title="선수 배치와 간격">2D</button>
+      <button type="button" data-watch-view="flat" aria-pressed="true" title="선수 배치와 최근 이동 경로">2D</button>
       <button type="button" data-watch-view="tilt" aria-pressed="false" title="입체 경기장">3D</button>
       <button type="button" data-watch-view="follow" aria-pressed="false" title="공과 주변 선수 따라가기">근접</button>
     </div>
@@ -223,11 +223,12 @@ export function miniControls($, text, sport, refresh) {
       const empty = $('MiniWait')
       set(empty, !visible || showing)
       text('MiniState', empty.hidden ? '' : (status && wait) || publicWait(wait))
-      const mode = showing ? native || (cropped ? 'follow' : 'flat') : 'waiting'
-      if (frame.dataset.rendering !== mode) frame.dataset.rendering = mode
       const canvas = $('Scene')
+      const image = native && canvas.dataset.imageSpace === 'true'
+      const mode = showing ? image ? 'flat' : native || (cropped ? 'follow' : 'flat') : 'waiting'
+      if (frame.dataset.rendering !== mode) frame.dataset.rendering = mode
       if (native) {
-        const label = sports[sport] + ' · ' + names[mode] + ' 경기장'
+        const label = sports[sport] + ' · ' + (image ? '화면 기준 2D 위치' : names[mode] + ' 경기장')
         if (canvas.getAttribute('aria-label') !== label) canvas.setAttribute('aria-label', label)
       }
       set($('Canvas'), !!native)

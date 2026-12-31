@@ -11,8 +11,8 @@ const gapLimit = .34
 export const memory = .66
 
 function linked(a,b,elapsed,screen) {
-  return a && b && elapsed > 0 && elapsed < gapLimit && a.side===b.side &&
-    !a.unstable && !b.unstable && !a.corrected && !b.corrected &&
+  return a && b && elapsed > 0 && elapsed < gapLimit && a.side===b.side && a.label===b.label &&
+    !a.estimated && !b.estimated && !a.unstable && !b.unstable && !a.corrected && !b.corrected &&
     valid(a.xy) && valid(b.xy) &&
     length(a.xy,b.xy) <= (screen ? .24+elapsed*6 : .55+elapsed*11)
 }
@@ -63,6 +63,10 @@ export function playerMotion(rows,screen=false) {
     const {time,players}=rows[i]
     for(const p of players) {
       if(p.id==null)continue
+      if(players.some(q=>q!==p && q.id===p.id)){
+        tracks.delete(p.id)
+        continue
+      }
       const track=tracks.get(p.id) ?? []
       const last=track.at(-1)
       if(!linked(last?.p,p,time-last?.time,screen))track.length=0
@@ -74,7 +78,7 @@ export function playerMotion(rows,screen=false) {
   const pairs=end.players.map(p=>{
     const track=tracks.get(p.id)
     present.add(p.id)
-    if(!track)return [null,p]
+    if(!track || end.players.some(q=>q!==p && q.id===p.id))return [null,p]
     const last=track.at(-1)
     if(!linked(last.p,p,end.time-last.time,screen))return [null,p]
     const a=coast(track,start.time,screen)
