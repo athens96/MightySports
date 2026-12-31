@@ -59,7 +59,7 @@ export function courtMiniOptions(history, t, visual, options) {
   // A paused view still needs the same spatial fit. With motion disabled,
   // evaluate the fit once at the observation, without advancing between samples.
   const time = smooth ? (ahead ? t - 1e-7 : t) : sample.t
-  const preview = playing && smooth && time === visual.time
+  const preview = !options.replay && playing && smooth && time === visual.time
     ? visual
     : viewAt(history, time, { playing: true, playback: true, analyzing })
   if (preview.frame.status !== status) return null
@@ -71,6 +71,13 @@ export function courtMiniOptions(history, t, visual, options) {
     !Number.isFinite(view.frame.ball?.x) && !sample.control && !sample.contact?.id &&
     time >= priorCamera.time && time - priorCamera.time < 0.21 && time - priorCamera.lastSeen <= 0.34
   ) priorCamera = { ...priorCamera, time }
+  // Use a slower pan and zoom response in the small replay. Only shorten
+  // the lens integration step for adjacent frames, never the observation
+  // time, the visible ball's timestamp or a gap in the tracking history.
+  const dt = time - priorCamera?.time
+  if (options.replay && playing && dt > 0 && dt < .21 && (camera === 'follow' || camera === 'real')) {
+    priorCamera = { ...priorCamera, time: time - dt * .45 }
+  }
   return { ...options, priorCamera, playback: true, view }
 }
 
@@ -200,17 +207,20 @@ export function mountCourt(doc, options = {}) {
         health: s.job.health
       },
     motion: (c) => courtMotion(s.history, c),
-    miniature(canvas, mode, { t, playing, smooth, cue, pointed, drawTactics, replay, focus }) {
+    miniature(canvas, mode, { t, playing, smooth, cue, pointed, drawTactics, replay, reviewCamera, focus }) {
       const analyzing = Boolean(s.job)
       const motion = playing ? smooth : smoothing()
       const continuous = motion && !replay && !doc.hidden
-      if (canvas.hidden || !continuous) resetMini()
+      const lens = replay && playing && smooth && !doc.hidden && reviewCamera
+      if ((canvas.hidden || !continuous) && (miniCamera || movingFrame)) resetMini()
       const settings = courtMiniOptions(s.history, t, visual, {
         screen: cue?.board?.screen,
         analyzing,
         camera: mode,
+        zoom: replay && mode === 'follow' ? 88 : undefined,
         drawTactics,
-        priorCamera: miniCamera,
+        replay,
+        priorCamera: lens ? lens.chart : miniCamera,
         playing,
         smooth: motion,
         side: s.side,
@@ -218,6 +228,7 @@ export function mountCourt(doc, options = {}) {
         trails: true
       })
       if (!settings) {
+        if (lens) lens.chart = null
         resetMini()
         return null
       }
@@ -235,7 +246,8 @@ export function mountCourt(doc, options = {}) {
       ) return movingFrame.caption
       movingFrame = null
       const mini = renderCourt(canvas, s.history, t, settings)
-      miniCamera = continuous ? mini?.chart : null
+      if (lens) lens.chart = mini?.chart
+      else miniCamera = continuous ? mini?.chart : null
       if (!mini) return null
       ringPlayer(canvas, mini, pointed)
       if (mini.chart.screen) return '화면 기준 근접'

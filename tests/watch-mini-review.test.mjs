@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { JSDOM } from 'jsdom'
-import { bb, foot, moduleAt } from './fixtures.mjs'
+import { bb, foot, game, moduleAt, read as fixture, web } from './fixtures.mjs'
+import { mountCourt } from '../web/court-app.mjs'
+import { openScene } from '../web/court-scenes.mjs'
 import { CourtHistory } from '../web/court-analysis.mjs'
 import { courtDemo } from '../web/court-demos.mjs'
 import { courtMotion, courtWatch } from '../web/court-watch.mjs'
@@ -13,15 +15,14 @@ const { diamondWatch } = await moduleAt(bb, 'diamond-watch.mjs')
 const { watchExamples } = await moduleAt(bb, 'watch-examples.mjs')
 const { watchPark } = await moduleAt(bb, 'park-renderer.mjs')
 
-function viewer(test, sport, motion, park) {
-  const { window } = new JSDOM('<main><article><section></section></article></main>', {
+function screen(html) {
+  const { window } = new JSDOM(html, {
     pretendToBeVisual: true,
     url: 'https://test.invalid'
   })
   const doc = window.document
   const $ = (id) => doc.getElementById('watch' + id)
-  const frames = [],
-    pending = new Map(),
+  const pending = new Map(),
     canvases = new WeakMap()
   let reduced = false,
     now = 0,
@@ -39,6 +40,24 @@ function viewer(test, sport, motion, park) {
     }
     return canvases.get(this)
   }
+  return {
+    window,
+    doc,
+    $,
+    pending,
+    reduce: () => {
+      reduced = true
+    },
+    tick(ms) {
+      now = ms
+      for (const [key, cb] of [...pending]) if (pending.delete(key)) cb(ms)
+    }
+  }
+}
+
+function viewer(test, sport, motion, park) {
+  const { window, doc, $, tick, reduce } = screen('<main><article><section></section></article></main>')
+  const frames = []
   const watch = createWatch({
     sport,
     doc,
@@ -68,14 +87,9 @@ function viewer(test, sport, motion, park) {
     frames,
     update,
     mode: (m) => doc.querySelector('[data-watch-view="' + m + '"]').click(),
-    reduce: () => {
-      reduced = true
-    },
+    reduce,
+    tick,
     reviewing: () => !$('Tactic').hidden && !!$('TacticTime').textContent,
-    tick(ms) {
-      now = ms
-      for (const [key, cb] of pending) if (pending.delete(key)) cb(ms)
-    },
     pixels() {
       const small = createCanvas(150, 97)
       const ctx = small.getContext('2d')
@@ -299,5 +313,135 @@ test('미니 경기장을 가리거나 원본을 바꾸면 복기와 예약된 �
     ui.tick(200)
     assert.ok(!ui.reviewing(), action)
     assert.ok(!ui.frames.slice(count).some((f) => f.replay), action)
+  }
+})
+
+test('MS-48 · 원본 6초에서 연 픽앤롤은 관측 공백 전에 마무리하고 다시 열린 시점과 카메라가 섞이지 않는다', async (test) => {
+  const h = new CourtHistory(await openScene('basketball', 'roll'))
+  const ui = viewer(test, 'basketball', (c) => courtMotion(h, c))
+  const open = courtWatch(h, 6)
+  ui.update(open, false)
+  ui.mode('follow')
+  ui.$('ReviewManual').click()
+  assert.equal(ui.frames.at(-1).t, open.at)
+  ui.update(open)
+  const first = ui.frames.at(-1)
+  assert.ok(first.t <= open.start && first.t >= open.start - 0.25)
+  assert.ok(first.reviewCamera)
+  for (let i = 1; i <= 51; i++) {
+    ui.tick((i * 1000) / 30)
+    ui.update(courtWatch(h, 6 + i / 30))
+    const v = ui.frames.at(-1)
+    assert.equal(v.reviewCamera, first.reviewCamera)
+    assert.ok(v.t <= open.at)
+  }
+  assert.equal(ui.frames.at(-1).t, open.at)
+  const held = ui.frames.length
+  ui.update(courtWatch(h, 7.75))
+  assert.equal(ui.frames.length, held)
+  ui.mode('real')
+  const switched = ui.frames.at(-1)
+  assert.notEqual(switched.reviewCamera, first.reviewCamera)
+  assert.equal(switched.t, open.at)
+  ui.update(courtWatch(h, 7.9))
+  assert.ok(!ui.reviewing())
+  assert.ok(!ui.frames.at(-1).reviewCamera)
+  ui.update(open)
+  ui.$('ReviewManual').click()
+  assert.notEqual(ui.frames.at(-1).reviewCamera, switched.reviewCamera)
+  ui.reduce()
+  ui.update(courtWatch(h, 6.1))
+  assert.ok(!ui.reviewing())
+})
+
+test('MS-48 · 실제 단식 근접 복기에서 타점 전환과 마지막 정지 구도의 연속성을 유지한다', async (test) => {
+  const { window, doc, $, tick, pending } = screen(fixture(web, 'court.html'))
+  window.HTMLMediaElement.prototype.pause = window.HTMLMediaElement.prototype.load = () => {}
+  const app = mountCourt(doc, { sport: 'tennis', scene: 'cross', t: 15.3 })
+  test.after(() => {
+    app.dispose()
+    window.close()
+  })
+  await app.ready
+  await app.watch(true)
+  doc.querySelector('[data-watch-view=follow]').click()
+  $('ReviewManual').click()
+  doc.getElementById('play').click()
+  const ctx = createCanvas(186, 121).getContext('2d')
+  let last,
+    worst = 0,
+    changes = 0
+  for (let i = 1; i <= 68; i++) {
+    tick((i * 1000) / 30)
+    assert.ok(!$('Scene').hidden && $('TacticTime').textContent)
+    ctx.clearRect(0, 0, 186, 121)
+    ctx.drawImage($('Scene').getContext('2d').canvas, 0, 0, 186, 121)
+    const next = Buffer.from(ctx.getImageData(0, 0, 186, 121).data)
+    if (last) {
+      let count = 0
+      for (let j = 0; j < next.length; j += 4) {
+        if (Math.max(...[0, 1, 2].map((k) => Math.abs(next[j + k] - last[j + k]))) > 18) count++
+      }
+      if (count) changes++
+      worst = Math.max(worst, count / (186 * 121))
+      if (i >= 59) assert.ok(next.equals(last), 'hold at frame ' + i)
+    }
+    last = next
+  }
+  assert.ok(changes >= 45 && worst < 0.35, JSON.stringify({ changes, worst }))
+  doc.getElementById('play').click()
+  assert.equal(pending.size, 0)
+})
+
+test('MS-48 · 다음 투구 준비가 시작되는 순간 자동 복기와 남은 미니 시계를 닫는다', async (test) => {
+  const g = await game(),
+    actions = g.analysis.vision.events
+  for (const next of [12, 286]) {
+    const read = diamondWatch({ ...g, actions })
+    const event = actions.find((e) => e.id === next)
+    const t = event.startMs / 1000,
+      before = read(t - 0.001),
+      start = before.currentPitch.known
+    assert.ok(before.reviewBreak && event.confirmed > event.startMs)
+    const ui = viewer(test, 'baseball', read.motion, read)
+    for (let i = 0; start + i / 10 < t - 0.001; i++) {
+      ui.tick(i * 100)
+      ui.update(read(start + i / 10))
+      assert.ok(ui.reviewing())
+    }
+    ui.update(before)
+    assert.ok(ui.reviewing())
+    ui.update(read(t))
+    assert.ok(!ui.reviewing() && ui.$('ReviewManual').disabled)
+    const n = ui.frames.length
+    ui.tick(5000)
+    assert.ok(!ui.frames.slice(n).some((v) => v.replay))
+  }
+})
+
+test('MS-48 · 재생 첫 표본에 다음 전술이 도착해도 선택한 복기를 지키고 가림·탐색 때 예약을 취소한다', (test) => {
+  const h = new CourtHistory(courtDemo('basketball'))
+  for (const exit of ['hidden', 'seek', 'auto']) {
+    const ui = viewer(test, 'basketball', (c) => courtMotion(h, c))
+    ui.update(courtWatch(h, 4.9), false)
+    ui.$('ReviewManual').click()
+    const chosen = ui.$('TacticName').textContent
+    assert.match(chosen, /픽앤롤/)
+    ui.update(courtWatch(h, 5))
+    assert.equal(ui.$('TacticName').textContent, chosen)
+    const first = ui.frames.at(-1)
+    ui.tick(200)
+    ui.update(courtWatch(h, 5.2))
+    assert.ok(ui.reviewing())
+    if (exit === 'hidden') {
+      const doc = ui.$('Scene').ownerDocument
+      Object.defineProperty(doc, 'hidden', { configurable: true, value: true })
+      doc.dispatchEvent(new doc.defaultView.Event('visibilitychange'))
+    } else if (exit === 'seek') ui.watch.resetMiniReview()
+    else ui.$('ReviewPreference').click()
+    assert.ok(!ui.reviewing())
+    const n = ui.frames.length
+    ui.tick(500)
+    assert.ok(!ui.frames.slice(n).some((f) => f.replay || f.reviewCamera === first.reviewCamera))
   }
 })

@@ -919,8 +919,15 @@ function observedClip(cue, play, motion) {
       play.passTimes?.some(([a,b])=>a < rows[0].t || b > end)) return clip
   // A long possession can start well before the delivery. Leave enough
   // lead-in to see the passer, then keep the entire confirmed exchange.
-  const from = play.passTimes ? play.passTimes[0][0]-.95 : rows[0].t
-  clip.rows = rows.filter(row=>row.t>=from)
+  const release = play.passTimes?.[0][0]
+  const action = release ?? (baseball ? rows[0].t : cue.start ?? rows[0].t)
+  const from = action - (baseball ? .95 : .24)
+  // A manual review can start well after confirmation. Finish on the
+  // recorded action, not on the later camera position at button time.
+  const finish = baseball ? end : rows.find(row=>row.t>=play.at)?.t ?? end
+  clip.rows = rows.filter(row=>row.t>=from && row.t<=finish)
+  if (clip.rows.length < 2) return {still,play}
+  if (!baseball) clip.still = clip.rows.at(-1)
   return clip
 }
 
@@ -992,12 +999,16 @@ function observedReviews(motion) {
     }
     last = cue
     lastStop = stop
-    const duration = baseball || stop ? 4 : 2.4
+    // Leave the final 600 ms still. A shorter basketball run reaches the
+    // finish before a possession change can invalidate the source picture.
+    const duration = baseball || stop ? 4 : cue.sport === 'basketball' ? 2.2 : 2.4
     const available = saved && {clip:saved,t:cue.t,scene:cue.scene,stop,paused:!playing,reduced,duration}
     if (replay && (!available || cut || replay.stop !== stop || cue.t-replay.t >= replay.duration ||
         cue.t < replay.t || reduced !== replay.reduced || !playing && !replay.paused ||
         stop && replay.clip !== saved)) replay = null
-    if (replay?.paused && playing) replay = stop ? null : available
+    // The first media tick can already carry the next call. Resume the
+    // action selected while paused, keeping the new observation separate.
+    if (replay?.paused && playing) replay = stop ? null : {...available,clip:replay.clip}
     const start = stop && armed && auto && playing && !reduced && available && !replay
     if (stop && (playing || reduced || !auto)) {
       consumed.add(stop)
@@ -2896,19 +2907,28 @@ export function createWatch({
       $('Canvas').setAttribute('aria-label','앞선 작전 · '+instant(clip.play.at))
     }
     const same = previous?.replay === replay && previous.mode === mode && previous.reduced === reduced
-    if (same && previous.time === time && previous.moving === moving) return
+    if (same && previous.moving === moving && (previous.time === time || previous.reviewCamera?.settled)) return
     const delta = same && moving && previous.moving ? time-previous.time : 0
-    replayTick = {replay,time,mode,moving,reduced}
+    // Each uninterrupted replay view owns its lens. No camera state can
+    // cross a view change, a restart or the return to the source picture.
+    const court = sport === 'basketball' || sport === 'tennis'
+    const reviewCamera = court && moving && (same && previous.moving ? previous.reviewCamera : {})
+    replayTick = {replay,time,mode,moving,reduced,reviewCamera}
     replayClock.present(time, delta, fraction => {
+      if (reviewCamera?.settled) return
       const elapsed = time - delta*(1-fraction) - t
       const progress = reduced || paused ? 1 : Math.min(1,Math.max(0,elapsed/runTime))
       const {still,drawTactics} = reduced || paused
         ? {still:clip.still, drawTactics:tacticInk(clip.play,1,undefined,sport !== 'soccer')}
         : replayFrame(clip,progress)
       const caption = mode !== 'flat' && miniature && sceneView.show(mode, {
-        t:still.t, cue:still, playing:moving, smooth:moving && !!clip.rows, focus,
+        t:still.t, cue:still, playing:moving, smooth:moving && !!clip.rows, focus, reviewCamera,
         drawTactics:sport === 'baseball' ? parkInk(drawTactics,still.board) : drawTactics, replay:true
       })
+      if (reviewCamera && progress===1) {
+        reviewCamera.settled = true
+        replayClock.reset()
+      }
       mini.display(true,true,'',caption ? mode : '')
       if (!caption) drawWatchMap($('Canvas'),{...still,drawTactics},{area:still.tacticArea})
       mapCaption(!caption && still.tacticArea?.scale ? '앞선 위치 추정 · 확대' : '앞선 위치 추정')
