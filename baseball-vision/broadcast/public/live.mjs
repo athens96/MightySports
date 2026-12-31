@@ -672,11 +672,16 @@ export function createLive({
   lineup,
   parkAt,
   liveFrame,
+  miniFrame,
+  watching,
+  replayFrame,
   assess = (e) => e
 }) {
   let archivePark
   const park = createLivePark((ms) => (archivePark ? archivePark(ms) : parkAt?.(ms)), {
     liveFrame,
+    miniFrame,
+    watching,
     rate() {
       return video.srcObject ? 1 : video.playbackRate || 1
     },
@@ -1153,6 +1158,7 @@ export function createLive({
     } else if(!moving || !motionEnabled())stopPictures()
     const ms=Math.round(video.currentTime*1000)
     park.replay(visibleEvents(events,intervals,ms),ms,moving)
+    if (moving) replayFrame?.()
     if(showTracks){
       const stamp=following && pictures? Math.round(1000*pictures.at(video.currentTime)):ms
       draw(measuredAt(visibleEvents(events,intervals,stamp),stamp))
@@ -1182,6 +1188,8 @@ export function createLive({
     else followFile()
   })
   video.addEventListener('seeking',()=>{
+    if (fileTick != null) cancelAnimationFrame(fileTick)
+    fileTick = null
     stopPictures()
     if(!active && (clip || archive || mode==='done')){
       hide()

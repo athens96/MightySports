@@ -9,7 +9,7 @@ import {
   paintScheme,
   paintFormation
 } from './park-renderer.mjs'
-import { displayDelay, LiveScene, previewLength, previewScene, replayScene } from './park-scene.mjs'
+import { displayDelay, LiveScene, watchPlayers, previewLength, previewScene, replayScene } from './park-scene.mjs'
 import { visibleEvents } from './observations.mjs'
 import { baseballTactics, createBaseballBoard, examplePlay } from './tactics.mjs'
 import { stamp } from './analysis.mjs'
@@ -252,12 +252,15 @@ export function createLivePark(parkAt, media = {}) {
   const toggle = get('smoothMotion')
   const smooth = !globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
   const live = new LiveScene({ smooth })
+  const mini = media.miniFrame && watchPlayers()
+  const watching = media.watching ?? (() => true)
   if (toggle) {
     toggle.setAttribute('aria-pressed', String(smooth))
     toggle.onclick = () => {
       const on = !motionEnabled()
       toggle.setAttribute('aria-pressed', String(on))
       live.setMotion(on)
+      mini?.reset()
     }
   }
   const state = get('parkState'),
@@ -353,7 +356,10 @@ export function createLivePark(parkAt, media = {}) {
   }
   function show(scene, message, timed = false, delayed = false) {
     park.render(scene)
-    if (delayed) media.liveFrame?.(scene)
+    if (delayed) {
+      media.liveFrame?.(scene)
+      media.miniFrame?.(live.smooth ? mini.at(scene.ms, scene) : scene)
+    }
     if (!delayed) book.paint(scene.ms, !sample)
     const note = scene.smooth
       ? '점선 원은 추정 위치 · ' + (delayed ? '약 ' + displayDelay / 1000 + '초 지연 · ' : '') + '드래그로 회전'
@@ -369,6 +375,8 @@ export function createLivePark(parkAt, media = {}) {
   function stop(keep = false) {
     stopLiveDrawing()
     media.liveFrame?.(null)
+    mini?.reset()
+    media.miniFrame?.(null)
     liveAt = 0
     pausePreview()
     sample = resume = null
@@ -446,6 +454,10 @@ export function createLivePark(parkAt, media = {}) {
       ? { ...scene, people: scene.people.filter((p) => !p.fading), ball: scene.ball.filter((p) => !p.estimated) }
       : scene
     book.observe(evidence, blocked)
+    if (mini && live.smooth) {
+      if (watching()) mini.observe(result)
+      else mini.reset()
+    }
     if (blocked) {
       liveAt = 0
       return show(scene, '분석 보류', true, true)
@@ -459,16 +471,25 @@ export function createLivePark(parkAt, media = {}) {
     // ledger still run on worker messages, never on synthesised frames.
     const limit = result.ms - displayDelay * 0.5
     const rate = media.rate?.() || 1
+    const main = live.frames.length > 1
+    let miniAt = liveAt
     function advance(wall) {
       liveTick = null
       const next = Math.min(limit, Math.round(result.ms - displayDelay + Math.max(0, wall - origin) * rate))
-      if (next > liveAt) {
+      // Never advance liveAt, live.present or the desk on a mini-only tick.
+      if (!main) {
+        if (!mini.recovering || !watching()) return
+        if (next > miniAt) {
+          miniAt = next
+          media.miniFrame(mini.at(next))
+        }
+      } else if (next > liveAt) {
         liveAt = next
         show(live.present(next), message, true, true)
       }
       if (next < limit) liveTick = requestAnimationFrame(advance)
     }
-    if (liveAt < limit && live.frames.length > 1) liveTick = requestAnimationFrame(advance)
+    if (liveAt < limit && (main || (mini?.recovering && watching()))) liveTick = requestAnimationFrame(advance)
   }
   function replay(events, ms, moving = false) {
     stopLiveDrawing()
@@ -489,6 +510,7 @@ export function createLivePark(parkAt, media = {}) {
         const still = live.at(frame.ms, false)
         show(still, '일시정지', true)
         media.liveFrame?.(still)
+        media.miniFrame?.(still)
       } else state.textContent = '일시정지'
     }
   }

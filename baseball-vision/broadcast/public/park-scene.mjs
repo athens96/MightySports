@@ -975,6 +975,71 @@ export class LiveScene {
   }
 }
 
+// The ledger drops its window after 250 ms. A 4 Hz feed can cross that
+// boundary on every other packet. Keep a separate, player-only window for
+// the spectator, at the same delayed time as the main park.
+export function watchPlayers() {
+  const buffer = new LiveScene({ smooth: true })
+  let start, interrupted
+  function reset() {
+    buffer.reset()
+    start = interrupted = undefined
+  }
+  function observe(frame) {
+    if (frame.view === 'blocked' || frame.view === 'other') return reset()
+    const prior = buffer.frames.at(-1)
+    const gap = frame.ms - prior?.ms
+    if (prior && (prior.camera?.start !== frame.camera?.start || prior.view !== frame.view ||
+        !(gap > 0 && gap <= displayDelay) || (gap > 250 && !Number.isFinite(frame.camera?.start)))) {
+      reset()
+      start = frame.ms
+    } else if (gap > 250) interrupted = frame.ms
+    const row = { ms: frame.ms, view: frame.view, camera: frame.camera, people: frame.people, ball: [] }
+    buffer.references.update(row, bodySample, fieldPoint)
+    buffer.frames.push(row)
+    while (buffer.frames.length > 64 || frame.ms - buffer.frames[0].ms > 2 * displayDelay) buffer.frames.shift()
+  }
+  function at(ms, original) {
+    if (start != null && ms < start) return null
+    if (interrupted == null) return original
+    if (ms >= interrupted && !original?.people.some(p => p.layout === 'relative')) return original
+    const left = buffer.frames.findLast(f => f.ms <= ms)
+    const right = buffer.frames.find(f => f.ms > ms)
+    if (!left || !right) return original
+    // Require matching, unique detections bracketing this instant. No
+    // fading, missing identities or new ball flights in this fallback.
+    const stable = p => {
+      if (p.id == null || p.estimated) return false
+      const matches = f => f.people.filter(q => q.id === p.id)
+      const a = matches(left), b = matches(right)
+      if (a.length !== 1 || b.length !== 1 || a[0].role !== b[0].role) return false
+      const [u] = a, [v] = b
+      if (u.unstable || v.unstable || u.corrected || v.corrected || u.estimated || v.estimated ||
+          u.runId !== v.runId || u.side !== v.side) return false
+      const first = buffer.references.samples.get(u)?.sample, last = buffer.references.samples.get(v)?.sample
+      if (!first || !last) return false
+      if (!!first.diamond !== !!last.diamond) return false
+      const dx = last.x - first.x - (last.pan[0] - first.pan[0])
+      const dy = last.y - first.y - (last.pan[1] - first.pan[1])
+      return Math.hypot(dx, dy) <= Math.max(44, 1.6 * Math.min(u.h, v.h))
+    }
+    const frame = buffer.at(ms)
+    const people = frame.people.filter(stable)
+    if (!people.length) return original
+    if (ms < interrupted) return { ...frame, people, ball: original?.ball ?? [] }
+    // The main park acquired a new relative origin on reset. Switching
+    // origins every other packet would make a runner jump backwards.
+    return { ...original, people: original.people.map(p => {
+      if (p.layout !== 'relative' || p.estimated) return p
+      return people.find(q => q.layout === p.layout && q.id === p.id && q.role === p.role) ?? p
+    }) }
+  }
+  return {
+    observe, at, reset,
+    get recovering() { return interrupted != null && interrupted === buffer.frames.at(-1)?.ms }
+  }
+}
+
 // A self-contained, explicitly labelled sample for trying the camera
 // without a video. It has no event IDs and never enters the analyser.
 export const previewLength = 6100

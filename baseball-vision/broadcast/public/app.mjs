@@ -554,17 +554,22 @@ function track() {
   render()
 }
 
-let desk, watchFrame
+let desk, watchFrame, replayMini
 // The analyzer takes exclusive control of the video during verification.
 let replayEnabled = false
 const vision = createLive({
   video,
   replayEnabled: () => replayEnabled,
   detectionRequested: () => watch.active ? !!watch.detectionRequested : get('overlayOn').checked,
-  liveFrame(scene) {
+  replayFrame() {
+    if (watch.active && canReplay() && !document.hidden && replayMini?.time !== video.currentTime)
+      watch.refreshMini()
+  },
+  liveFrame: scene => desk?.present(scene),
+  watching: () => running && watch.active && !document.hidden && !get('watchMini').hidden,
+  miniFrame(scene) {
     watchFrame = scene
-    desk?.present(scene)
-    if (running && watch.active) watch.refreshMini()
+    if (running && watch.active && !document.hidden) watch.refreshMini()
   },
   pictures: pictureClock(video),
   canvas,
@@ -610,9 +615,19 @@ const watch = createWatch({
   },
   motion: (c) => watchRead?.motion(c, { smooth: motionEnabled() }),
   miniature(canvas, mode, { t, smooth, cue, pointed }) {
-    const blocked = manual || (paused && stream) || cue.wait === '반복 화면 의심'
-    const frame = blocked ? null : watchRead?.frame(t, smooth, running ? (watchFrame ?? null) : undefined)
-    return watchPark(canvas, mode, frame, pointed)
+    // The file loop and the much slower scoreboard can report the same
+    // picture. Camera changes also need the exact playhead between reports.
+    const replay = canReplay()
+    const time = replay ? video.currentTime : t
+    const blocked = document.hidden || manual || (paused && stream) ||
+      (replay ? video.seeking || video.ended : cue.wait === '반복 화면 의심')
+    const last = replayMini
+    if (replay && !blocked && last && last.reader === watchRead && last.time === time &&
+        last.mode === mode && last.smooth === smooth && last.role === pointed?.role) return last.caption
+    const frame = blocked ? null : watchRead?.frame(time, smooth, running ? (watchFrame ?? null) : undefined)
+    const caption = watchPark(canvas, mode, frame, pointed) || false
+    replayMini = replay && !blocked ? {reader:watchRead, time, mode, smooth, role:pointed?.role, caption} : null
+    return caption
   },
   beforeEnter: () => Boolean(source && !busy && !editing && !video.hidden),
   seek(t) {
@@ -791,7 +806,7 @@ function syncWatch(force = false, pausedHere = false) {
   ].join('/')
   const changed = watchBasis !== basis || source !== lastWatchSource
   if (changed) {
-    watchFrame = null
+    watchFrame = replayMini = null
     watch.reset(true)
   }
   if (changed || watchToken !== token || !watchRead) {

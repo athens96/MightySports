@@ -2626,7 +2626,10 @@ export function createWatch({
           !win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       })
     if (!sceneCaption) sceneView.reset()
-    const shownBoard = hold ? lastMap.board : cue.board
+    // An explicit empty frame from the baseball player supersedes a
+    // commentary board which can still belong to the preceding shot.
+    const emptyFrame = sport === 'baseball' && miniature && sceneCaption === false
+    const shownBoard = emptyFrame ? null : hold ? lastMap.board : cue.board
     const cropped = !sceneCaption && mode === 'follow' && !!shownBoard?.screen
     const fallback = !sceneCaption && !cropped && mode !== 'flat'
     mini.display(visible, !!(sceneCaption || shownBoard), cue.wait, sceneCaption ? mode : '', cropped, placement.status)

@@ -388,6 +388,16 @@ export function diamondWatch(record) {
   const repeats=actions.filter(e=>e.kind==='repeat'&&e.review!=='reject').map(e=>({time:ready(e)})).sort((a,b)=>a.time-b.time)
   const sides = [{id:'away',name:teams.away || '원정팀',color:'#5aceba'},
     {id:'home',name:teams.home || '홈팀',color:'#f59651'}]
+  let miniPlay
+  function repeating(ms,stop,card) {
+    const repeated=latest(repeats,'time',ms)
+    if(!repeated || ms-repeated.time>=2200 || repeated.time<(stop?.end||0))return false
+    if(card===undefined) {
+      miniPlay ??= baseballTimeline(actions,spans)
+      card=miniPlay(ms)
+    }
+    return !card || card.start<=repeated.time
+  }
   function read(t,focus) {
     const ms=Math.floor(t * 1000 + 1e-5)
     const at=index.at(ms)
@@ -403,8 +413,7 @@ export function diamondWatch(record) {
     if (at.batter) c.facts.push('타석 자막 · ' + at.batter)
     const defence=!!(focus && at.side && focus!==at.side)
     const card=play(ms)
-    const repeated=latest(repeats,'time',ms)
-    if(repeated && ms-repeated.time<2200 && repeated.time>=(stop?.end||0) && (!card || card.start<=repeated.time))
+    if(repeating(ms,stop,card))
       return {...c,wait:'반복 화면 의심'}
     c.situation = c.state
     if(!at.final && at.inning && (at.counts || at.bases!=null)) {
@@ -444,6 +453,7 @@ export function diamondWatch(record) {
       if (!live || !Number.isFinite(live.ms) || Math.abs(ms - live.ms) > 3 * displayDelay) return null
       return stop && live.ms < stop.end ? null : live
     }
+    if (repeating(ms, stop)) return null
     return replayScene(visibleEvents(tracked, spans, ms), ms, { smooth })
   }
   read.motion = (cue,options)=>playMotion(cue,actions,index,options)
