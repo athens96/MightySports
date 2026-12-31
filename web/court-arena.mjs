@@ -917,7 +917,7 @@ function athlete(c, b, p, model) {
   c.restore()
 }
 
-function label(c, b, p, model, text, chosen, occupied) {
+function label(c, b, p, model, text, chosen, occupied, marker) {
   const { head } = model
   const unit = Math.max(10, b.width * (chosen ? 0.023 : 0.019))
   const label = Array.from(text || p.id.replace(/^P0?/, '') || p.id)
@@ -927,11 +927,25 @@ function label(c, b, p, model, text, chosen, occupied) {
   const w = c.measureText(label).width + unit * 0.77,
     h = unit * 1.34
   const x = clamp(head.x, 4 + w / 2, b.width - 4 - w / 2)
-  const base = head.y - head.k * (b.playback && !b.real ? 0.59 : 0.216) - h * 0.57
+  const topEdge = marker?.player === p ? marker.top : head.y - head.k * (b.playback && !b.real ? 0.59 : 0.216)
+  const base = topEdge - h * 0.57
+  // A defender's label directly above the arrow would identify the wrong player.
+  const beside =
+    marker &&
+    marker.player !== p &&
+    Math.abs(marker.x - x) < (marker.w + w) / 2 &&
+    Math.abs(marker.y - base) < h + marker.h
+  const offset = beside && (marker.x > x ? -1 : 1) * ((marker.w + w) / 2 + 3)
   let rect = null
   const free = (a) =>
     !occupied.some((q) => Math.abs(a.x - q.x) < (a.w + q.w) / 2 + 2 && Math.abs(a.y - q.y) < (a.h + q.h) / 2 + 2)
   for (const [left, top] of [
+    ...(beside
+      ? [
+          [marker.x + offset, base],
+          [marker.x - offset, base]
+        ]
+      : []),
     [x, base],
     [x, base - h * 1.05],
     [x - w * 0.85, base],
@@ -959,7 +973,7 @@ function label(c, b, p, model, text, chosen, occupied) {
       c,
       [
         { x: rect.x, y: rect.y + h / 2 - 1 },
-        { x: head.x, y: head.y - head.k * 0.16 }
+        { x: head.x, y: marker?.player === p ? marker.top : head.y - head.k * 0.16 }
       ],
       null,
       dark,
@@ -979,10 +993,117 @@ function label(c, b, p, model, text, chosen, occupied) {
   c.restore()
 }
 
+function observed(p) {
+  return located(p) && !p.estimated && !p.outside && !p.corrected && !p.unstable && !p.occluded
+}
+
+function possession(f) {
+  if (
+    f?.status !== 'play' ||
+    f.untouched ||
+    !f.control ||
+    f.contact?.id !== f.control ||
+    !observed(f.ball) ||
+    f.ball.aerial ||
+    f.ball.imageEstimated
+  )
+    return
+  const p = one(f, f.control)
+  if (observed(p) && (p.side === 'A' || p.side === 'B')) return p
+}
+
+// Ease in on a new run of observations, never ease out on missing evidence.
+function onset(history, view, p) {
+  let start = view.frame.t
+  for (let i = view.index - 1; i >= 0 && view.time - start < 0.08; i--) {
+    const f = history.frames[i]
+    if (
+      !f ||
+      f.t >= start ||
+      start - f.t > 0.15 ||
+      f.scene !== view.frame.scene ||
+      f.control !== p.id ||
+      possession(f)?.side !== p.side
+    )
+      break
+    start = f.t
+  }
+  return Math.min(1, (view.time - start) / 0.08)
+}
+
+// In paint order, only a later player can cover this one. Measure the
+// projected head against the head-to-waist segment, easing at its edges.
+function coverage(rows, index) {
+  const { model, k } = rows[index]
+  const a = model.head,
+    d = mid(model.legs[0].hip, model.legs[1].hip)
+  const x = d.x - a.x,
+    y = d.y - a.y
+  let amount = 0
+  for (let i = index + 1; i < rows.length; i++) {
+    const q = rows[i],
+      h = q.model.head
+    const u = clamp(((h.x - a.x) * x + (h.y - a.y) * y) / Math.max(1, x * x + y * y), 0, 1)
+    const gap = Math.hypot(h.x - a.x - u * x, h.y - a.y - u * y)
+    const span = (k + q.k) * (model.mini ? 0.45 : 0.26)
+    amount = Math.max(amount, clamp((1 - gap / span) * 2.6, 0, 1) * (q.p.opacity ?? 1))
+  }
+  return amount
+}
+
+function spotlight(c, b, rows, p, handler, projection, opacity = 1) {
+  const index = rows.findIndex((row) => row.p === p)
+  if (index < 0) return
+  const alpha = coverage(rows, index) * opacity
+  if (!alpha) return
+  const {
+    model: { head },
+    k
+  } = rows[index]
+  const [dark, bright, pale] = uniform[p.side]
+  const r = k * (b.real ? 0.21 : 0.48)
+  const w = Math.max(b.real ? 6 : 8, b.width * (b.real ? 0.041 : 0.054), k * (b.real ? 0.55 : 0.78))
+  const x = head.x,
+    y = head.y - r - w * 0.18
+  c.save()
+  c.globalAlpha = alpha * (p.opacity ?? 1)
+  c.beginPath()
+  c.arc(x, head.y, r, -Math.PI + 0.3, -0.3)
+  c.strokeStyle = dark
+  c.lineWidth = w * 0.21
+  c.stroke()
+  c.strokeStyle = pale
+  c.lineWidth = w * 0.11
+  c.stroke()
+  let marker
+  const h = w * (b.real ? 0.45 : 0.61)
+  const ballRadius = projection && Math.max(4, b.width * 0.015, projection.k * 0.34)
+  const clear =
+    !projection ||
+    Math.abs(projection.x - x) > w * 0.6 + ballRadius ||
+    Math.abs(projection.y - y + h / 2) > h / 2 + w * 0.1 + ballRadius
+  if (handler && clear && y > h + w * 0.12 && x > w * 0.6 && x < b.width - w * 0.6) {
+    const path = [
+      { x: x - w / 2, y: y - h },
+      { x: x + w / 2, y: y - h },
+      { x, y }
+    ]
+    shape(c, path, null, ink, w * 0.23, true)
+    shape(c, path, bright, light, w * 0.095)
+    marker = { player: p, x, y: y - h / 2, w: w * 1.2, h: h + w * 0.2, top: y - h - w * 0.12 - 2 }
+  }
+  c.restore()
+  return marker
+}
+
 export function arenaPlay(c, b, view, paths, history, focus, still) {
   const { frame: f } = view
   const tennis = b.sport === 'tennis'
   const display = b.playback && (tennis ? tennisDisplay : basketballDisplay)(history, view, !b.real, still)
+  const watching = b.playback && b.sport === 'basketball' && !view.decision
+  const current = watching && f.status === 'play' && f.t <= view.time
+  // A drill's last contact can still be current at the start of the outgoing trail.
+  const handler = current && !b.ballEdge && !b.ballUncertain && display?.trailStart == null && possession(f)
   const queue = [],
     labels = [],
     occupied = []
@@ -997,11 +1118,12 @@ export function arenaPlay(c, b, view, paths, history, focus, still) {
       const model = !p.outside && playerRig(b, p, view, paths.get(p.id) || [], history, still, display)
       if (model && b.real) castShadow(c, p, model)
       const showTouch = !tennis || !b.playback || model?.pose?.contact
-      ground(c, b, p, focus, showTouch ? f.contact?.id : null, showTouch ? f.control : null)
+      if (watching) ground(c, b, p, focus, handler?.id, null)
+      else ground(c, b, p, focus, showTouch ? f.contact?.id : null, showTouch ? f.control : null)
       if (!model) continue
       put(p, () => {
         athlete(c, b, p, model)
-        labels.push({ p, model })
+        labels.push({ p, model, k: q.k })
         const centre = mid(model.head, q)
         occupied.push({ ...centre, w: q.k * 0.51, h: Math.abs(model.head.y - q.y) + q.k * 0.27 })
       })
@@ -1030,9 +1152,19 @@ export function arenaPlay(c, b, view, paths, history, focus, still) {
     const size = tennis && b.playback ? Math.max(9, b.width * 0.028, k * 0.69) : k * 0.69
     occupied.push({ ...projection, w: size, h: size })
   }
+  let marker
+  if (current) {
+    const selected = focus && one(f, focus)
+    if (selected && selected !== handler && observed(selected) && (selected.side === 'A' || selected.side === 'B'))
+      spotlight(c, b, labels, selected, false, projection)
+    if (handler) {
+      marker = spotlight(c, b, labels, handler, true, projection, still ? 1 : onset(history, view, handler))
+      if (marker) occupied.push(marker)
+    }
+  }
   labels.sort((a, d) => Number(d.p.id === focus) - Number(a.p.id === focus))
   for (const { p, model } of labels)
     if (p.id === focus || (!p.estimated && !b.playback))
-      label(c, b, p, model, history.rev.alias.get(p.id), p.id === focus, occupied)
+      label(c, b, p, model, history.rev.alias.get(p.id), p.id === focus, occupied, marker)
   return projection
 }
