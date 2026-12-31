@@ -86,7 +86,8 @@ def test_a_release_belongs_to_an_earlier_moment():
     assert max(r["q"] for i, r in enumerate(rows[4:]) if i != 12) < 0.01
 
 
-def test_screen_only_keeps_players_without_invalid_release_packets():
+@pytest.mark.parametrize("automatic", [False, True])
+def test_screen_only_keeps_players_without_invalid_release_packets(automatic):
     class Nets:
         def predict(self, key, image):
             if key == "basketball":
@@ -96,7 +97,8 @@ def test_screen_only_keeps_players_without_invalid_release_packets():
         def watcher(self, sport):
             return action.Release(), Net()
 
-    session = Session(Settings.from_dict({"sport": "basketball", "autoCourt": False}), Nets())
+    cfg = Settings.from_dict({"sport": "basketball", "autoCourt": automatic})
+    session = Session(cfg, Nets())
     view = np.random.default_rng(1).integers(0, 256, (360, 640, 3), np.uint8)
     frames = [session.step(view, i / 10) for i in range(9)]
     assert all(f["status"] == "unmapped" and f["players"] for f in frames)
@@ -108,7 +110,9 @@ def test_release_restarts_after_losing_the_court_even_with_the_same_scene():
     view = ramp()
 
     def step(i, status):
-        return watch.update(view, i / 10, Shot(status, 1, None), crowd(), ball(700), net)
+        return watch.update(
+            view, i / 10, Shot(status, 1, None), crowd(), ball(700), net
+        )
 
     assert [step(i, "play") for i in range(5)][-1]["t"] == 0
     assert step(5, "unmapped") is None
