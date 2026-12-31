@@ -25,6 +25,24 @@ function edgeMarker(width, height, point, uncertain) {
   return { x: width / 2 + scale * dx, y: height / 2 + scale * dy, angle: Math.atan2(dy, dx), radius }
 }
 
+// Only share the shot when both teams have an observed player inside the service line.
+function doublesAim(group, ball, net) {
+  const players = group.members
+  if ([ball, ...players].some((p) => p.estimated || p.obscured || p.occluded || p.unstable || p.outside)) return
+  const [a, left, right, b] = [...players].sort((p, q) => p.x - q.x)
+  if (left.side !== a.side || right.side !== b.side || left.side === right.side) return
+  if (![a, b].every((p) => p.side === 'A' || p.side === 'B')) return
+  if (!(left.x < net && net < right.x) || net - left.x > 6.4 || right.x - net > 6.4) return
+
+  // Reserve space for the approach around the outside players. When both ends cannot
+  // fit, pan between them while keeping the two front players in the shot.
+  const reach = 7.5 // Half the nominal 16.5 m view, leaving 0.75 m on each side.
+  const fromLeft = Math.min(a.x, ball.x) + reach
+  const fromRight = Math.max(b.x, ball.x) - reach
+  const x = clamp(ball.x, Math.min(fromLeft, fromRight), Math.max(fromLeft, fromRight))
+  return { x: clamp(x, right.x - reach, left.x + reach), y: (ball.y + group.y) / 2 }
+}
+
 function framing(sport, view, opts, playback) {
   const { frame, time } = view
   const [w, h] = courtShapes[sport].size
@@ -89,9 +107,12 @@ function framing(sport, view, opts, playback) {
       (opts.focus && last.tracking === opts.focus && subject !== focused && time - last.lastSeen < 0.32))
   const lastSeen = direct && !holding ? time : coasting ? last.lastSeen : -Infinity
   if (isNear && frame.status === 'play') {
-    const target = closePlay && !tennis && !direct ? centre : subject || centre
+    let target = closePlay && !tennis && !direct ? centre : subject || centre
     const [insetX, insetY] = rally ? [5, 2.5] : tennis ? [-1.4, -0.2] : broadcast ? [6.6, 4] : [4, 1.5]
     // A little look room keeps the goal, net or next passing lane in shot.
+    if (rally && !opts.focus && ball && frame.players.length === 4 && visible.length === 4) {
+      target = doublesAim(group, ball, centre.x) ?? target
+    }
     let x = target.x
     if (singles) {
       // Ease through midcourt without chasing every reversal. At the
