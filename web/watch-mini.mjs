@@ -2,7 +2,7 @@
 // stays mounted and describes only the current picture, never the last verdict.
 import { publicWait, rowNames, tacticRead, undecided, waitingLine } from './watch-lines.mjs'
 
-const names = { flat: '2D', tilt: '3D', follow: '근접' }
+const names = { flat: '2D', tilt: '3D', follow: '근접', real: '리얼 3D' }
 const sports = { soccer: '축구', baseball: '야구', basketball: '농구', tennis: '테니스' }
 const outlines = {
   soccer:
@@ -197,6 +197,11 @@ export function miniControls($, text, sport, refresh, initial = 'flat') {
   const frame = $('Mini'),
     views = $('Views'),
     map = $('Map')
+  if (sport === 'soccer' && !views.querySelector('[data-watch-view=real]')) {
+    views.insertAdjacentHTML('beforeend',
+      '<button type="button" data-watch-view="real" aria-pressed="false" aria-label="리얼 3D" title="리얼 3D · 공과 주변 선수를 중계 시점으로 보기">리얼<span> 3D</span></button>')
+    views.classList.add('sv-soccer-views')
+  }
   const buttons = [...views.querySelectorAll('button')]
   let camera = initial
   let automatic = sport === 'soccer'

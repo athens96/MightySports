@@ -494,6 +494,24 @@ html.sv-in-watch .sv-watching .sv-watch-stage {
   color:#e6f6f8;
   touch-action:manipulation;
 }
+#watchViews.sv-soccer-views {
+  container: soccer-views / inline-size;
+  grid-template-columns: .85fr .85fr 1fr 1.45fr;
+}
+#watchBroadcast #watchViews.sv-soccer-views button {
+  white-space: nowrap;
+  gap: 2px;
+  padding-inline: 0;
+  border-width: 0;
+}
+@container soccer-views (width < 182px) {
+  #watchBroadcast #watchViews.sv-soccer-views button {font-size:clamp(10px,9cqw,12px);}
+  #watchViews [data-watch-view=real] span {display:none;}
+}
+@container svHud (width <= 740px) {
+  #watchViews.sv-soccer-views {grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;padding-inline:0;}
+}
+#watchMini[data-camera=real] {--sv-base-width:min(245px, max(144px, 21cqw), max(108px, 46cqh));}
 #watchBroadcast #watchViews button:hover {background:#32565b;}
 #watchBroadcast #watchViews button[aria-pressed=true] {background:#a3f6d6;color:#092f28;}
 #watchBroadcast #watchViews button:focus-visible {outline:2px solid #ffdf88;outline-offset:0;}

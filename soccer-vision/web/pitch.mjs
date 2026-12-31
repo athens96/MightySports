@@ -7,6 +7,7 @@ import {
   markTactics,
   tacticalLabels
 } from './stadium.mjs'
+import { broadcastCamera, paintGrass, footballer, football } from './real.mjs'
 import { visibleRoster } from '../../web/watch-motion.mjs'
 import { pointRing, drawWatchMap, mapFlow } from '../../web/watch-map.mjs'
 import { sample, atPlayhead, frameIndex, sideOf, playerOf, sideColor, kitColors } from './match.mjs'
@@ -147,6 +148,15 @@ export function interpolate(r, ed, t) {
   }
   return { ...f, p: players, b: ball, posts, corner, joints }
 }
+// At a fast kick the smoother can discard the entire segment. Keep the
+// current confirmed point alone, never the line across the jump.
+function observedBall(board, frame, ed) {
+  if (!board?.measured || board.time !== frame.t || board.ball?.length !== 2 ||
+      frame.ballReviewed || ed.balls?.[frame.t] || !(frame.b[2] >= .2) ||
+      !['expert', 'zoom'].includes(frame.b[3])) return null
+  return board.ball.every((v, i) => v === frame.b[4 + i] && v >= 0 && v <= board.size?.[i]) ? board.ball : null
+}
+
 // Drive the live inset from the same media-time motion as the large pitch.
 // This board is thrown away at the next paint. Commentary, annotations and
 // replay of an explanation always read their own observed snapshot.
@@ -211,13 +221,7 @@ export function liveSoccerMap(r, ed, t, cue) {
     ballEstimated = !!(q?.held || q?.bridged)
     ballOpacity = q?.alpha
     ball = board.ball || ballEstimated ? (q?.point ?? null) : null
-    // At a fast kick the smoother can discard the entire segment. Keep
-    // the current confirmed point alone, never the line across the jump.
-    if (!q && board.measured && board.ball && !frame.ballReviewed && !ed.balls?.[frame.t] &&
-        frame.b[2] >= .2 && ['expert','zoom'].includes(frame.b[3]) &&
-        board.ball.every((v,i) => v === frame.b[4+i] && v >= 0 && v <= board.size[i])) {
-      ball = board.ball
-    }
+    if (!q) ball = observedBall(board, frame, ed)
     // A bridge may fade a dot, but must not look like an observed flight.
     if (ball && q) trail = q.trace.slice(q.trace.findLastIndex(part => part.inferred) + 1).flatMap(part => part.path)
   }
@@ -319,7 +323,7 @@ export function focusPoint(frame, selected) {
 const cameras = new WeakMap()
 function projection(canvas, r, ed, frame, t, w, h, opts, layer, focus, recent) {
   const old = cameras.get(canvas)
-  const key = [w, h, opts.tilt, opts.follow, opts.fit, opts.yaw, opts.elevation, opts.zoomFactor].join('/')
+  const key = [w, h, opts.tilt, opts.follow, opts.real, opts.fit, opts.yaw, opts.elevation, opts.zoomFactor].join('/')
   const dt = old ? t - old.t : 0
   const moving =
     opts.smooth &&
@@ -349,7 +353,9 @@ function projection(canvas, r, ed, frame, t, w, h, opts, layer, focus, recent) {
     }
   }
   const destination =
-    opts.tilt && !focus
+    opts.real
+      ? broadcastCamera(w, h, focus, moving ? old.destination.framing : null, dt)
+      : opts.tilt && !focus
       ? stadiumCamera(
           w,
           h,
@@ -551,24 +557,37 @@ function sparseMap(canvas, record, ed, t, frame, cue) {
 }
 
 // Fullscreen owns a second camera. Never drive the analysis camera or seek the video.
-export function watchPitch(canvas, record, edits, mode, { t, smooth, cue, pointed }) {
+export function watchPitch(canvas, record, edits, mode, { t, smooth, cue, pointed, drawTactics }) {
   if (!record) return null
   const ed = atPlayhead(edits, t)
   if (canvas.dataset) delete canvas.dataset.imageSpace
   const current = sample(record, ed, t)
-  if (current?.state !== 'play') return null
-  if (!current.map) return sparseMap(canvas, record, ed, t, current, cue)
+  function reset() {
+    cameras.delete(canvas)
+    return null
+  }
+  if (current?.state !== 'play' || (mode === 'real' && cue?.board?.screen)) return reset()
+  if (!current.map) {
+    reset()
+    return sparseMap(canvas, record, ed, t, current, cue)
+  }
   const frame = interpolate(record, ed, t)
-  if (frame?.state !== 'play') return null
+  if (frame?.state !== 'play') return reset()
   const view = pitchView(record, ed, t, frame, smooth)
-  if (view.mode === 'screen' || (cue?.leadIn && view.mode === 'recent')) return null
+  if (view.mode === 'screen' || (cue?.leadIn && view.mode === 'recent')) return reset()
+  const live = !cue?.board?.screen && !cue?.obscured && !cue?.gapped && !cue?.delayed && !cue?.leadIn &&
+    !((cue?.soft || cue?.wait) && !cue.board) &&
+    (cue?.scene == null || (cue.scene === current.scene && cue.period === current.period))
   drawPitch(canvas, record, ed, t, frame, {
+    measuredBall: mode === 'real' && live ? observedBall(cue?.board, current, ed) : null,
     view,
     people: true,
     ball: true,
     pose: true,
     tilt: mode !== 'flat',
     follow: mode === 'follow',
+    real: mode === 'real',
+    drawTactics: mode !== 'flat' && live ? drawTactics : null,
     animate: smooth,
     smooth,
     pointed: pointed?.id,
@@ -612,11 +631,22 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
       null
     )
   }
-  const focus = follow()
+  const location = motion
+    ? motion.ball?.point ?? opts.measuredBall
+    : frame?.b?.length === 6 && frame.b[3] !== 'air'
+      ? frame.b.slice(4, 6)
+      : null
+  const focus = opts.real ? {
+    ball: recent ? null : location,
+    players: motion ? [...motion.bodies.values()].filter(b => !b.brief && !b.bridged).map(b => b.point) : frame?.p ?? [],
+    pointed: opts.pointed,
+    owner: frame?.owner
+  } : follow()
   const layer = alignLayer(opts.tactic, motion)
   const project = projection(canvas, r, ed, frame, mediaTime, w, h, opts, layer, focus, recent)
   const slots = cameras.get(canvas).slots
-  paintStadium(canvas, ctx, project, w, h, opts.tilt)
+  if (opts.real) paintGrass(ctx, project, w, h)
+  else paintStadium(canvas, ctx, project, w, h, opts.tilt)
   if (
     !frame?.map ||
     frame.state !== 'play' ||
@@ -654,14 +684,14 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     const { moment, trace } = opts.coaching
     drawInstructions(ctx, project, moment, (p) => positions.get(p.id) ?? p.xy, { trace })
   }
-  const location = motion
-    ? motion.ball?.point
-    : frame.b.length === 6 && frame.b[3] !== 'air'
-      ? frame.b.slice(4, 6)
-      : null
+  if (!recent && opts.drawTactics) {
+    ctx.save()
+    opts.drawTactics(ctx, project, t)
+    ctx.restore()
+  }
   const ball = opts.ball && location ? project(...location) : null
   if (ball) {
-    if (motion) {
+    if (motion?.ball) {
       ctx.save()
       ctx.globalAlpha = motion.ball.alpha
       for (const part of motion.ball.trace) {
@@ -671,7 +701,7 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
         path(ctx, segment, part.inferred ? '#ffe5aa' : '#ffffed', null, 1.9)
       }
       ctx.restore()
-    } else {
+    } else if (!motion) {
       const line = trails(r, ed, t, true)
         .reverse()
         .map(([x, y]) => project(x, y))
@@ -705,7 +735,9 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     }
     if (opts.tilt) {
       const pose = opts.pose === false ? null : frame.joints?.find((q) => q[0] === idx)
-      const rig = playerRig(ctx, project, p, pose, color, ring, body, opts.pose !== false)
+      const rig = opts.real
+        ? footballer(ctx, project, p, color, ring, body, location)
+        : playerRig(ctx, project, p, pose, color, ring, body, opts.pose !== false)
       ;[cx, cy] = rig.mid
       top = rig.top
       rad = rig.radius
@@ -745,7 +777,8 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
   if (ball) {
     ctx.save()
     ctx.globalAlpha = motion?.ball?.alpha ?? 1
-    ballMarker(ctx, ball, ball[2], motion?.ball?.bridged || motion?.ball?.held)
+    const marker = opts.real ? football : ballMarker
+    marker(ctx, ball, ball[2], motion?.ball?.bridged || motion?.ball?.held)
     ctx.restore()
   }
   if (recent) {

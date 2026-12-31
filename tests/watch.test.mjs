@@ -2893,7 +2893,7 @@ test('전체 화면 시점은 재생 시각과 판독을 바꾸지 않고 대기
     const buttons = [...$('watchViews').querySelectorAll('button')]
     assert.deepEqual(
       buttons.map((b) => b.textContent.trim()),
-      ['2D', '3D', '근접']
+      ['2D', '3D', '근접', '리얼 3D']
     )
     const before = reads
     for (const i of [1, 2, 0, 2]) {

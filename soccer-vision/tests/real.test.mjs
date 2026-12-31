@@ -1,0 +1,164 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createCanvas } from '@napi-rs/canvas'
+import { JSDOM } from 'jsdom'
+import { empty } from '../web/match.mjs'
+import { drawPitch, watchPitch } from '../web/pitch.mjs'
+import { soccerReader } from '../web/commentary.mjs'
+import { miniControls, miniMarkup } from '../../web/watch-mini.mjs'
+
+const example = () => JSON.parse(readFileSync(new URL('../web/kick.json', import.meta.url)))
+const canvas = () => createCanvas(684, 444)
+const image = (c) => c.toBuffer('image/png')
+
+test('축구 미니에만 리얼 3D가 표시되고 대기·숨김 및 화면 좌표 전환 뒤 선택을 유지한다', (t) => {
+  for (const sport of ['soccer', 'basketball', 'tennis', 'baseball']) {
+    const dom = new JSDOM(miniMarkup)
+    t.after(() => dom.window.close())
+    const $ = (id) => dom.window.document.getElementById('watch' + id)
+    let updates = 0
+    const ui = miniControls(
+      $,
+      () => {},
+      sport,
+      () => updates++
+    )
+    const button = $('Views').querySelector('[data-watch-view=real]')
+    if (sport !== 'soccer') {
+      assert.equal(button, null)
+      continue
+    }
+    assert.equal(ui.camera, 'flat')
+    assert.equal(button.getAttribute('aria-label'), '리얼 3D')
+    button.click()
+    assert.equal(ui.camera, 'real')
+    assert.equal(button.getAttribute('aria-pressed'), 'true')
+    assert.equal(updates, 1)
+    ui.display(true, true, '', 'real')
+    assert.match($('Scene').getAttribute('aria-label'), /리얼 3D/)
+    $('Scene').dataset.imageSpace = 'true'
+    ui.display(true, true, '', 'real')
+    assert.match($('Scene').getAttribute('aria-label'), /화면 기준 2D/)
+    ui.display(true, false, '카메라 전환')
+    assert.equal($('MiniWait').hidden, false)
+    ui.display(false, false, '')
+    assert.equal($('Mini').hidden, true)
+    assert.equal(ui.camera, 'real')
+  }
+})
+
+test('실제 킥 · 각 시점의 원근과 선수, 보간 프레임이 다르고 탐색·정지는 재현 가능하다', () => {
+  const r = example(),
+    e = empty(),
+    before = structuredClone(r)
+  const c = canvas()
+  const paint = (t, smooth = true, mode = 'real', target = c) => {
+    assert.ok(watchPitch(target, r, e, mode, { t, smooth }))
+    return image(target)
+  }
+  const real = paint(2.6)
+  assert.notDeepEqual(real, paint(2.6, true, 'tilt'))
+  assert.notDeepEqual(real, paint(2.6, true, 'follow'))
+  assert.deepEqual(real, paint(2.6))
+  assert.notDeepEqual(real, paint(2.63))
+  paint(4.4)
+  assert.deepEqual(real, paint(2.6))
+  const paused = paint(2.63, false)
+  assert.deepEqual(paused, paint(2.63, false, 'real', canvas()))
+  assert.deepEqual(paused, paint(2.63, false))
+  assert.deepEqual(r, before)
+})
+
+test('세 입체 시점에서 전술은 잔디와 선수 사이에만 나오고 화면·보류·직전·중단에서는 숨는다', () => {
+  const r = example(),
+    e = empty(),
+    c = canvas()
+  let calls = 0
+  function drawTactics(ctx, p, t) {
+    calls++
+    assert.equal(t, 2.6)
+    const [x, y] = p(29, 56)
+    assert.ok(p(29, 56, 1)[1] < y && x > 0 && x < 342)
+    assert.ok(ctx.getImageData(x * 2, y * 2, 1, 1).data[3])
+    ctx.fillStyle = '#ff00ff'
+    ctx.fillRect(0, 0, 342, 222)
+  }
+  const draw = (mode, cue = {}, t = 2.6) => watchPitch(c, r, e, mode, { t, cue, smooth: true, drawTactics })
+  for (const mode of ['tilt', 'follow', 'real']) {
+    assert.ok(draw(mode))
+    const pixels = c.getContext('2d').getImageData(0, 0, 684, 444).data
+    assert.ok(pixels.some((n, i) => i % 4 === 1 && n > 0))
+  }
+  draw('flat')
+  for (const cue of [
+    { gapped: true },
+    { soft: true, wait: '팀 구분 확인 중' },
+    { obscured: true },
+    { delayed: true },
+    { scene: 1 },
+    { board: { screen: true } }
+  ])
+    draw('real', cue)
+  r.frames[26].map = false
+  assert.equal(draw('real'), null)
+  c.dataset = {}
+  assert.match(draw('real', { scene: 2, sides: [], wait: '경기장 기준점 부족' }), /2D/)
+  assert.equal(c.dataset.imageSpace, 'true')
+  assert.deepEqual(
+    drawPitch(c, r, e, 2.6, r.frames[26], {
+      viewport: { width: 342, height: 222, ratio: 2 },
+      view: { mode: 'recent', frame: r.frames[25] },
+      tilt: true,
+      real: true,
+      drawTactics
+    }),
+    []
+  )
+  r.frames[27].state = 'skip'
+  assert.equal(draw('real', {}, 2.7), null)
+  assert.equal(calls, 3)
+})
+
+test('빠른 킥에서 보간이 탈락해도 지금 확인된 공만 그린다', () => {
+  const r = example(),
+    e = empty(),
+    c = canvas(),
+    t = 3.2
+  const cue = soccerReader()(r, e, t)
+  const paint = (board) => {
+    watchPitch(c, r, e, 'real', { t, smooth: true, cue: { ...cue, board } })
+    return image(c)
+  }
+  const hidden = paint(null)
+  assert.notDeepEqual(paint(cue.board), hidden)
+  assert.deepEqual(paint({ ...cue.board, time: 3.1 }), hidden)
+  assert.deepEqual(paint({ ...cue.board, measured: false }), hidden)
+  assert.deepEqual(paint({ ...cue.board, ball: [45, 24] }), hidden)
+})
+
+test('4 Hz에서 양쪽 관측 사이로 움직이며 중단 뒤 새 구도는 이전 카메라와 분리된다', () => {
+  const r = example(),
+    e = empty(),
+    c = canvas()
+  r.fps = 4
+  r.frames = Array.from({ length: 8 }, (_, i) => ({
+    t: i / 4,
+    scene: 1,
+    state: 'play',
+    map: true,
+    owner: 7,
+    b: [90 + i * 4, 45, 0.8, 'expert', 40 + i, 30],
+    p: [[7, 'H', 'player', 80 + i * 4, 30, 100 + i * 4, 88, 39 + i, 30]]
+  }))
+  const paint = (target, t) => {
+    watchPitch(target, r, e, 'real', { t, smooth: true })
+    return image(target)
+  }
+  const frames = new Set()
+  for (let i = 0; i < 12; i++) frames.add(paint(c, 0.5 + i / 60).toString('base64'))
+  assert.equal(frames.size, 12)
+  e.skip = [[0.7, 0.73]]
+  assert.equal(watchPitch(c, r, e, 'real', { t: 0.71, smooth: true }), null)
+  assert.deepEqual(paint(c, 0.75), paint(canvas(), 0.75))
+})
