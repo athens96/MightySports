@@ -471,9 +471,12 @@ export function preview(source, canvas, describe) {
   function set(rect) {
     try {
       const size = source.crop(rect)
-      describe('분석 표본 · ' + size.join(' × '), true)
+      const [, , w, h] = rect
+      describe(w === 1 && h === 1
+        ? '전체 영역 선택됨 · 드래그하면 원하는 부분만 관전하고 분석합니다.'
+        : `선택 영역 · 가로 ${Math.round(w * 100)}%, 세로 ${Math.round(h * 100)}%만 관전하고 분석합니다.`, size)
     } catch (err) {
-      describe(err.message, false)
+      describe(err.message)
     }
     paint(source.rect)
   }

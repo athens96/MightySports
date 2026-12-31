@@ -433,8 +433,13 @@ function loadMovie(url, file = null) {
 }
 function sizeVideo() {
   if (!record) return
-  const w = record.info.width || record.info.sampleWidth,
-    h = record.info.height || record.info.sampleHeight
+  fitVideo(directScreen())
+  paint(true)
+}
+function fitVideo(direct) {
+  const w = direct ? sharing.video.videoWidth * sharing.rect[2] : record.info.width || record.info.sampleWidth
+  const h = direct ? sharing.video.videoHeight * sharing.rect[3] : record.info.height || record.info.sampleHeight
+  if (!w || !h) return
   const el = $('image')
   // The containing monitor can be taller than the media on small screens.
   const aspect = w / h
@@ -443,7 +448,6 @@ function sizeVideo() {
   if (width <= 0) return
   el.style.width = width + 'px'
   el.style.height = width / aspect + 'px'
-  paint(true)
 }
 video.addEventListener('loadedmetadata', () => {
   if (movie && record) {
@@ -588,7 +592,11 @@ function filmTime() {
   return {head:record.frames.at(-1).t,floor:timeNow}
 }
 function updateFilm(direct) {
-  if (direct && $('shareLive').hidden) timeNow = record.frames.at(-1).t
+  const wasDirect = !$('shareLive').hidden
+  if (direct !== wasDirect) {
+    if (direct) timeNow = record.frames.at(-1).t
+    fitVideo(direct)
+  }
   sharing?.displayLive(direct)
   if(!filmTime()){
     sharing?.stopFilm()
@@ -2694,6 +2702,7 @@ function shareScreen(watchWhenReady = true) {
         <label>홈팀 · 왼쪽 점수<input name="home" maxlength="45" placeholder="자막에서 탐색"></label>
         <label>원정팀 · 오른쪽 점수<input name="away" maxlength="45" placeholder="자막에서 탐색"></label>
       </div>
+      <small id="sampleSize"></small>
       <label>분석 표본 속도<select name="mode">
         <option value="fast">빠르게 · 초당 4장</option>
         <option value="standard" selected>표준 · 초당 6장</option>
@@ -2734,6 +2743,7 @@ function shareScreen(watchWhenReady = true) {
         throw err
       }
       input.mount($('shareLive'))
+      input.video.addEventListener('resize', sizeVideo)
       sharing = input
       pendingShare = null
       source = null
@@ -2762,6 +2772,7 @@ function shareScreen(watchWhenReady = true) {
       input.onEnd = () => {
         if (!button.isConnected || source !== input) return
         submit.disabled = true
+        text('sampleSize', '')
         text('shareHelp', '연결이 종료됐습니다. 중계 창을 다시 선택하세요.')
         area.width = 0
         show('shareCrop', false)
@@ -2769,10 +2780,11 @@ function shareScreen(watchWhenReady = true) {
         pendingShare = source = null
         audio.stream(null)
       }
-      const reset = sharePreview(input, area, (n, ok) => {
-        valid = ok
+      const reset = sharePreview(input, area, (message, size) => {
+        valid = !!size
         submit.disabled = !valid
-        text('shareHelp', n + ' · 드래그한 영역만 관전하고 분석합니다.')
+        text('shareHelp', message)
+        text('sampleSize', size ? '분석 표본 · ' + size.join(' × ') + ' · 원본 관전 화질에는 영향을 주지 않습니다.' : '')
       })
       $('allShare').onclick = reset
       show('allShare', true)
@@ -2803,7 +2815,11 @@ function shareScreen(watchWhenReady = true) {
 show('shareScreen', !offline)
 on('shareScreen', () => shareScreen())
 function endShare() {
-  if (sharing) watch.audio.endLive()
+  if (sharing) {
+    sharing.video.removeEventListener('resize', sizeVideo)
+    if (record) fitVideo(false)
+    watch.audio.endLive()
+  }
   sharing?.release()
   sharing = null
   watch.audio.refresh()

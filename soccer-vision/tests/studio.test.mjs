@@ -76,6 +76,7 @@ const render = async (custom = null, api = null, hash = '') => {
     win.URL.createObjectURL = () => 'blob:https://pitchlog.test/video'
     win.URL.revokeObjectURL = () => {}
   }
+  if (win.location.search === '?studio=1') Object.defineProperty(win, 'parent', { value: {} })
   win.eval(source)
   await new Promise((resolve) => setTimeout(resolve, 0))
   const $ = (id) => win.document.getElementById(id)
@@ -2369,7 +2370,7 @@ test('중계 관전은 전체창 안에서 현재까지의 전술만 해설하�
   assert.ok(!doc.getElementById('watchDesk').hidden)
 })
 
-for (const [mode, name] of [['desk', '분석 데스크'], ['auto', '기본 관전'], ['manual', '수동 관전']])
+for (const [mode, name] of [['desk', '분석 데스크'], ['auto', '홈 관전'], ['manual', '수동 관전']])
 test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 전환한다', async t => {
  const auto=mode==='auto'
  const r=JSON.parse(read('demo.json')),id='5'.repeat(20)
@@ -2388,7 +2389,7 @@ test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 
    }
    return structuredClone(r)
  }
- const {win,$,click,event,submit,done}=await render(null,api)
+ const {win,$,click,event,submit,done}=await render(null,api,auto?'?studio=1':'')
  t.after(done)
  const track=new win.EventTarget()
  track.stop=()=>stopped++
@@ -2407,7 +2408,8 @@ test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 
    if(d===320){fetchPage=fn;return}
    return later(fn,d,...rest)
  }
- click('shareScreen')
+ if(auto) await win.pitchlog.open({view:'screen',watchWhenReady:true})
+ else click('shareScreen')
  assert.equal($('watchAtStart').checked,true)
  if(!auto) click('watchAtStart')
  click('chooseShare')
@@ -2433,8 +2435,13 @@ test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 
  assert.equal(original.style.width,'200%')
  assert.equal(original.style.top,'-50%')
  assert.equal(live.hidden,mode==='desk')
- const displayed=[]
- for(let n=1;n<90;n++){
+ assert.ok($('overlayOn').checked)
+ assert.match($('shareHelp').textContent,/가로 50%, 세로 50%/)
+ let tick=0
+ async function advance(count) {
+  const displayed=[]
+  for(let i=0;i<count;i++){
+   const n=++tick
    wall=n*1000/60
    if(n%18===0){
      end=Math.floor(wall/1000*6)+1
@@ -2445,7 +2452,10 @@ test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 
      fn(wall)
    }
    if(!$('shareMotion').hidden)displayed.push(+$('time').value)
+  }
+  return displayed
  }
+ const displayed=await advance(89)
  if(mode==='desk'){
    assert.ok(displayed.length>48)
    assert.ok(new Set(displayed).size>16)
@@ -2474,6 +2484,52 @@ test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 
    click('smoothMotion')
    click('watchEnter')
  }
+ function assertDirect(){
+   assert.ok(!live.hidden && $('shareMotion').hidden && $('liveFrame').hidden)
+   assert.ok($('overlay').hidden && $('watchBall').hidden && $('watchMarks').hidden)
+   assert.equal($('shareMotion').width,0)
+   assert.equal(original.srcObject,stream)
+ }
+ assertDirect()
+ const image=$('image')
+ const aspect=()=>parseFloat(image.style.width)/parseFloat(image.style.height)
+ assert.equal(aspect(),16/9)
+ Object.defineProperty(original,'videoWidth',{value:960,configurable:true})
+ original.dispatchEvent(event('resize'))
+ assert.equal(aspect(),4/3)
+ assert.equal(original.style.left,'-50%')
+ assert.equal(original.style.height,'200%')
+ assertDirect()
+ click('watchSettings')
+ assert.equal($('watchSettings').getAttribute('aria-expanded'),'true')
+ for (const id of ['watchMore','watchMapToggle']) {
+   const initial=$(id).getAttribute('aria-pressed')
+   click(id)
+   assert.notEqual($(id).getAttribute('aria-pressed'),initial)
+   assertDirect()
+   click(id)
+   assert.equal($(id).getAttribute('aria-pressed'),initial)
+   assertDirect()
+ }
+ for (const id of ['watchLocate','watchBallToggle']) {
+   assert.ok(!$(id).hidden)
+   click(id)
+   assert.equal($(id).getAttribute('aria-pressed'),'true')
+   assert.ok(live.hidden)
+   assert.equal(aspect(),16/9)
+   const synced=await advance(90)
+   assert.ok(synced.length>0)
+   assert.ok(synced.at(-1)<=r.frames[end-1].t)
+   assert.ok(live.hidden && $('liveFrame').hidden && !$('shareMotion').hidden)
+   click(id)
+   assert.equal($(id).getAttribute('aria-pressed'),'false')
+   assertDirect()
+   assert.equal(aspect(),4/3)
+   assert.equal(+$('time').value,r.frames[end-1].t)
+ }
+ click('watchLocate')
+ assert.ok(live.hidden)
+ click('watchSettings')
  assert.equal($('watchShare').hidden,false)
  click('watchShare')
  click('watchSharePause')
@@ -2495,8 +2551,16 @@ test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 
  await slow
  defer=null
  assert.match($('pauseJob').textContent,/일시 정지/)
- assert.match($('watchShare').textContent,/공유 중|연결 중|중계/)
- assert.ok(!live.hidden)
+ assert.equal($('watchShare').textContent,'연결됨')
+ // Do not attach pre-pause detections while waiting for a new sample.
+ assertDirect()
+ const resumed=await advance(90)
+ assert.ok(live.hidden && resumed.length>0)
+ assert.ok(resumed.at(-1)<=r.frames[end-1].t)
+ click('watchSettings')
+ click('watchLocate')
+ click('watchSettings')
+ assertDirect()
  assert.ok($('shareMotion').hidden)
  assert.equal($('shareMotion').width,0)
  $('time').value=.1
@@ -2508,12 +2572,17 @@ test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 
  click('watchReturn')
  assert.ok(!live.hidden)
  for(const [k,fn] of [...animation]){animation.delete(k);fn(wall+34)}
+ click('watchSettings')
+ click('watchBallToggle')
+ assert.ok(live.hidden)
  click('watchLeave')
  assert.ok(live.hidden)
  assert.ok($('shareMotion').hidden)
  assert.equal($('shareMotion').width,0)
  assert.equal(stopped,0)
  click('watchEnter')
+ assertDirect()
+ assert.equal($('watchBallToggle').getAttribute('aria-pressed'),'false')
  click('watchShare')
  click('watchShareStop')
  await new Promise(resolve=>setTimeout(resolve,0))

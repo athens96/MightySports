@@ -229,7 +229,7 @@ async function enter(sport, way, t, watching = true) {
   await desk.app.open({
     view: way === 'live' ? 'screen' : 'new',
     ...(way === 'file' ? { file: clip() } : {}),
-    ...(watching ? { watchWhenReady: true } : {})
+    ...(watching === null ? {} : { watchWhenReady: watching })
   })
   if (way === 'live') {
     desk.share().click()
@@ -258,7 +258,7 @@ const shown = (node) => {
 }
 
 const technical = {
-  soccer: { live: '[name=mode],[name=pose],[name=ocr],[name=shirts]', file: '#analysisMode,#poseMode,[name=ocr],[name=shirts],[name=skipRanges],#useKits,#pitchTools' },
+  soccer: { live: '[name=mode],#sampleSize,[name=pose],[name=ocr],[name=shirts]', file: '#analysisMode,#poseMode,[name=ocr],[name=shirts],[name=skipRanges],#useKits,#pitchTools' },
   baseball: '#setup,#markAd,#skipChannel,#skipPanels,#skipBreaks,#autoBoard,#fileRate,#modelStatus,#boardSearch,#trackOpen,#loadProfile,#lineupBox',
   basketball: '#fps,#mode,#camera,#region,#attack,#shirtControls,#mini,#anchorStatus,#resetPoints,#screenOnly,#configRead,#modeHelp',
   tennis: '#fps,#mode,#camera,#region,#shirtControls,#mini,#anchorStatus,#resetPoints,#screenOnly,#configRead,#modeHelp'
@@ -354,7 +354,18 @@ test('야구 관전 준비에는 아직 비어 있는 기록 표를 함께 보�
   assert.ok(!analysing.$('reviewColumns').classList.contains('sv-to-watch'))
 })
 
-test('축구 화면 공유도 관전이 아니면 녹화와 같은 이름으로 시작한다', async (t) => {
+test('축구 중계 창 연결에서 관전 옵션을 생략하면 관전을 기본으로 준비한다', async (t) => {
+  const { $ } = await enter('soccer', 'live', t, null)
+  assert.equal($('commit').textContent.trim(), '관전 시작')
+  assert.ok($('watchAtStart').checked)
+  assert.match($('shareHelp').textContent, /전체 영역/)
+  assert.ok(!shown($('sampleSize')))
+  $('setupMore').open = true
+  assert.ok(shown($('sampleSize')))
+  assert.match($('sampleSize').textContent, /분석 표본 · 1280 × 720/)
+})
+
+test('축구 기록원 도구에서 관전을 명시적으로 끄면 분석 설정을 펼친다', async (t) => {
   const { $ } = await enter('soccer', 'live', t, false)
   assert.equal($('commit').textContent.trim(), '분석 시작')
   assert.equal($('setupMore').open, true)
