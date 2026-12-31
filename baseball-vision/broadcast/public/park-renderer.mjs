@@ -583,6 +583,15 @@ function relativeTurf(c, project) {
   c.restore()
 }
 
+// If the shot opens without a batter, use a side-on pitch in close-up,
+// a shallow offset behind the mound in real, and leave room for the
+// catcher and umpire in tilt. Both boxes fit without crossing the axis.
+const openPlate = {
+  tilt: { angle: 12, elev: 38, scale: 8.7, focus: 16, cy: 155 },
+  follow: { angle: 78, elev: 36, scale: 15.6, focus: 7.5, cy: 178 },
+  real: { angle: 196, elev: 17, scale: 25, focus: 8, cy: 181 }
+}
+
 // Use only the visible sample for framing. Never pan ahead to the end of a
 // route. Fixed shots keep the turf cache useful during a pitch or a close play.
 function watchLens(mode, scene, actors, side, relative) {
@@ -597,17 +606,19 @@ function watchLens(mode, scene, actors, side, relative) {
         (!p.role && p.layout !== 'diamond' && p.layout !== 'relative')
     )
   if (plate) {
-    const angle = real ? 180 + 27 * side : (wide ? 26 : 58) * side
+    const opening = side === 0 ? openPlate[mode] : undefined
+    const angle = opening?.angle ?? (real ? 180 + 27 * side : (wide ? 26 : 58) * side)
+    const elev = opening?.elev ?? (real ? 16 : wide ? 38 : 24)
     return {
       ox: 0,
-      focus: wide ? 16 : 8,
+      focus: opening?.focus ?? (wide ? 16 : 8),
       distance: 174,
       detail: wide ? 0.4 : 0.8,
       angle: (angle * tau) / 360,
-      elev: ((real ? 16 : wide ? 38 : 24) * tau) / 360,
-      scale: real ? 25 : wide ? 8.7 : 18,
+      elev: (elev * tau) / 360,
+      scale: opening?.scale ?? (real ? 25 : wide ? 8.7 : 18),
       cx: 220,
-      cy: real ? 181 : 178
+      cy: opening?.cy ?? (real ? 181 : 178)
     }
   }
   const bag = nearBase(scene)
@@ -615,7 +626,7 @@ function watchLens(mode, scene, actors, side, relative) {
   const near = (u, v, r) => actors.every((p) => Math.hypot(p.x - u, p.z - v) <= r)
   const close = !wide && bag != null && near(x, z, 12)
   const field = !relative && near(0, base, 25)
-  const bearing = close ? (bag % 2 ? -34 : 34) : wide ? 26 * side : 16
+  const bearing = close ? (bag % 2 ? -34 : 34) : wide ? 26 * (side || 1) : 16
   const angle = (((real ? 180 : 0) + bearing) * tau) / 360
   const elev = ((real ? 28 : wide ? 38 : 32) * tau) / 360
   let ox = 0,
@@ -830,11 +841,9 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
     uncalibrated === park.uncalibrated &&
     elapsed >= 0 &&
     elapsed <= 250
-  // Keep the side of the shot through a brief loss of the hitter. Never
-  // hold a player or ball, or carry a previous angle through a seek.
-  const hitter = field.people.find((p) => p.role === 'batter')
-  const observedSide = hitter ? (hitter.x > 0 ? -1 : 1) : undefined
-  const side = uncalibrated ? 1 : reference?.side ?? observedSide ?? 1
+  // A frame without shot provenance cannot establish the opening side.
+  // The hitter still uses the current observation for stance and motion.
+  const side = uncalibrated ? 1 : reference?.side ?? 0
   const lens = flat ? null : framedLens(mode, field, actors, side, uncalibrated)
   const changed = mode !== park.mode || (lens && Object.keys(lens).some((k) => lens[k] !== park.target.lens[k]))
   if (changed) park.target = flat ? flatPark() : perspective(lens)

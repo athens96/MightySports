@@ -715,10 +715,10 @@ export function replayScene(events, ms, { smooth = false } = {}) {
   // Pick a side only with evidence available when the batter arrives.
   // Reusing the current catcher's x would reverse the box when he moves
   // or leaves the picture. Linked runs keep the same point of departure.
-  const plateSide = (e, points, enabled = smooth) => {
-    if (!enabled) return
+  const plateSide = (e, points, at = smooth ? ms : undefined) => {
+    if (at == null) return
     const pitch =
-      e.related != null && events.find((a) => a.id === e.related && a.startMs >= start && a.startMs <= ms)
+      e.related != null && events.find((a) => a.id === e.related && a.startMs >= start && a.startMs <= at)
     const source = pitch || e
     const earlier =
       source.id != null &&
@@ -726,13 +726,13 @@ export function replayScene(events, ms, { smooth = false } = {}) {
         (q) =>
           q.related === source.id &&
           q.startMs >= start &&
-          q.startMs <= ms &&
+          q.startMs <= at &&
           roleOf(q) === 'batter' &&
           q.player.length
       )
     const initial = source.platePlayers?.batter?.[0] ?? points[0]
     const first = earlier && (!initial || earlier.player[0].ms < initial.ms) ? earlier.player[0] : initial
-    if (!first || first.ms > ms) return
+    if (!first || first.ms > at) return
     const reverse = source.backstopHome != null
     const center = source.backstopHome ?? source.platePlayers?.catcher?.findLast((p) => p.ms <= first.ms)?.x ?? 480
     return (first.x < center ? 1 : -1) * (reverse ? -1 : 1)
@@ -824,11 +824,12 @@ export function replayScene(events, ms, { smooth = false } = {}) {
     if (path.length && (!ball.length || ball.at(-1).ms <= path.at(-1).ms)) ball = path
   }
   buntPose(people.get('batter'), batAt(visible, ms))
-  // Resolve the angle from this delivery even on a cold seek after the
-  // hitter disappeared. Do not resurrect the hitter or inspect a later pitch.
+  // Reproduce the opening view on a cold seek. A late hitter determines
+  // the stance above but cannot reverse the camera already on the pitcher.
+  // Zero selects a view that accommodates either box.
   const pitch = observed.findLast((e) => e.kind === 'pitch')
   const linked = pitch && visible.some((e) => e === pitch || (pitch.id != null && e.related === pitch.id))
-  const side = linked ? plateSide(pitch, [], true) : undefined
+  const side = linked ? plateSide(pitch, [], pitch.startMs) ?? 0 : undefined
   const scene = { ms, people: [...people.values()], ball, ...(smooth ? { shot: start, smooth } : {}) }
   return referenceFrame(scene, pitch ?? observed[0], side && -side)
 }
@@ -853,6 +854,23 @@ function bodySample(p, frame) {
 export const displayDelay = 300
 export class LiveScene {
   frames = []
+  #opening = new WeakMap()
+
+  // Store the opening direction with each buffered frame. It must survive
+  // eviction of the first sample, but never come from a later detection.
+  append(frame) {
+    const prev = this.frames.at(-1)
+    let side = prev && prev.view === frame.view ? this.#opening.get(prev) : undefined
+    if (side == null) {
+      const hitter = frame.people.find((p) => p.role === 'batter')
+      const catcher = frame.people.find((p) => p.role === 'catcher')
+      const center = hitter?.backstopHome ?? (catcher ? catcher.x + catcher.w / 2 : 480)
+      side = hitter ? (hitter.x + hitter.w / 2 < center ? -1 : 1) * (hitter.backstopHome != null ? -1 : 1) : 0
+    }
+    this.#opening.set(frame, side)
+    this.frames.push(frame)
+  }
+
   constructor({ smooth = false } = {}) {
     this.smooth = smooth
     this.lastShown = null
@@ -886,7 +904,7 @@ export class LiveScene {
       }
       this.references.update(frame, bodySample, fieldPoint)
     }
-    frames.push(frame)
+    this.append(frame)
     const ms = frame.ms - displayDelay
     while (frames.length > 64 || ms - frames[0].ms > 650) frames.shift()
     return this.present(frames.length > 1 ? Math.max(ms, Math.min(shownAt, frame.ms - displayDelay / 2)) : ms)
@@ -1031,20 +1049,8 @@ export class LiveScene {
       for (const f of frames) {
         if (f.events?.length) buntPose(hitter, batAt(f.events, ms))
       }
-    // The live buffer may already contain a later batter. Only a recent
-    // observation on this side of the display clock may orient the view.
-    const prior = !hitter && frames.findLast((f) => f.ms <= ms && ms - f.ms <= 340 &&
-      f.view === current.view && f.people.some((q) => q.role === 'batter'))
-    let side
-    if (prior) {
-      const p = prior.people.find((q) => q.role === 'batter')
-      const c = prior.people.find((q) => q.role === 'catcher')
-      const center = p.backstopHome ?? (c ? c.x + c.w / 2 : 480)
-      side = this.references.samples.get(p)?.side ??
-        (p.x + p.w / 2 < center ? 1 : -1) * (p.backstopHome != null ? -1 : 1)
-    }
     const scene = { ms, people, ball, ...(smooth ? { shot: current.camera?.start ?? 0, smooth: true } : {}) }
-    return referenceFrame(scene, this.references, side && -side)
+    return referenceFrame(scene, this.references, this.#opening.get(current))
   }
 }
 
@@ -1069,7 +1075,7 @@ export function watchPlayers() {
     } else if (gap > 250) interrupted = frame.ms
     const row = { ms: frame.ms, view: frame.view, camera: frame.camera, people: frame.people, ball: [] }
     buffer.references.update(row, bodySample, fieldPoint)
-    buffer.frames.push(row)
+    buffer.append(row)
     while (buffer.frames.length > 64 || frame.ms - buffer.frames[0].ms > 2 * displayDelay) buffer.frames.shift()
   }
   function at(ms, original) {
