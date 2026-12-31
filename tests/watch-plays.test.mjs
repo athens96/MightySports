@@ -321,3 +321,51 @@ test('작은 캔버스에서 관측 시점 전에는 그리지 않고 정지 화
     assert.ok(painted())
   }
 })
+
+test('전술 화살촉이 나타나도 세로·사선·굴절·역방향 경로의 원래 픽셀을 유지한다', () => {
+  const paths = [
+    [[30, 15], [30, 135]],
+    [[35, 95], [164, 77]],
+    [[62, 25], [87, 66], [100, 52], [135, 124]],
+    [[188, 132], [53, 22]]
+  ]
+  for (const path of paths) {
+    const play = { at: 2, passes: [path], moves: [], lines: [] }
+    for (const progress of [0.59, 0.6, 1]) {
+      const canvas = createCanvas(220, 150)
+      const ctx = canvas.getContext('2d')
+      const draw = tacticInk(play, progress)
+      const project = (x, y) => [x, y]
+      const hit = ([x, y]) => ctx.getImageData(Math.round(x) - 1, Math.round(y) - 1, 3, 3).data
+        .some((value, i) => i % 4 === 3 && value > 90)
+      draw(ctx, project, 1.999)
+      assert.ok(!hit(path[0]))
+      draw(ctx, project, 2)
+      const end = (path.length - 1) * progress
+      const index = Math.floor(end)
+      for (const p of path.slice(0, index + 1)) assert.ok(hit(p), p + ' 진행률 ' + progress)
+      if (progress < 1) {
+        const tip = path[index].map((v, i) => v + (path[index + 1][i] - v) * (end - index))
+        assert.ok(hit(tip))
+        assert.ok(!hit(path.at(-1)))
+      }
+      // The right wing of the vertical arrow is outside the original stroke.
+      if (path === paths[0]) assert.equal(ctx.getImageData(32, 78, 1, 1).data[3] > 90, progress >= 0.6)
+    }
+  }
+})
+
+test('야구 관측 배열이 누락되거나 일부만 들어오면 해당 경로를 만들지 않는다', () => {
+  for (const [index, field, t] of [[0, 'ball', 4.3], [1, 'player', 4.3], [2, 'player', 6.1]]) {
+    const points = watchExamples.batting.actions[index][field]
+    for (const partial of [undefined, null, [], [null], [{}], [points[0]], [points[0], null, points.at(-1)]]) {
+      const record = structuredClone(watchExamples.batting)
+      record.actions[index][field] = partial
+      const read = diamondWatch(record)
+      const cue = read(t)
+      assert.equal(observedTactic(cue), undefined)
+      assert.doesNotThrow(() => read.motion(cue))
+      assert.doesNotThrow(() => read.frame(t))
+    }
+  }
+})

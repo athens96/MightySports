@@ -775,13 +775,11 @@ export function tacticInk(play, progress = 1, replayTime) {
           const [a,b] = points[mid-1], [c,d] = points[mid]
           const ratio = (points.length-1)*.55-mid+1
           const angle = Math.atan2(d-b,c-a)
-          ctx.save()
-          ctx.translate(a+(c-a)*ratio,b+(d-b)*ratio)
-          ctx.rotate(angle)
-          ctx.moveTo(-4*size,-4*size)
-          ctx.lineTo(1.5*size,0)
-          ctx.lineTo(-4*size,4*size)
-          ctx.restore()
+          const px = a+(c-a)*ratio, py = b+(d-b)*ratio
+          const dx = size*Math.cos(angle), dy = size*Math.sin(angle)
+          ctx.moveTo(px-4*dx+4*dy,py-4*dy-4*dx)
+          ctx.lineTo(px+1.5*dx,py+1.5*dy)
+          ctx.lineTo(px-4*dx-4*dy,py-4*dy+4*dx)
         }
       }
       if (play.wall) {

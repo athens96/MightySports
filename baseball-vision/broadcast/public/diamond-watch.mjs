@@ -54,7 +54,7 @@ function plateObservation(c,events,scene,ms) {
   if(!board || board.relative || events.some(e=>e.preview || e.review==='reject' || ready(e)>ms))return
   const sample={sport:c.sport,scene:c.scene,key:c.key,known:c.at,segment:board.segment}
   const current=e=>e.startMs>=board.segment && ready(e)===Math.round(c.at*1000)
-  const valid=(points,e)=>points.length>=2 && points.every((p,i)=>!p.estimated && !p.cut && !p.obscured &&
+  const valid=(points,e)=>Array.isArray(points) && points.length>=2 && points.every((p,i)=>p && !p.estimated && !p.cut && !p.obscured &&
     p.ms>=e.startMs && p.ms<=e.endMs && p.ms<=ms && Number.isFinite(p.x) && Number.isFinite(p.y) &&
     (!i || (p.ms>points[i-1].ms && p.ms-points[i-1].ms<=200)))
   const run=events.find(e=>e.kind==='run' && has(e,'batterRun') && current(e))
@@ -68,7 +68,7 @@ function plateObservation(c,events,scene,ms) {
     return {...sample,kind:'departure',moves:[batter.path.map(p=>[range+p.x,range-p.z])]}
   }
   const pitch=events.find(e=>e.kind==='pitch' && e.startMs>=board.segment && ['mound','plate'].includes(e.view))
-  if(!pitch || !valid(pitch.ball,pitch) || events.some(e=>e!==pitch && e.ball.length) ||
+  if(!pitch || !valid(pitch.ball,pitch) || events.some(e=>e!==pitch && e.ball?.length) ||
      scene.ball.length!==pitch.ball.length || !scene.ball.every((p,i)=>p.ms===pitch.ball[i].ms && !p.estimated))return
   const swing=events.find(e=>e.kind==='swing' && e.related===pitch.id && current(e) &&
     e.ms>=pitch.ms && has(e,'swingArc') && valid(e.player,e))
@@ -414,11 +414,25 @@ function boardMoments(record,index,pitches) {
   }
 }
 
+// Both the timeline and replayScene consume arrays before plateObservation.
+// Drop a broken track as a whole instead of bridging a missing sample.
+function watchTrack(points) {
+  if(!Array.isArray(points))return []
+  for(const p of points) {
+    if(!Number.isFinite(p?.ms) || !Number.isFinite(p.x) || !Number.isFinite(p.y))return []
+  }
+  return points
+}
+
 export function diamondWatch(record) {
-  const { teams = {}, actions = [], spans = [], ...rest } = record
+  const { teams = {}, actions:source = [], spans = [], ...rest } = record
+  const actions=source.map(e=>{
+    const ball=watchTrack(e.ball), player=watchTrack(e.player)
+    return ball===e.ball && player===e.player ? e : {...e,ball,player}
+  })
   const index = indexReport({ events:[],counts:[],...rest,spans })
   const play = baseballTimeline(actions,spans)
-  const sequence=pitchSequence(record,index)
+  const sequence=pitchSequence({...record,actions},index)
   const pitches=actions.filter(e=>e.kind==='pitch'&&e.review!=='reject').map(e=>({time:ready(e),e})).sort((a,b)=>a.time-b.time)
   const scoreAt = boardMoments(record,index,pitches)
   const repeats=actions.filter(e=>e.kind==='repeat'&&e.review!=='reject').map(e=>({time:ready(e)})).sort((a,b)=>a.time-b.time)

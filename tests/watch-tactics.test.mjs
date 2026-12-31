@@ -436,8 +436,10 @@ test('프리킥 예시에서 실제 수비벽 세 명 위치만 강조하고 킥
       [4, 3, 11].map((id) => c.board.players.find((p) => p.id === id).xy)
     )
     const ctx = createCanvas(456, 296).getContext('2d')
-    ctx.rotate = () => assert.fail('수비벽에 화살표 표시')
+    const segments = []
+    ctx.lineTo = (x, y) => segments.push([x, y])
     ink(ctx, (x, y) => [4 * x, 4 * y], t)
+    assert.deepEqual(segments, ink.anchors.slice(1).map(([x, y]) => [4 * x, 4 * y]))
     assert.equal(soccerTactic({ ...c, board: { ...c.board, wall: ink.anchors.slice(1) } }), undefined)
   }
 })
@@ -448,12 +450,22 @@ test('짧은 패스도 화살표를 남기고 원과 선은 투영 길이에 맞
   const ctx = createCanvas(456, 296).getContext('2d')
   const radii = [],
     widths = [],
-    arrows = []
+    paths = []
   ctx.stroke = () => widths.push(ctx.lineWidth)
   ctx.arc = (x, y, r) => radii.push(r)
-  ctx.rotate = (a) => arrows.push(a)
+  ctx.moveTo = (x, y) => paths.push([[x, y]])
+  ctx.lineTo = (x, y) => paths.at(-1).push([x, y])
   ink(ctx, (x, y) => [x, y], 20)
+  assert.deepEqual(paths.filter(path => path.length === 2), play.passes)
+  const arrows = paths.filter(path => path.length === 3)
   assert.equal(arrows.length, 2)
+  for (const [i, [left, tip, right]] of arrows.entries()) {
+    const [[x, y], [u, v]] = play.passes[i]
+    const dx = tip[0] - (left[0] + right[0]) / 2
+    const dy = tip[1] - (left[1] + right[1]) / 2
+    assert.ok(dx * (u - x) + dy * (v - y) > 0)
+    assert.ok(Math.abs(dx * (v - y) - dy * (u - x)) < 1e-8)
+  }
   assert.equal(radii.length, 0)
   assert.ok(Math.max(...widths) < 3)
   ink(ctx, (x, y) => [x * 4, y * 4], 20)
