@@ -1,10 +1,12 @@
 """Unit, time-cutoff and source-control tests for the 25 Hz study."""
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 import tempfile
 
 import numpy as np
 
+import common
 import clock_follow as follows
 import field_clock as clock
 import field_metrics as m
@@ -54,11 +56,64 @@ class SourceTiming(unittest.TestCase):
 
     def test_adjusted_clock_still_breaks_cuts(self):
         with tempfile.TemporaryDirectory()as folder:
-            folder=Path(folder)
-            clock.modified(folder)
-            self.assertEqual(clock.controls(folder),264)
-            self.assertEqual((folder/'pitch.mjs').read_text().count(clock.AFTER),1)
-            self.assertNotIn(clock.AFTER,(p.WEB/'pitch.mjs').read_text())
+            outer=Path(folder).resolve()
+            root=outer/"nested"/"independent root"
+            root.mkdir(parents=True)
+            sentinel=outer/"web"/"watch-motion.mjs"
+            sentinel.parent.mkdir()
+            sentinel.write_text("untouched")
+            pitch=p.WEB/"pitch.mjs"
+            original=pitch.read_bytes()
+            base=clock.modified(root)
+            self.assertEqual(clock.controls(base),264)
+            self.assertEqual((base/"pitch.mjs").read_bytes(),
+                             original.replace(clock.BEFORE.encode(),clock.AFTER.encode()))
+            self.assertEqual(pitch.read_bytes(),original)
+            self.assertNotIn(clock.AFTER,pitch.read_text())
+            for name in ("watch-motion.mjs","watch-map.mjs"):
+                copy=root/"web"/name
+                self.assertFalse(copy.is_symlink())
+                self.assertEqual(copy.read_bytes(),(p.WEB.parents[1]/"web"/name).read_bytes())
+            self.assertEqual(list(sentinel.parent.iterdir()),[sentinel])
+            self.assertEqual(sentinel.read_text(),"untouched")
+            self.assertEqual(list(root.parent.iterdir()),[root])
+
+    def test_transitive_modules_are_copied_and_guarded(self):
+        with tempfile.TemporaryDirectory()as folder:
+            outer=Path(folder).resolve()
+            web=outer/"source"/"soccer-vision"/"web"
+            shared=outer/"source"/"web"
+            root=outer/"copy"
+            web.mkdir(parents=True)
+            (shared/"nested").mkdir(parents=True)
+            root.mkdir()
+            (web/"pitch.mjs").write_text("import '../../web/map.mjs'\n// "+clock.BEFORE)
+            (web/"motion.mjs").touch()
+            (web/"match.mjs").touch()
+            (shared/"map.mjs").write_text("export * from './nested/helper.mjs'")
+            helper=shared/"nested"/"helper.mjs"
+            helper.write_text("import '../map.mjs'")
+            (shared/"unused.mjs").touch()
+            with patch.object(p,"WEB",web),patch.object(common,"OUT",outer/"out"):
+                clock.modified(root)
+                self.assertEqual((root/"web"/"nested"/helper.name).read_bytes(),helper.read_bytes())
+                self.assertFalse((root/"web"/"unused.mjs").exists())
+                clock.version()
+                p.version()
+                helper.write_text("export const changed=true")
+                for version in (clock.version,p.version):
+                    with self.assertRaisesRegex(RuntimeError,"code or model changed"):
+                        version()
+
+    def test_staging_refuses_existing_links(self):
+        with tempfile.TemporaryDirectory()as folder:
+            outer=Path(folder)
+            root=outer/"copy"
+            root.mkdir()
+            (root/"web").symlink_to(outer,target_is_directory=True)
+            with self.assertRaisesRegex(ValueError,"fresh temporary root"):
+                clock.modified(root)
+            self.assertEqual(list(outer.iterdir()),[root])
 
 
 class PitchPositions(unittest.TestCase):

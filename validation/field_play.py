@@ -30,9 +30,44 @@ def keys():
     return batch
 
 
+# Parse static imports and re-exports without executing the modules.
+MODULES="""
+import {readFileSync,realpathSync} from 'node:fs'
+import {SourceTextModule} from 'node:vm'
+import {join,sep} from 'node:path'
+import {fileURLToPath,pathToFileURL} from 'node:url'
+const web=process.argv[2], shared=join(web,'../../web')
+const files=new Set(['motion','pitch','match'].map(name=>join(web,name+'.mjs')))
+for(const file of files){
+  if(![web,shared].some(dir=>file.startsWith(dir+sep)) ||
+     !file.endsWith('.mjs') || realpathSync(file)!==file)
+    throw Error('Unexpected field module: '+file)
+  const mod=new SourceTextModule(readFileSync(file,'utf8'),{identifier:file})
+  for(const spec of mod.dependencySpecifiers){
+    if(spec.startsWith('node:'))continue
+    if(!spec.startsWith('./') && !spec.startsWith('../'))
+      throw Error('Expected a relative field import: '+spec)
+    files.add(fileURLToPath(new URL(spec,pathToFileURL(file))))
+  }
+}
+console.log(JSON.stringify([...files]))
+"""
+
+
+def modules():
+    output=subprocess.check_output(["node","--experimental-vm-modules","--no-warnings",
+                                    "--input-type=module","-",WEB],input=MODULES,text=True)
+    return [Path(name) for name in json.loads(output)]
+
+
+def guarded_modules():
+    # Keep the existing soccer sources in the manifest as well.
+    return sorted(set(WEB.glob("*.mjs")).union(modules()))
+
+
 def version():
     return guard(TAG,[HERE/n for n in ("feeds.py","MOTION_PLAYBACK.md","field_play.py","field_play.mjs")]+
-                 list(WEB.glob("*.mjs")))
+                 guarded_modules())
 
 
 def identity(key,code):

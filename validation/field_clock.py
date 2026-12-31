@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -23,20 +22,23 @@ STEPS=(0,1,2,3,4,5,6,7,8,9,10)
 
 def version():
     return guard(TAG,[HERE/q for q in ("field_clock.py","field_play.py","field_play.mjs","CLOCK_BOUNDARY.md")]+
-                 list(p.WEB.glob("*.mjs")))
+                 p.guarded_modules())
 
 
-def modified(folder):
-    for path in p.WEB.glob("*.mjs"):
-        dest=folder/path.name
-        require(not dest.exists(), "fresh folder")
-        if path.name=="pitch.mjs":
-            txt=path.read_text()
-            require(txt.count(BEFORE)==1, "interpolation condition")
-            dest.write_text(txt.replace(BEFORE,AFTER))
+def modified(root):
+    require(not root.is_symlink() and not any(root.iterdir()),"fresh temporary root")
+    project=p.WEB.parents[1]
+    for path in p.modules():
+        dest=root/path.relative_to(project)
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        if path==p.WEB/"pitch.mjs":
+            txt=path.read_bytes()
+            require(txt.count(BEFORE.encode())==1,"interpolation condition")
+            dest.write_bytes(txt.replace(BEFORE.encode(),AFTER.encode()))
         else:
             shutil.copyfile(path,dest)
             require(file_hash(path)==file_hash(dest),"dependencies unchanged")
+    return root/p.WEB.relative_to(project)
 
 
 CONTROL="""
@@ -170,8 +172,7 @@ def run(keys,early):
     original=p.version()
     (CACHE/TAG).mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=CACHE/TAG)as folder:
-        base=Path(folder)
-        modified(base)
+        base=modified(Path(folder))
         runner(base)
         checks=controls(base)
         print("checks",checks,flush=True)
