@@ -178,6 +178,7 @@ function render(full = true) {
   const live = source === 'screen'
   const hasImage = Boolean(video.videoWidth && source && !busy)
   const words = setupWords(toWatch(), '')
+  get('startRow').hidden = !get('screenIntro').hidden
   get('setupTitle').textContent = words.title
   get('screenArea').hidden = get('layoutHint').hidden = !live
   get('watchSetup').hidden = !ownMatch() || running
@@ -200,7 +201,7 @@ function render(full = true) {
     complete,
     reading,
     live,
-    ready: hasImage && (Boolean(board) || vision.supported),
+    ready: hasImage && (Boolean(board) || vision.supported || (live && toWatch())),
     hasBoard: !!board,
     startLabel: words.start,
     hasLamps: board?.boxes.balls || board?.boxes.countDigits
@@ -242,6 +243,9 @@ function render(full = true) {
   get('markAd').textContent = exclude ? '광고 표식 변경' : running ? '지금 광고 등록' : '광고 표식 설정'
   get('noAd').hidden = !exclude || (running && !paused)
   get('detach').hidden = !live || running
+  get('screenStart').disabled = busy
+  get('share').hidden = !get('screenIntro').hidden || !!stream
+  get('finish').textContent = live ? '연결 종료' : '검증 종료'
   get('rateLabel').hidden = live || !hasImage
   get('fileRate').disabled = running && !paused
   get('skip').setAttribute('aria-pressed', String(manual))
@@ -280,6 +284,7 @@ function capture() {
   return frame
 }
 
+let cancelFirstPicture
 function positioning(event, change, shared) {
   return new Promise((resolve, reject) => {
     // A shared tab may send no picture until something in it moves.
@@ -288,13 +293,13 @@ function positioning(event, change, shared) {
         done(
           new Error(
             shared
-              ? '공유한 탭에서 화면이 오지 않았습니다. 경기를 재생한 뒤 다시 선택하세요.'
+              ? '선택한 탭에서 화면이 오지 않았습니다. 경기를 재생한 뒤 다시 선택하세요.'
               : '영상 응답이 없습니다. 파일 형식과 재생 상태를 확인하세요.'
           )
         ),
       shared ? 60000 : 15000
     )
-    const stopped = () => done(new Error('화면 공유가 중지되었습니다.'))
+    const stopped = () => done(new Error('중계 창 연결이 종료되었습니다.'))
     const loaded = () => done()
     const failed = () =>
       done(new Error('이 브라우저에서 열 수 없는 영상입니다. 재생 가능한 파일을 선택하세요.'))
@@ -303,11 +308,13 @@ function positioning(event, change, shared) {
       video.removeEventListener(event, loaded)
       video.removeEventListener('error', failed)
       shared?.removeEventListener('ended', stopped)
+      if (shared) cancelFirstPicture = null
       error ? reject(error) : resolve()
     }
     video.addEventListener(event, loaded)
     video.addEventListener('error', failed)
     shared?.addEventListener('ended', stopped)
+    if (shared) cancelFirstPicture = stopped
     try {
       change()
     } catch (error) {
@@ -347,6 +354,9 @@ function disconnect() {
   finder.reset()
   clearInterval(previewTimer)
   if (stream) {
+    cancelFirstPicture?.()
+    get('picture').hidden = true
+    watch.leave()
     watch.audio.endLive()
     for (const track of stream.getTracks()) track.stop()
     video.srcObject = stream = null
@@ -357,6 +367,7 @@ function disconnect() {
   frame.canvas.width = frame.canvas.height = 1
   probe.reset()
   area = null
+  fitPicture()
   get('areaMode').value = 'auto'
 }
 
@@ -374,6 +385,20 @@ function forgetDetection() {
   renderNameTools()
 }
 
+// Crop the displayed media element independently of the analysis canvas.
+function fitPicture() {
+  const picture = get('picture')
+  picture.classList.toggle('cropped', !!area)
+  if (!area || !video.videoHeight) return
+  const [x, y, width, height] = area
+  picture.style.setProperty('--aspect', video.videoWidth * width / (video.videoHeight * height))
+  picture.style.setProperty('--left', -100 * x / width + '%')
+  picture.style.setProperty('--top', -100 * y / height + '%')
+  picture.style.setProperty('--width', 100 / width + '%')
+  picture.style.setProperty('--height', 100 / height + '%')
+}
+video.addEventListener('resize', fitPicture)
+
 function estimateArea() {
   if (!stream || video.readyState < 2 || !video.videoWidth) return
   const mode = get('areaMode').value
@@ -382,6 +407,7 @@ function estimateArea() {
     areaPreview.drawImage(video, 0, 0, 240, 135)
     area = broadcastArea(areaPreview.getImageData(0, 0, 240, 135), video.videoWidth / video.videoHeight)
   }
+  fitPicture()
   const [, , w, h] = sourceRect(video, area)
   get('areaReadout').textContent = (area ? '경기 영역' : '전체 화면') + ' · ' + w + ' × ' + h + ' px'
   get('areaHelp').textContent =
@@ -400,7 +426,7 @@ function previewSignal() {
     visible: '영상 신호 확인 중',
     moving: '영상 움직임 감지'
   }
-  get('source').textContent = '화면 입력 · ' + messages[state]
+  get('source').textContent = '중계 창 · ' + messages[state]
 }
 
 function releaseSource() {
@@ -417,21 +443,23 @@ function releaseSource() {
 }
 
 function boardTip() {
-  if (toWatch() && (board || vision.supported))
+  if (toWatch() && stream && !board && !vision.supported)
+    return tip('관전 시작을 누르면 분석 없이 원본 영상만 봅니다.')
+  if (toWatch() && (stream || board || vision.supported))
     return tip(
       source === 'screen'
-        ? '관전 시작을 누르면 전체창에서 바로 봅니다. 이 창도 화면에 보이게 두세요.'
+        ? '관전 시작을 누르면 전체창에서 경기를 보며 이 기기에 경기 기록을 만듭니다.'
         : '관전 시작을 누르면 전체창에서 처음부터 봅니다.'
     )
   const msg = board
     ? '동작과 점수판을 함께 분석합니다. '
     : vision.supported
       ? '동작 분석 시작을 누르면 선수와 공을 자동으로 찾습니다. 점수판 설정은 선택 사항입니다. '
-      : '분석 설정을 열고 점수판이 보이는 장면에서 점수판 설정을 눌러 주세요. '
+      : '기록원 설정을 열고 점수판이 보이는 장면에서 점수판 설정을 눌러 주세요. '
   tip(
     msg +
       (source === 'screen'
-        ? '화면 입력은 검증 시작부터 기록합니다. 검증 창도 화면에 보이게 두세요.'
+        ? '중계는 분석 시작부터 기록합니다. 이 창도 화면에 보이게 두세요.'
         : '검증을 시작하면 파일의 처음부터 분석합니다.')
   )
 }
@@ -532,6 +560,7 @@ let replayEnabled = false
 const vision = createLive({
   video,
   replayEnabled: () => replayEnabled,
+  detectionRequested: () => watch.active ? !!watch.detectionRequested : get('overlayOn').checked,
   liveFrame(scene) {
     watchFrame = scene
     desk?.present(scene)
@@ -571,7 +600,12 @@ const watch = createWatch({
       pause: running && !busy && !editing ? toggle : undefined,
       stop: detach
     },
-  image: (c, p) => ({ node: video, point: p ? p.spot : c.point }),
+  onDetectionChange: () => vision.refreshDetection(),
+  image: (c, p) => {
+    if ((stream || running) && get('recognition').hidden) return null
+    const aspect = video.videoWidth / video.videoHeight * (area ? area[2] / area[3] : 1)
+    return { node: get('picture'), aspect, point: p ? p.spot : c.point }
+  },
   motion: (c) => watchRead?.motion(c, { smooth: motionEnabled() }),
   miniature(canvas, mode, { t, smooth, cue, pointed }) {
     const blocked = manual || (paused && stream) || cue.wait === '반복 화면 의심'
@@ -586,6 +620,10 @@ const watch = createWatch({
     video.currentTime = Math.min(t,video.duration)
     syncWatch(true)
   }
+})
+// Entering or leaving with detection off may not change the watch preference.
+new MutationObserver(() => vision.refreshDetection()).observe(stage.parentElement, {
+  attributes: true, attributeFilter: ['class']
 })
 const watchPanel = get('watchDesk')
 const voice = watch.audio.setup(get('voiceSetup'), {compact:true, board:get('autoBoard')})
@@ -631,10 +669,9 @@ function placeSettings() {
   if (configure) park.before(tools)
   else get('videoPlayback').after(tools)
 }
-// A viewer only needs the picture, its area and the start button. Once the game
-// is being read, its tools are back in the open.
+// Keep the scorer controls available without opening them during viewing.
 function foldSettings() {
-  get('setupMore').open = get('setupHeading').hidden || !get('watchAtStart').checked
+  get('setupMore').open = !ownMatch() || !get('watchAtStart').checked
 }
 get('watchAtStart').onchange = () => {
   if (source && !busy && !running && !complete) boardTip()
@@ -789,12 +826,12 @@ function syncWatch(force = false, pausedHere = false) {
     playing: running ? !paused : !video.paused && !video.ended, seekable: !running && !stream,
     startTime: 0,
     endLabel: !running && !stream && video.ended ? '영상 끝' : '',
-    source: running ? paused ? '일시정지' : stream ? '공유 분석' : '분석 중' :
+    source: running ? paused ? '일시정지' : stream ? '중계 분석' : '분석 중' :
       watchArchive ? '연결한 기록' : practice ? '타석 실습' : sample ? '실측 예시' : '다시보기',
     force, pausedHere
   })
   const start = get('watchRun')
-  start.hidden = running ? !!stream : !!sample || !!watchArchive || complete
+  start.hidden = running ? !!stream : !!sample || !!watchArchive || complete || (!!stream && !board && !vision.supported)
   start.disabled = get('start').disabled
   start.textContent = running ? get('start').textContent : '관전 시작'
 }
@@ -862,14 +899,14 @@ async function load(kind, file, selection = null) {
   if (busy || running || editing) return
   if (missingClips.has(kind)) {
     if (!Object.hasOwn(watchExamples, kind)) {
-      tip('예시 영상이 없습니다. 녹화 파일을 열거나 화면을 공유하세요.')
+      tip('예시 영상이 없습니다. 녹화 파일을 열거나 중계 창을 연결하세요.')
       return
     }
-    if (stream) return tip('화면 공유를 종료한 뒤 좌표를 확인하세요.')
+    if (stream) return tip('중계 창 연결을 종료한 뒤 좌표를 확인하세요.')
     video.pause()
     desk.close(false)
     analysis.openArchive(JSON.stringify(exampleRecord(watchExamples[kind], kind)), selection)
-    tip('저장된 선수와 공의 좌표로 복기합니다. 새 분석은 녹화 파일을 열거나 화면을 공유하세요.')
+    tip('저장된 선수와 공의 좌표로 복기합니다. 새 분석은 녹화 파일을 열거나 중계 창을 연결하세요.')
     get('analysisPanel').scrollIntoView?.({ block: 'start' })
     return
   }
@@ -881,17 +918,24 @@ async function load(kind, file, selection = null) {
   if (kind === 'screen') {
     try {
       if (!window.isSecureContext || !navigator.mediaDevices?.getDisplayMedia) {
-        throw new Error('이 창에서 화면 입력을 지원하지 않습니다. 로컬 주소에서 열거나 파일을 선택하세요.')
+        throw new Error('이 창에서 중계 창 연결을 지원하지 않습니다. 로컬 주소에서 열거나 파일을 선택하세요.')
       }
       selected = await navigator.mediaDevices.getDisplayMedia({
-        // Without a size the browser may shrink a large tab, which blurs the ball.
-        video: { width: { ideal: 2560 }, height: { ideal: 1440 }, frameRate: { ideal: 30, max: 60 } },
+        video: true,
         ...voice.capture(),
         selfBrowserSurface: 'exclude',
         monitorTypeSurfaces: 'exclude'
       })
+      // Some choosers ignore monitorTypeSurfaces. Reject a desktop capture
+      // before binding it to the preview or discarding an existing recording.
+      if (selected.getVideoTracks()[0]?.getSettings?.().displaySurface === 'monitor') {
+        for (const track of selected.getTracks()) track.stop()
+        throw new Error('전체 화면 대신 중계가 재생 중인 탭 또는 창을 선택하세요.')
+      }
     } catch (error) {
-      warn(error.name === 'NotAllowedError' ? '화면 선택이 취소되었거나 허용되지 않았습니다.' : error.message)
+      warn(['NotAllowedError', 'AbortError'].includes(error.name)
+        ? '중계 창 선택을 취소했거나 연결을 허용하지 않았습니다.'
+        : error.message)
       busy = false
       render()
       return
@@ -907,7 +951,9 @@ async function load(kind, file, selection = null) {
   source = kind
   get('screenIntro').hidden = true
   video.hidden = false
-  get('fileRate').value = file ? 'auto' : '1'
+  get('picture').hidden = !!selected
+  get('overlayOn').checked = false
+  get('fileRate').value = file && !get('watchAtStart').checked ? 'auto' : '1'
   const example = kind === 'example'
   for (const id of ['example', 'pitching', 'batting', 'practice'])
     get(id).setAttribute('aria-pressed', String(id === kind))
@@ -931,19 +977,21 @@ async function load(kind, file, selection = null) {
         : kind === 'batting'
           ? '타격 예시 · 야간 경기 · 16초 · 점수판 없음'
           : selected
-            ? '사용자가 선택한 화면'
+            ? '연결한 중계 창'
             : file.name
   tip('새 영상 준비 중')
   try {
     if (selected) {
       stream = selected
       voice.stream(stream)
+      render()
       const track = stream.getVideoTracks()[0]
+      if (!track || track.readyState === 'ended') throw new Error('중계 창 연결이 종료되었습니다.')
       track.addEventListener('ended', () => {
         if (stream === selected) detach()
       })
       video.classList.add('sharing')
-      tip('공유한 탭에서 경기를 재생하세요. 화면이 움직이면 준비가 끝납니다.')
+      tip('선택한 탭에서 경기를 재생하세요. 화면이 움직이면 준비가 끝납니다.')
       await positioning(
         'loadeddata',
         () => {
@@ -951,8 +999,11 @@ async function load(kind, file, selection = null) {
         },
         track
       )
+      if (stream !== selected) return
       await video.play()
+      if (stream !== selected) return
       estimateArea()
+      get('picture').hidden = false
       boardTip()
       previewTimer = setInterval(previewSignal, 600)
     } else {
@@ -975,8 +1026,8 @@ async function load(kind, file, selection = null) {
     }
   } catch (error) {
     warn(error.message)
-    if (selected) detach()
-    tip('영상을 확인한 뒤 다른 파일이나 점수판 설정을 선택하세요.')
+    if (selected && stream === selected) detach()
+    if (!selected) tip('영상을 확인한 뒤 다른 파일이나 점수판 설정을 선택하세요.')
   } finally {
     busy = false
     bindAudio()
@@ -1257,7 +1308,12 @@ function tick() {
 }
 
 async function toggle() {
-  if ((!board && !vision.supported) || busy || editing) return
+  if (busy || editing) return
+  if (!board && !vision.supported) {
+    if (stream && toWatch()) watch.enter(false)
+    return
+  }
+  const startingStream = stream
   if (running && !paused) {
     paused = true
     watch.audio.pause(true)
@@ -1292,6 +1348,7 @@ async function toggle() {
       )
       await Promise.all([vision.prepare(), prepareRoster && prepareWords(canvas, lineup)])
     }
+    if (startingStream !== stream) return
     if (!vision.supported && !board)
       throw new Error('동작 모델을 준비하지 못했습니다. 점수판 판독은 별도로 이용할 수 있습니다.')
     if (!running) {
@@ -1304,7 +1361,7 @@ async function toggle() {
       newBook()
       if (!board && get('autoBoard').checked && (source === 'file' || stream)) boardScan = { layout: null }
       liveStart = stream ? Math.round(performance.now()) : 0
-      if (stream) get('source').textContent = '사용자가 선택한 화면 · ' +
+      if (stream) get('source').textContent = '연결한 중계 창 · ' +
         (stream.getAudioTracks?.().length ? '탭 오디오 연결' : '소리 제외')
     }
     if (stream) {
@@ -1319,6 +1376,7 @@ async function toggle() {
     const adaptive = !stream && get('fileRate').value === 'auto'
     if (!stream) video.playbackRate = adaptive ? 1 : Number(get('fileRate').value)
     await video.play()
+    if (startingStream !== stream) return
     paused = false
     running = true
     if (!resume && (stream || inputFile) && !watch.audio.running) {
@@ -1361,7 +1419,6 @@ async function toggle() {
     render()
     tick()
     if(goToWatch && (stream || inputFile) && running && !paused) {
-      get('watchAtStart').checked=false
       watch.enter(false)
     }
   }
@@ -1378,7 +1435,7 @@ function finish() {
     source = ''
     watch.audio.detachVideo(Math.max(0, book.lastMs / 1000))
     board = exclude = null
-    get('source').textContent = '화면 연결 종료 · 기록 보존'
+    get('source').textContent = '중계 창 연결 종료 · 기록 보존'
   } else {
     watch.audio.pause(false)
     video.pause()
@@ -1406,7 +1463,15 @@ function finish() {
 }
 
 function detach() {
+  if (!stream) return
   editor.cancel()
+  if (!running) {
+    disconnect()
+    source = ''
+    board = exclude = null
+    awaitScreen()
+    return
+  }
   finish()
 }
 
@@ -1482,8 +1547,9 @@ for (const event of ['seeking', 'seeked', 'timeupdate']) {
   })
 }
 video.addEventListener('error', () => {
-  if (running) {
-    finish()
+  if (running || (stream && !busy)) {
+    if (stream) detach()
+    else finish()
     warn('영상 재생 오류로 중단했습니다. 앞서 확인한 점수만 남겨 둡니다.')
   }
 })
@@ -1636,13 +1702,13 @@ function captureSelection() {
 }
 function awaitScreen() {
   video.hidden = true
-  get('source').textContent = '화면 입력 대기'
+  get('source').textContent = '중계 창 연결 대기'
   get('screenIntro').hidden = false
   get('openFile').classList.remove('solid')
-  tip('공유한 화면이 보이면 경기 영상 영역을 확인하고 시작하세요.')
+  tip('연결 후 경기 영역을 확인하세요. 중계 자막을 원하면 연결 전에 언어를 선택하고 탭 소리를 허용하세요.')
   render()
 }
-if (input === 'screen') {
+if (!input || input === 'screen') {
   awaitScreen()
 } else {
   const demo = ['practice', 'measured', 'game'].includes(input)
@@ -1706,7 +1772,7 @@ if (window.parent !== window && params.get('studio') === '1') {
       return new File([JSON.stringify(report)], '야구-경기기록.json', { type: 'application/json' })
     },
     async open({ view, file, id, t, watchWhenReady, camera, coach, tab, team }) {
-      if (running || editing || busy || stream) throw Error('진행 중인 야구 분석이나 화면 공유를 먼저 마치세요.')
+      if (running || editing || busy || stream) throw Error('진행 중인 야구 분석이나 중계 창 연결을 먼저 마치세요.')
       desk.close(false)
       get('watchAtStart').checked=!!watchWhenReady
       // A shared replay tick includes all revisions known by that instant.
@@ -1751,7 +1817,7 @@ if (window.parent !== window && params.get('studio') === '1') {
         foldSettings()
         window.scrollTo(0, 0)
         get(source ? 'share' : 'screenStart').focus()
-        tip('화면 공유 버튼을 눌러 중계 탭을 직접 선택하세요.')
+        tip('중계 창 연결 버튼을 눌러 중계 탭을 직접 선택하세요.')
       } else throw Error('요청한 야구 입력을 확인하세요.')
       if (!['new', 'screen'].includes(view)) {
         const at = Number.isFinite(t) ? Math.round(t * 1000) : undefined

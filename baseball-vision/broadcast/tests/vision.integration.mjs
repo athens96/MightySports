@@ -196,7 +196,7 @@ test(
     assert.equal(get('screenIntro').hidden, true)
     assert.equal(get('parkPlay').hidden, true)
     assert.match(get('parkState').textContent, /분석 대기/)
-    assert.match(get('source').textContent, /사용자가 선택한 화면/)
+    assert.match(get('source').textContent, /연결한 중계 창/)
     const info = await watch('batting', {
       inset: [100, 60, 640, 360],
       // Successive callbacks only 8 or 9 ms apart must keep both source frames.
@@ -222,9 +222,10 @@ test(
           assert.equal(get('inputHealth').hidden, false)
           assert.match(get('inputDetails').textContent, /타석 구도 [1-9]\d*장/)
           assert.ok(get('areaSet').disabled)
-          const transform = get('recognition').getContext('2d').getTransform()
-          assert.ok(Math.abs(transform.a - 2 / 3) < 0.01 && Math.abs(transform.d - 2 / 3) < 0.01)
-          assert.ok(Math.abs(transform.e - 100) < 1 && Math.abs(transform.f - 60) < 1)
+          const picture = get('picture')
+          assert.ok(picture.classList.contains('cropped'))
+          assert.ok(Math.abs(parseFloat(picture.style.getPropertyValue('--width')) - 150) < 1)
+          assert.ok(Math.abs(parseFloat(picture.style.getPropertyValue('--left')) + 15.625) < 1)
           assert.match(get('frameStatus').textContent, /초당 30장/)
           assert.equal(get('recentBall').hidden, false)
           assert.match(get('flightTitle').textContent, /최근 공 경로 · [2-9]점/)
@@ -254,12 +255,13 @@ test(
           await click('apply')
           assert.equal(mode.value, 'manual')
           assert.match(get('areaReadout').textContent, /640 × 360/)
-          assert.equal(get('recognition').hidden, false)
+          assert.equal(get('recognition').hidden, true)
+          assert.ok(get('picture').classList.contains('cropped'))
           await click('start')
         }
       }
     })
-    assert.match(get('source').textContent, /화면 연결 종료/)
+    assert.match(get('source').textContent, /중계 창 연결 종료/)
     assert.equal(get('screenArea').hidden, true)
     await click('download')
     const { sourceType, analysis, spans } = await saved()
@@ -292,7 +294,7 @@ test(
   { timeout: 95000 },
   async (t) => {
     const { get, click, watch, saved } = await loadTool(t, { motion: true, screen: 'track' })
-    await click('share')
+    await click('screenStart')
     const info = await watch('batting', {
       inset: [100, 60, 640, 360],
       callbackDelay: (i) => (i % 3 === 2 ? 25 : 0),

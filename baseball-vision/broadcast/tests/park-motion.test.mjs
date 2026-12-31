@@ -449,6 +449,7 @@ test('기본 설정과 동작 줄이기를 존중하고 전술선과 별개로 �
     confirmed: 1820,
     player: [point(1390, 415), point(1535, 420), point(1690, 430)]
   }
+  get('overlayOn').checked = true
   live.reviewFile({ analysis: { vision: { events: [e] } }, spans: [] })
   const emit = (e) => movie.dispatchEvent(new window.Event(e))
   props.paused = false

@@ -129,6 +129,8 @@ test('link a local recording explicitly, replay and review its saved tracks with
   get('analysisTabs').querySelector('[data-view=atBats]').click()
   await click('paSeek')
   assert.equal(clock(), 4000)
+  assert.equal(get('recognition').hidden, true)
+  await click('overlayOn')
   assert.equal(get('recognition').hidden, false)
   await click('paAction')
   assert.equal(get('replaySequence').hidden, false)

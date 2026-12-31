@@ -662,6 +662,7 @@ export function watchScreenTrack(
 export function createLive({
   video,
   replayEnabled = () => video.controls,
+  detectionRequested = () => get('overlayOn').checked,
   pictures,
   canvas,
   observation,
@@ -747,7 +748,13 @@ export function createLive({
     frameRequest,
     stopTrack,
     timer
+  // FrameIntake bounds these copies. Keep none during ordinary viewing.
+  const picturesByTime = new Map()
   const hide = () => {
+    if (!overlay.hidden && overlay.hasAttribute('data-sample')) {
+      pen.clearRect(0, 0, overlay.width, overlay.height)
+      overlay.removeAttribute('data-sample')
+    }
     overlay.hidden = true
   }
   const booted = new Promise((resolve) => {
@@ -814,6 +821,8 @@ export function createLive({
         intake.done()
         const { result } = msg
         const received = performance.now()
+        const picture = picturesByTime.get(result.ms)
+        picturesByTime.delete(result.ms)
         current = result
         data.stats = { ...result.stats, dropped: intake.skipped }
         for (const raw of result.events) {
@@ -849,7 +858,7 @@ export function createLive({
         }
         if (active && result.ms > barrierMs) {
           park.observe(result)
-          draw(result)
+          draw(result, picture)
         }
       }
       setTimeout(() => {
@@ -864,38 +873,33 @@ export function createLive({
     viewport = area
     draw(null)
   }
-  function draw(result) {
-    if (
-      !get('overlayOn').checked ||
-      video.hidden ||
-      !video.videoWidth ||
-      (!viewport && (!result || (!result.people.length && !result.ball.length && !result.paths?.length)))
-    ) {
+  function draw(result, picture) {
+    if (!detectionRequested() || video.hidden || !video.videoWidth || !result ||
+        (active && !picture) || (!result.people.length && !result.ball.length && !result.paths?.length)) {
       hide()
       return
     }
-    const h = Math.max(1, Math.round((960 * video.videoHeight) / video.videoWidth))
-    if (overlay.height !== h) overlay.height = h
-    overlay.hidden = false
+    if (overlay.height !== 540) overlay.height = 540
     pen.setTransform(1, 0, 0, 1, 0, 0)
-    pen.clearRect(0, 0, 960, h)
-    const [x, y, w, b] = viewport ?? [0, 0, 1, 1]
-    pen.setTransform(w, 0, 0, (h * b) / 540, x * 960, y * h)
-    if (viewport) {
-      pen.lineWidth = 3
-      pen.strokeStyle = green
-      pen.strokeRect(1.5, 1.5, 957, 537)
-    }
-    if (!result) return
+    // A worker observation may arrive many video frames late. Always cover the
+    // moving picture with the exact sample that produced these coordinates.
+    if (picture) pen.putImageData(picture, 0, 0)
+    else pen.clearRect(0, 0, 960, 540)
+    overlay.toggleAttribute('data-sample', !!picture)
+    overlay.hidden = false
     pen.shadowBlur = 2
     pen.shadowColor = '#001f1d'
     for (const p of result.people) paintPose(pen, p, isCloseUp(result.view), result.ms)
     drawMeasurements(pen, result)
   }
-  get('overlayOn').onchange = () => {
+  function refreshDetection() {
+    picturesByTime.clear()
+    hide()
+    if (!detectionRequested() || active) return
     if (clip) paintClip()
-    else draw(current)
+    else if (archive || mode === 'done') followFile()
   }
+  get('overlayOn').onchange = refreshDetection
 
   function latestBall() {
     const last = data.events.findLast((e) => considered(e) && e.ball.length > 1)
@@ -997,7 +1001,7 @@ export function createLive({
     put(
       'inputDetails',
       [
-        (screen.reader === 'track' ? '공유 프레임' : '미리보기') +
+        (screen.reader === 'track' ? '중계 프레임' : '미리보기') +
           ' · ' +
           crop +
           ' · ' +
@@ -1097,6 +1101,7 @@ export function createLive({
   }
   get('allActions').onclick = () => select()
   function cancelSampling() {
+    picturesByTime.clear()
     stopTrack?.()
     stopTrack = null
     if (frameRequest != null) video.cancelVideoFrameCallback?.(frameRequest)
@@ -1169,7 +1174,7 @@ export function createLive({
       stopPictures()
       return park.finish(events, intervals)
     }
-    present(events,intervals,!!archive)
+    present(events,intervals,!!archive || detectionRequested())
     if (!video.paused && !video.seeking) fileTick = requestAnimationFrame(followFile)
   }
   video.addEventListener('play', () => {
@@ -1322,7 +1327,10 @@ export function createLive({
         }
         sample.drawImage(source, ...rect, 0, 0, 960, 540)
         const blocked = guard(sample, ms)
-        const pixels = blocked ? null : sample.getImageData(0, 0, 960, 540).data
+        const image = blocked ? null : sample.getImageData(0, 0, 960, 540)
+        const keep = image && detectionRequested()
+        if (keep) picturesByTime.set(ms, image)
+        const pixels = keep ? image.data.slice() : image?.data ?? null
         worker.postMessage(
           { type: 'frame', epoch: run, ms, blocked, pixels, pending: intake.pending },
           pixels ? [pixels.buffer] : []
@@ -1380,6 +1388,7 @@ export function createLive({
   function barrier(reason) {
     if (!ready || !active) return
     inputTimes.reset()
+    picturesByTime.clear()
     barrierMs = last
     follow.reset()
     park.reset('분석 보류')
@@ -1421,6 +1430,7 @@ export function createLive({
   return {
     prepare,
     preview,
+    refreshDetection,
     begin,
     pause,
     barrier,

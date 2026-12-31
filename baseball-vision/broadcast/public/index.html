@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>야구 중계 동작 분석 · Mighty Sports</title>
+  <title>야구 중계 관전 · Mighty Sports</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="/sports-vision/web/watch.css">
   <script type="module" src="app.mjs"></script>
@@ -26,8 +26,8 @@
 <main class="container sv-studio">
   <div class="bar top">
     <div>
-      <h1>야구 중계 동작 분석</h1>
-      <p>선수 자세와 공의 이동에서 플레이를 찾습니다. 점수판은 선택 사항입니다.</p>
+      <h1>야구 중계 관전</h1>
+      <p>중계 창을 연결하거나 녹화 파일을 열어 경기를 보세요.</p>
     </div>
     <div class="group results">
       <button id="coachToggle" aria-expanded="false" aria-controls="coachWorkspace">
@@ -58,8 +58,8 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 2h10v12zM3 10h18"/></svg>녹화 파일 열기
       </button>
       <input id="videoFile" type="file" accept="video/*" hidden>
-      <button id="share" title="공유할 화면 선택">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M9 11l3-3 3 3m-3-3v6"/></svg>화면 공유
+      <button id="share" title="중계 창 연결">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M9 11l3-3 3 3m-3-3v6"/></svg>중계 창 연결
       </button>
     </div>
   </div>
@@ -69,17 +69,19 @@
       <div class="bar caption">
         <h2 id="previewLabel" hidden>경기 화면</h2>
         <span class="sv-source" id="source">예시 준비 중</span>
-        <label class="check overlayControl sv-overlay"><input type="checkbox" id="overlayOn" checked>인식 표시</label>
-        <button class="small" id="detach" hidden>화면 연결 해제</button>
+        <label class="check overlayControl sv-overlay"><input type="checkbox" id="overlayOn">선수·공 표시</label>
+        <button class="small" id="detach" hidden>연결 종료</button>
       </div>
       <div class="stage" id="stage">
         <div id="screenIntro" class="sv-connect" hidden>
-          <b>경기 화면을 연결하세요</b>
-          <p>재생이 허용된 경기 화면을 선택하세요. 중계 자막은 언어를 선택하고 탭 소리도 공유하세요.</p>
-          <button id="screenStart" class="sv-connect-action">공유할 화면 선택</button>
+          <b>야구 중계 보기</b>
+          <p>OTT나 YouTube가 재생 중인 탭 또는 창을 선택하세요. 재생이 허용된 영상만 이용하세요. 브라우저에 ‘공유’로 표시될 수 있습니다.</p>
+          <button id="screenStart" class="sv-connect-action">중계 창 연결</button>
         </div>
-        <video id="video" playsinline muted controls controlslist="nofullscreen" preload="auto" data-example="./sample.mp4" data-pitching="./pitching.mp4" data-batting="./batting.mp4" data-practice="./practice.mp4" aria-label="검증 영상"></video>
-        <canvas id="recognition" width="960" height="540" hidden aria-label="자동 검출한 선수 관절과 공 궤적"></canvas>
+        <div id="picture">
+          <video id="video" playsinline muted controls controlslist="nofullscreen" preload="auto" data-example="./sample.mp4" data-pitching="./pitching.mp4" data-batting="./batting.mp4" data-practice="./practice.mp4" aria-label="야구 중계 원본"></video>
+          <canvas id="recognition" width="960" height="540" hidden aria-label="자동 검출한 선수 관절과 공 궤적"></canvas>
+        </div>
         <canvas id="crop" hidden aria-label="고정 팀명과 각 팀 점수 영역을 차례로 드래그하세요"></canvas>
         <canvas id="targetFrame" hidden aria-label="추적할 공의 중심이나 선수의 헬멧을 누르세요"></canvas>
       </div>
@@ -195,7 +197,7 @@
               <label class="group" for="areaMode">경기 영역
                 <select id="areaMode">
                   <option value="auto">자동 맞춤</option>
-                  <option value="full">전체 탭</option>
+                  <option value="full">창 전체</option>
                   <option value="manual" disabled>직접 지정</option>
                 </select>
               </label>
@@ -210,8 +212,8 @@
           <button class="solid" id="start" disabled>동작 분석 시작</button>
         </div>
         <p class="hint" id="tip" role="status">영상을 준비하고 있습니다.</p>
-        <details id="setupMore" class="sv-setup-more" open>
-          <summary>분석 설정</summary>
+        <details id="setupMore" class="sv-setup-more">
+          <summary>기록원 설정 · 분석과 보정</summary>
           <div id="visionBar" class="bar">
             <div class="group visionLegend"><span>선수 자세</span><span>공 궤적</span></div>
             <div class="group">
@@ -252,7 +254,7 @@
                   </select>
               </label>
               <label id="watchSetup" class="check" hidden>
-                <input type="checkbox" id="watchAtStart">준비되면 전체창으로 관전
+                <input type="checkbox" id="watchAtStart" checked>준비되면 전체창으로 관전
               </label>
             </div>
           </div>
@@ -414,7 +416,7 @@
         <div id="inputHealth" hidden>
           <p id="inputAdvice"></p>
           <details>
-            <summary>화면 입력 점검</summary>
+            <summary>중계 창 연결 점검</summary>
             <p id="inputDetails"></p>
             <p>연속된 화면에서 공을 찾으면 노란색으로 경로를 표시합니다. 투구·송구 여부가 불확실하면 공 이동으로 기록합니다. 카메라가 바뀌면 새 경로를 시작합니다.</p>
           </details>
@@ -935,7 +937,7 @@
       <li>분석이 허용된 영상 파일이나 화면 하나를 직접 선택하세요. 중계 음성 자막을 켠 경우에만 탭 오디오를 요청합니다.</li>
       <li><b>타석 실습 → 검증 시작</b>으로 실제 타격 동작에 가상 경기 자막을 더한 16초 영상을 분석하세요. 선수와 팀 이름, 점수, 경기 결과는 연습용입니다. <b>타석 보기</b>에서 잠정 결과를 검토하고 <b>수집 재생</b>으로 확인 과정을 볼 수 있습니다.</li>
       <li><b>출전 명단</b>을 적용한 뒤 점수판 설정에서 초·말 화살표, 타순, 이름, 주자와 결과·종료 자막 영역을 선택할 수 있습니다. 이름은 명단에서 글자 모양을 대조합니다. 결과 자막은 이번 투구 뒤 새로 뜨는 영역만 지정하세요.</li>
-      <li>공유한 화면에 여백이나 채팅이 보이면 <b>영상 영역 지정</b>으로 경기 영상 전체를 드래그하세요. 분석 중에는 먼저 일시정지하세요. 공이 작게 보이면 원본 플레이어를 크게 띄워 주세요.</li>
+      <li>연결한 창에 여백이나 채팅이 보이면 <b>영상 영역 지정</b>으로 경기 영상 전체를 드래그하세요. 분석 중에는 먼저 일시정지하세요. 공이 작게 보이면 원본 플레이어를 크게 띄워 주세요.</li>
       <li><b>최근 공 경로</b>를 누르면 측정한 위치와 시간을 확인할 수 있습니다. 투구인지 송구인지 확실하지 않은 경로는 <b>공 이동</b>으로 표시하고 투구 수에서 뺍니다.</li>
       <li><b>주루·수비 추적</b>에서 주황은 공격·주루, 민트는 수비 추정입니다. 투구에 연결된 선수의 유니폼을 여러 번 대조합니다. 색이 비슷하거나 자세가 가려지면 이동만 하늘색으로 표시합니다. 번호는 화면 속 인물을 구분하는 임시 표시입니다. 진루와 아웃은 직접 확인하세요.</li>
       <li><b>타격 예시</b>를 선택하고 <b>동작 분석 시작</b>을 누르세요. 4초 무렵의 공과 스윙을 확인할 수 있습니다. 파일은 1배속을 권장합니다. 처리 지연이 잦으면 0.5배속으로 낮추세요.</li>
@@ -946,7 +948,7 @@
       <li><b>경기 분석 도구 → 중계 실측</b>에서 보도 영상의 투구, 스윙, 주루와 송구를 확인하세요. <b>기록 대조</b>의 검출 시각을 누르면 해당 동작이 열립니다.</li>
       <li>점수판이 보일 때 <b>점수판 설정</b>을 눌러 고정된 팀명, 원정 점수, 홈 점수를 각각 드래그하세요. 원하면 회 숫자도 선택하세요. 점수는 두 자리가 들어갈 여백을 두고 팀명과 구분하세요.</li>
       <li>초록색 볼 3개, 노란색 스트라이크 2개, 빨간색 아웃 2개가 각 줄에 가로로 켜지는 배치라면 B·S·O를 설정할 수 있습니다. 글자를 빼고 꺼진 표시등까지 한 줄씩 지정하세요. 이외의 배치는 비워 두세요.</li>
-      <li>미리 읽은 점수와 실제 점수가 같은지 확인하세요. 파일은 처음부터 선택한 속도로 재생됩니다. 빠르게 재생할 때 판독이 자주 끊기면 일시정지 후 속도를 낮추세요. 화면 입력은 시작을 누른 뒤부터 기록합니다.</li>
+      <li>미리 읽은 점수와 실제 점수가 같은지 확인하세요. 파일은 처음부터 선택한 속도로 재생됩니다. 빠르게 재생할 때 판독이 자주 끊기면 일시정지 후 속도를 낮추세요. 중계 창은 관전 또는 분석을 시작한 뒤부터 기록합니다.</li>
       <li>팀명이 사라지거나 숫자가 흐리면 점수 판독만 보류합니다. 점수판이 없는 경기 장면에서도 동작을 분석합니다. 판독 유지 시간은 점수를 연속해서 확인한 시간입니다.</li>
       <li>검은 화면, 정지 화면, 등록한 광고 표식이 보이는 동안 분석을 보류합니다. <b>방송 표식 이탈 시 보류</b>는 점수판을 읽으면서 상단 고정 표식을 익힙니다. 둘이 함께 사라지면 기록을 보류하고 하나라도 돌아오면 재개합니다. 방송 표식이 남는 광고에는 <b>광고 표식 설정</b> 또는 <b>수동 제외</b>를 사용하세요. 원본 재생은 계속됩니다.</li>
       <li><b>타석 기록</b>을 누른 시각에 이닝과 초·말, 타자, 결과를 기록합니다. 타석 도중 폭투·도루·원인 미확인 진루를 기록해도 타석 수는 늘지 않습니다. 삼진과 희생타를 제외한 일반 아웃만 <b>범타</b>로 표시하세요. 타구로 1루에 나갔지만 단타와 실책을 구분하기 어려우면 <b>1루 출루 · 단타 또는 실책</b>을 선택하세요. 타율과 장타율은 판정 후 계산됩니다.</li>

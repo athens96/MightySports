@@ -760,3 +760,34 @@ main.container.coaching { width:min(1440px,96%) }
 @media (max-width:700px) {
   #reviewColumns .caption #previewLabel {display:none;}
 }
+
+/* The live media stays attached, including when only a subregion is visible. */
+#picture { grid-area:1 / 1; position:relative; width:100%; min-width:0; align-self:center; overflow:hidden }
+#picture:has(#video[hidden]) { display:none }
+#picture.cropped {
+  aspect-ratio:var(--aspect);
+  width:min(100%, calc(65vh * var(--aspect)));
+  justify-self:center;
+}
+#stage #picture.cropped #video {
+  position:absolute;
+  left:var(--left);
+  top:var(--top);
+  width:var(--width);
+  height:var(--height);
+  max-height:none;
+  object-fit:fill;
+}
+.sv-watching #stage:has(.cropped) { container-type:size }
+.sv-watching #stage #picture.cropped { width:min(100%, calc(100cqh * var(--aspect))) }
+.sv-watching #picture:not(.cropped) { height:100% }
+#stage #picture #recognition:not([hidden]) { display:block; object-fit:contain }
+#stage #picture.cropped #recognition { object-fit:fill }
+#stage #picture:has(#recognition[data-sample]:not([hidden])) #video { visibility:hidden }
+
+.sv-studio #reviewColumns #setupMore > summary { display:list-item; cursor:pointer; color:var(--green) }
+.sv-studio #sources #moreSources { display:inline-flex }
+.sv-studio #sources #moreSources[aria-expanded=false] + #sourceChoices { display:none }
+.sv-studio:has(#screenIntro:not([hidden])) .top .results,
+.sv-studio #reviewColumns:has(#setupHeading:not([hidden])):not(:has(#setupMore[open])) .stats > :not(#videoTools),
+.sv-studio #reviewColumns:has(#setupHeading:not([hidden])):not(:has(#setupMore[open])) ~ .lower { display:none }

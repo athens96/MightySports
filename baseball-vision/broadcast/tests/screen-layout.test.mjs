@@ -162,7 +162,7 @@ test('live layout preview never seeks, imports a score or an ad, or silently cha
   await preview()
   await click('layoutInclude')
   await click('apply')
-  assert.equal(get('start').textContent, '검증 시작')
+  assert.equal(get('start').textContent, '관전 시작')
   assert.equal(get('awayInput').value, practice.teams.away)
   assert.match(get('homeLineup').value, /한이준/)
   assert.equal(get('noAd').hidden, true)
@@ -178,7 +178,7 @@ test('live layout preview never seeks, imports a score or an ad, or silently cha
   await get('profileFile').onchange(fileOf({ ...draft, boxes: { ...demo, away: [0, 0, -1, 1] } }))
   assert.match(get('error').textContent, /영역 설정/)
   assert.equal(get('editor').hidden, true)
-  assert.equal(get('start').textContent, '검증 시작')
+  assert.equal(get('start').textContent, '관전 시작')
   await click('detach')
   assert.equal(get('layoutActions').hidden, true)
 })
@@ -199,13 +199,13 @@ test('screen layout on a recording uses its current frame, then stores a seekabl
 
 test('a paused shared tab asks for playback and becomes ready when it moves', async (t) => {
   const { get } = await loadTool(t, { screen: true, still: true })
-  assert.equal(get('screenStart').textContent, '공유할 화면 선택')
+  assert.equal(get('screenStart').textContent, '중계 창 연결')
   assert.ok(!get('screenIntro').hidden && !get('setupHeading').hidden)
   assert.equal(get('videoTools').nextElementSibling, get('livePark'))
   assert.ok(!get('video').srcObject && get('start').disabled)
   get('screenStart').click()
   await setImmediate()
-  assert.match(get('tip').textContent, /공유한 탭에서 경기를 재생/)
+  assert.match(get('tip').textContent, /선택한 탭에서 경기를 재생/)
   assert.ok(get('setup').disabled)
   get('video').dispatchEvent(new (get('video').ownerDocument.defaultView.Event)('loadeddata'))
   await setImmediate()
@@ -221,7 +221,7 @@ test('ending the share before the first picture is explained and can be retried'
   const track = get('video').srcObject.getVideoTracks()[0]
   track.dispatchEvent(new Event('ended'))
   await setImmediate()
-  assert.match(get('error').textContent, /공유가 중지/)
+  assert.match(get('error').textContent, /연결이 종료/)
   assert.ok(track.stopped)
   assert.equal(get('share').disabled, false)
 })
@@ -235,8 +235,8 @@ for(const auto of [false,true]) test((auto?'첫 분석 · ':'')+'야구 관전�
   get('areaMode').onchange()
   await get('profileFile').onchange(fileOf({boxes:demo}))
   await click('apply')
-  assert.equal(get('watchAtStart').checked,false)
-  if(auto)get('watchAtStart').checked=true
+  assert.equal(get('watchAtStart').checked,true)
+  if(!auto)get('watchAtStart').checked=false
   assert.ok(get('watchBroadcast').hidden)
   await click('start')
   assert.equal(!get('watchBroadcast').hidden,auto)
@@ -249,10 +249,135 @@ for(const auto of [false,true]) test((auto?'첫 분석 · ':'')+'야구 관전�
   assert.ok(!track.stopped)
   await click('watchShare')
   await click('watchSharePause')
-  assert.match(get('watchShare').textContent,/공유 중/)
+  assert.match(get('watchShare').textContent,/연결 중|공유 중/)
   await click('watchShare')
   await click('watchShareStop')
   assert.ok(track.stopped)
   assert.equal(get('watchBroadcast').hidden,true)
   assert.match(get('source').textContent,/기록 보존/)
+})
+
+test('중계 창 선택 취소는 원본과 기존 복기 위치를 유지한다', async t => {
+  const { get, click, seek } = await loadTool(t, { screen: true })
+  const video = get('video')
+  const w = video.ownerDocument.defaultView
+  assert.equal(get('setupMore').open, false)
+  assert.equal(get('overlayOn').checked, false)
+  assert.equal(video.srcObject, null)
+  await click('example')
+  await seek(9000)
+  const src = video.getAttribute('src')
+  w.navigator.mediaDevices.getDisplayMedia = async () => {
+    throw new w.DOMException('cancel', 'AbortError')
+  }
+  await click('share')
+  assert.match(get('error').textContent, /중계 창 선택을 취소/)
+  assert.equal(video.getAttribute('src'), src)
+  assert.equal(video.currentTime, 9)
+  assert.equal(get('share').disabled, false)
+})
+
+test('첫 영상 대기 중 연결 종료로 트랙을 해제하고 다시 선택할 수 있다', async t => {
+  const { get, click } = await loadTool(t, { screen: true, still: true })
+  await click('screenStart')
+  const track = get('video').srcObject.getVideoTracks()[0]
+  assert.equal(get('picture').hidden, true)
+  await click('detach')
+  assert.ok(track.stopped)
+  assert.equal(get('video').srcObject, null)
+  assert.equal(get('screenIntro').hidden, false)
+  assert.equal(get('screenStart').disabled, false)
+})
+
+test('영역 지정 후 원본 영상만 관전하고 연결 종료 시 영역을 초기화한다', async t => {
+  const { get, click } = await loadTool(t, { screen: true })
+  await click('screenStart')
+  const video = get('video')
+  const source = video.srcObject
+  const picture = get('picture')
+  assert.equal(video.muted, true)
+  assert.equal(get('setupMore').open, false)
+  await click('areaSet')
+  const crop = get('crop')
+  crop.getBoundingClientRect = () => ({ left: 0, top: 0, width: 960, height: 540 })
+  crop.setPointerCapture = () => {}
+  for (const [type, clientX, clientY] of [['pointerdown', 100, 60], ['pointerup', 740, 420]]) {
+    const event = new crop.ownerDocument.defaultView.MouseEvent(type, { clientX, clientY })
+    Object.defineProperty(event, 'isPrimary', { value: true })
+    crop.dispatchEvent(event)
+  }
+  await click('apply')
+  assert.ok(Math.abs(parseFloat(picture.style.getPropertyValue('--width')) - 150) < 0.01)
+  assert.ok(picture.classList.contains('cropped'))
+  await click('start')
+  assert.equal(get('watchBroadcast').hidden, false)
+  assert.equal(video.srcObject, source)
+  assert.equal(get('recognition').hidden, true)
+  await click('watchShare')
+  await click('watchShareStop')
+  assert.equal(video.srcObject, null)
+  assert.equal(picture.classList.contains('cropped'), false)
+  assert.equal(get('screenIntro').hidden, false)
+})
+
+test('분석이 늦어져도 요청한 표본 위에만 공을 표시하고 관전 전환 때 지운다', async t => {
+  const pending = []
+  class DelayedWorker {
+    constructor() {
+      queueMicrotask(() => this.onmessage({ data: { type: 'ready' } }))
+    }
+    postMessage({ type, epoch, ms, pixels }) {
+      if (type !== 'frame') return
+      pending.push(() => {
+        const result = {
+          ms, view: 'pitch', stats: {}, people: [], events: [],
+          ball: [{ x: 400, y: 200, ms }]
+        }
+        this.onmessage({ data: { type: 'observed', epoch, result } })
+        return pixels
+      })
+    }
+    terminate() {}
+  }
+  const { get, click, seek, present } = await loadTool(t, { screen: true, workerClass: DelayedWorker })
+  await click('screenStart')
+  await click('watchAtStart')
+  await click('autoBoard')
+  await seek(3500)
+  await click('start')
+  const overlay = get('recognition')
+  pending.shift()()
+  assert.equal(overlay.hidden, true)
+  await click('overlayOn')
+  await seek(3550)
+  present(3550)
+  await seek(3600)
+  present(3600)
+  const pixels = pending.shift()()
+  assert.equal(overlay.hidden, false)
+  assert.ok(overlay.hasAttribute('data-sample'))
+  assert.deepEqual([...overlay.getContext('2d').getImageData(0, 0, 1, 1).data], [...pixels.slice(0, 4)])
+  await click('watchEnter')
+  assert.equal(overlay.hidden, true)
+  pending.shift()()
+  assert.equal(overlay.hidden, true)
+  await click('watchShare')
+  await click('watchShareStop')
+})
+
+test('브라우저가 전체 화면을 돌려주면 미리보기 전에 모든 트랙을 해제한다', async t => {
+  const { get, click } = await loadTool(t, { screen: true })
+  const video = get('video')
+  const tracks = [
+    { getSettings: () => ({ displaySurface: 'monitor' }), stop() { this.stopped = true } },
+    { stop() { this.stopped = true } }
+  ]
+  video.ownerDocument.defaultView.navigator.mediaDevices.getDisplayMedia = async () => ({
+    getVideoTracks: () => [tracks[0]], getTracks: () => tracks
+  })
+  await click('screenStart')
+  assert.ok(tracks.every(track => track.stopped))
+  assert.equal(video.srcObject, null)
+  assert.equal(get('screenStart').disabled, false)
+  assert.match(get('error').textContent, /탭 또는 창/)
 })

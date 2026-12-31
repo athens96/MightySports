@@ -31,7 +31,7 @@ async function testDocument(motion) {
 // by FFmpeg and only replace the platform video, canvas and clock interfaces.
 export async function loadTool(
   t,
-  { motion = false, screen = false, still = false, query = '', size = defaultSize, recording = null } = {}
+  { workerClass, motion = false, screen = false, still = false, query = '', size = defaultSize, recording = null } = {}
 ) {
   let worker,
     frameCallback,
@@ -82,7 +82,7 @@ export async function loadTool(
   const virtualConsole = new VirtualConsole()
   virtualConsole.on('jsdomError', (e) => errors.push(e.message))
   const dom = new JSDOM(html, {
-    url: 'file:///verifier.html' + (screen ? '?input=screen' : query),
+    url: 'file:///verifier.html' + (screen ? query : query || '?input=demo'),
     runScripts: 'dangerously',
     virtualConsole,
     beforeParse(w) {
@@ -135,6 +135,7 @@ export async function loadTool(
         Object.defineProperty(w.navigator, 'mediaDevices', {
           value: {
             getDisplayMedia: async (options) => {
+              assert.equal(options.video, true)
               assert.equal(options.audio, false)
               assert.equal(options.selfBrowserSurface, 'exclude')
               assert.equal(options.monitorTypeSurfaces, 'exclude')
@@ -153,6 +154,7 @@ export async function loadTool(
         return token
       }
       w.URL.revokeObjectURL = (token) => urls.delete(token)
+      if (workerClass) w.Worker = workerClass
       w.requestAnimationFrame = () => 1
       w.cancelAnimationFrame = () => {}
       if (motion) {
@@ -337,6 +339,7 @@ export async function loadTool(
   // frame arriving on the live clock. No original pixels enter a download.
   async function openRecording() {
     const { path, profile } = recording
+    get('watchAtStart').checked = false
     get('videoFile').onchange({ target: { files: [{ name: 'recording.webm' }] } })
     await setImmediate()
     const marks = new Set([
@@ -400,6 +403,8 @@ export async function loadTool(
       clock = mediaMs + (callbackDelay?.(index) ?? 0)
       if (!index) {
         if (get('videoTools').hidden) await click('videoOptions')
+        get('watchAtStart').checked = false
+        if (!get('overlayOn').checked) await click('overlayOn')
         await click('start')
         // Preparing the roster yields to the page between names, so reading
         // starts a few turns after the click.
@@ -463,6 +468,7 @@ export async function loadTool(
     openRecording,
     seek,
     clock: () => clock,
+    present: ms => frameCallback(0, { mediaTime: ms / 1000 }),
     sample() {
       assert.ok(tick)
       tick()

@@ -2125,7 +2125,7 @@ export function showReport(data, select, container = get('reportSheets')) {
             .filter(Boolean)
             .join(' · ') +
           (data.sourceType === 'screen'
-            ? '. 중계 송출과 화면 공유 전 지연은 포함하지 않습니다.'
+            ? '. 중계 송출과 중계 창 연결 전 지연은 포함하지 않습니다.'
             : '. 파일 재생 속도와 기기 성능에 따라 달라집니다.')
       )
     }
