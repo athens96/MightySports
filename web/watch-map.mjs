@@ -760,14 +760,15 @@ export function soccerTactic(c) {
 // The moving stroke is a diagram of the recorded route, not a ball estimate.
 export function tacticInk(play, progress = 1, replayTime, compact = false) {
   if (!play) return
-  function draw(ctx, project, time) {
+  function draw(ctx, project, time, { park = false } = {}) {
     if (!(time >= (replayTime ?? draw.known ?? play.at))) return
     const ratio = Math.abs(ctx.getTransform?.()?.a) || 1
     const unit = Math.min(1.15, Math.max(.65, (ctx.canvas?.width || 456) / ratio / 456))
     ctx.save()
     ctx.lineCap = ctx.lineJoin = 'round'
     ctx.setLineDash([])
-    function route(path, color, part, arrow = true) {
+    let departure, pitch
+    function route(path, color, part, kind) {
       if (part <= 0) return
       const points = path.map(([x,y]) => project(x,y,0))
       if (!points.every(p => Number.isFinite(p?.[0]) && Number.isFinite(p?.[1]))) return
@@ -775,6 +776,12 @@ export function tacticInk(play, progress = 1, replayTime, compact = false) {
       const [x,y] = points[0]
       const [u,v] = points.at(-1)
       const span = Math.hypot(u-x,v-y)
+      // At shoe scale keep the measured polyline, without a heading. The
+      // park paints this layer above the feet but below the ball.
+      if (park && kind === 'run' && span < 28*unit) {
+        if (part >= 1 && span > 0 && time >= play.at) departure = points
+        return
+      }
       if (span < 2) return
       const size = compact ? Math.min(1.4*unit, span/19) : Math.min(unit, span/25)
       const width = compact ? Math.max(1,Math.min(3.5*unit,span*.14)) : Math.max(.65, Math.min(2.25*unit, span*.095))
@@ -786,7 +793,7 @@ export function tacticInk(play, progress = 1, replayTime, compact = false) {
         const a=points[n], b=points[n+1]
         ctx.lineTo(a[0]+(b[0]-a[0])*(end-n),a[1]+(b[1]-a[1])*(end-n))
       }
-      if (arrow && end > 0) {
+      if (kind !== 'line' && end > 0) {
         if (span > 24*unit) {
           ctx.moveTo(x+2*size,y)
           ctx.arc(x,y,2*size,0,2*Math.PI)
@@ -824,15 +831,17 @@ export function tacticInk(play, progress = 1, replayTime, compact = false) {
       ctx.strokeStyle = color
       ctx.lineWidth = width
       ctx.stroke()
+      if (park && kind === 'pass') pitch = true
     }
-    for (const line of play.lines) route(line,'#ff988c',1,false)
-    for (const run of play.moves.slice(0,4)) route(run,'#62faff',progress)
+    for (const line of play.lines) route(line,'#ff988c',1,'line')
+    for (const run of play.moves.slice(0,4)) route(run,'#62faff',progress,'run')
     play.passes.forEach((pass,i) => {
       const [start,end] = play.passTimes?.[i] || []
       const fraction = replayTime != null && end>start ? (replayTime-start)/(end-start) : progress*play.passes.length-i
-      route(pass,'#ffdc59',fraction)
+      route(pass,'#ffdc59',fraction,'pass')
     })
     ctx.restore()
+    if (park) return { departure, pitch }
   }
   draw.anchors = [...play.passes,...play.moves,...play.lines].flat()
   return draw

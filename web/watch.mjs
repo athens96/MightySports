@@ -882,10 +882,10 @@ function sourceMenu(player) {
 
 // The pitch renderer uses metres from home plate. The radar and all stored
 // evidence use board coordinates. Transform only at the 3D projection edge.
-function parkInk(draw, board) {
+export function parkInk(draw, board) {
   if (!draw) return
   const r = board.size[0] / 2
-  return (ctx, ground, time) => draw(ctx, (x,y) => ground(x-r,r-y), time)
+  return (ctx, ground, time) => draw(ctx, (x,y) => ground(x-r,r-y), time, { park:true })
 }
 
 function observedClip(cue, play, motion) {

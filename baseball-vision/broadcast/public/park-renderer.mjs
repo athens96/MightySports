@@ -1011,11 +1011,12 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
     playback: options.playback
   })
   ctx.drawImage(park.floor, 0, 0)
+  let tactics
   if (!flat && !relative && typeof options.drawTactics === 'function') {
     const ground = (x, z) => (Number.isFinite(x) && Number.isFinite(z) ? next(x, 0, z).slice(0, 2) : null)
     setup(ctx)
     try {
-      options.drawTactics(ctx, ground, scene.ms / 1000)
+      tactics = options.drawTactics(ctx, ground, scene.ms / 1000)
     } finally {
       ctx.restore()
     }
@@ -1033,7 +1034,7 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
     const focus = mixed && role && scene.people.filter(role).length !== 1 ? null : pointed
     const inset = mixed && relativeWindow(ctx, next, field, group(true), mode, focus)
     ringRole(ctx, next, field.people, focus)
-    paintPlay(ctx, next, field, undefined, { watch: mode, inset })
+    paintPlay(ctx, next, field, undefined, { watch: mode, inset, tactics })
   }
   const basis = relative ? '상대 위치 추정' : '선수·심판'
   return [basis + ' ' + scene.people.length + '명', scene.ball.length ? '공 표시' : '공 미확인'].join(' · ')
@@ -1476,7 +1477,26 @@ function estimatedRing(c, center, r, color, ratio = 1) {
   c.stroke()
   c.restore()
 }
-export function paintPlay(c, project, scene, names, { lines = true, watch, inset } = {}) {
+function markDeparture(c, points) {
+  const [x, y] = points[0]
+  const end = points.at(-1)
+  const cyan = '#62faff'
+  const rim = '#072433'
+  trace(c, points, cyan, 3.6)
+  // Two coincident symbols would look like a ball or a selection ring.
+  if (Math.hypot(end[0] - x, end[1] - y) > 10) {
+    dot(c, end, 4.5, rim)
+    dot(c, end, 3, cyan)
+  }
+  // A clipped square marks the origin even when the entire trace fits
+  // beneath it. Its outline stays distinct from the circular role cue.
+  const corners = [[-4, -6], [4, -6], [6, -4], [6, 4], [4, 6], [-4, 6], [-6, 4], [-6, -4]]
+  path(c, corners.map(([dx, dy]) => [x + dx, y + dy]), cyan, rim, 1.8)
+  c.fillStyle = rim
+  c.fillRect(x - 2, y - 2, 4, 4)
+}
+
+export function paintPlay(c, project, scene, names, { lines = true, watch, inset, tactics } = {}) {
   setup(c)
   const onScreen = (p) => project(p.x, p.y, p.z)
   const people = [...scene.people].sort((a, b) => onScreen(b)[3] - onScreen(a)[3])
@@ -1517,7 +1537,11 @@ export function paintPlay(c, project, scene, names, { lines = true, watch, inset
   if (watch && last && lines) {
     c.save()
     c.globalAlpha *= last.opacity ?? 1
-    trace(c, scene.ball.map(onScreen), '#ffde62', 3.1)
+    if (tactics?.pitch) {
+      // Only the last two recorded segments follow the ball in flight.
+      // Reserve the long yellow stroke for its ground diagram.
+      trace(c, scene.ball.slice(-3).map(onScreen), '#f1faff', 3)
+    } else trace(c, scene.ball.map(onScreen), '#ffde62', 3.1)
     c.restore()
   }
   for (const p of people) {
@@ -1526,6 +1550,7 @@ export function paintPlay(c, project, scene, names, { lines = true, watch, inset
     player(c, project, p, watch)
     c.restore()
   }
+  if (tactics?.departure) markDeparture(c, tactics.departure)
   if (scene.ball.at(-1)?.guide) {
     c.save()
     c.globalAlpha *= scene.ball.at(-1).opacity ?? 1
