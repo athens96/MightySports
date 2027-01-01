@@ -1579,19 +1579,24 @@ export function renderCourt(canvas, history, t, options = {}) {
     f.t <= view.time && !f.ball.estimated && !f.ball.corrected && !f.ball.unstable &&
     Math.hypot(Math.min(f.ball.x, c.w - f.ball.x) - 1.575, f.ball.y - 7.5) < 1.25 &&
     basketballDisplay(history, view, !c.real, options.smooth === false)?.z >= 2.7
+  let resultBadge
   if (result || rimApproach) {
     const positive = result?.tag === 'court:made' || result?.tag === 'court:point'
-    const size = Math.max(10, Math.min(w * 0.04, h * 0.068))
     const text = result ? result.side + ' · ' + result.text : '림 접근 · 결과 미확인'
-    const x = ballPoint?.x < w / 2 ? w : 0
-    badge(ctx, { x, y: size * 1.25 }, text, size, !result ? ink : positive ? '#006148' : '#942f21')
+    const color = !result ? ink : positive ? '#006148' : '#942f21'
+    if (options.separateResult) resultBadge = { text, color }
+    else {
+      const size = Math.max(10, Math.min(w * 0.04, h * 0.068))
+      const x = ballPoint?.x < w / 2 ? w : 0
+      badge(ctx, { x, y: size * 1.25 }, text, size, color)
+    }
   }
   if (options.place) {
     const xy = c.place(options.place)
     circle(ctx, xy, r * 0.72, '#e5fe8877', ink, r * 0.13)
   }
   ctx.restore()
-  return { ...view, chart: c }
+  return { ...view, chart: c, resultBadge }
 }
 
 // The commentary's player, on whichever camera has just been drawn.

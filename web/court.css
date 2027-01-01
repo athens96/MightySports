@@ -2131,3 +2131,27 @@ button svg {
   #scrubSetup #seekSetup {grid-column:1/-1; grid-row:1; width:100%; min-width:0;}
   #scrubSetup button {grid-column:span 2;}
 }
+
+.sv-unmarked #courtWatchResult {
+  display: none;
+}
+#courtWatchResult strong {
+  display: block;
+  width: fit-content;
+  padding: 4px 9px;
+  border-radius: 7px;
+  color: white;
+  font-size: clamp(16px, 1.5cqw, 22px);
+  line-height: 1.25;
+  word-break: keep-all;
+  pointer-events: none;
+}
+@container svHud (max-width: 740px) {
+  .sv-watching:not(.sv-unmarked) #watchBroadcast .sv-hud-top:has(#courtWatchResult:not([hidden])) {
+    flex-wrap: wrap;
+  }
+  #courtWatchResult {
+    order: 5;
+    flex: 0 0 100%;
+  }
+}

@@ -243,6 +243,7 @@ export function mountCourt(doc, options = {}) {
         movingFrame.point === pointed?.id && movingFrame.drawTactics === drawTactics
       ) return movingFrame.caption
       movingFrame = null
+      settings.separateResult = !replay && !!visual?.resultBadge
       const mini = renderCourt(canvas, s.history, t, settings)
       if (lens) lens.chart = mini?.chart
       else miniCamera = continuous ? mini?.chart : null
@@ -285,6 +286,13 @@ export function mountCourt(doc, options = {}) {
     beforeEnter: () => onReview() && !s.pick && !!s.history,
     layout: render
   })
+  // Let the watch layout reserve space for the verdict along with the scoreboard.
+  const resultRow = doc.createElement('div')
+  const resultLabel = doc.createElement('strong')
+  resultRow.id = 'courtWatchResult'
+  resultRow.hidden = true
+  resultRow.append(resultLabel)
+  $('watchScore').closest('.sv-score-box').append(resultRow)
   function commentary(t, focus) {
     return courtWatch(s.history, t, focus, s.confirmed)
   }
@@ -461,6 +469,7 @@ export function mountCourt(doc, options = {}) {
     $('motionLegend').hidden = !smooth
     visual = renderCourt(court, s.history, rest?.still ?? (watch.active ? at : s.time), {
       ...desk.view(),
+      separateResult: watch.active && $('videoHome').hidden,
       design:
         !watch.active && !s.compare && s.layers.guide && s.history.record.designs?.length
           ? reviewDesigns(s.history, {
@@ -485,6 +494,12 @@ export function mountCourt(doc, options = {}) {
       choice: watch.active ? null : s.choice,
       start: s.report?.from || 0
     })
+    const verdict = visual?.resultBadge
+    if (resultRow.hidden !== !verdict) resultRow.hidden = !verdict
+    if (verdict && resultLabel.textContent !== verdict.text) {
+      resultLabel.textContent = verdict.text
+      resultLabel.style.backgroundColor = verdict.color
+    }
     if (s.job) s.job.preview = moving && smooth && (reader.type==='file' || s.job.synced) ? visual : null
     const {source,config}=s.history.record
     const observed=s.history.frames[visual?.index ?? currentFrame(s.history.frames,at)]

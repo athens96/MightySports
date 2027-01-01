@@ -1307,3 +1307,70 @@ for (const [sport, scene, at, bearing, altitude, yes, no] of [
   await app.watch(false)
   selected()
 })
+
+for (const [sport, scene, at, yes, no, corrected] of [
+  ['basketball', 'fastbreak', 9.6, 'made', 'missed', '슛 실패'],
+  ['tennis', 'cross', 15.3, 'point', 'error', '실점']
+]) test('MS-102 · ' + sport + ' 전체창 주 판정은 미니맵과 독립적으로 표시한다', async t => {
+  const { createRequire } = await import('node:module')
+  const { foot } = await import('../tools/sources.mjs')
+  const { createCanvas } = createRequire(new URL('../package.json', foot))('@napi-rs/canvas')
+  const { app, $, click, w } = await launch(t, sport, { scene, t: at, camera: 'real' })
+  const labels = []
+  for (const id of ['court', 'watchScene']) {
+    const canvas = $('#' + id)
+    // Use the renderer's native canvas path without a DOM floor cache.
+    Object.defineProperty(canvas, 'ownerDocument', { value: null })
+    const ctx = createCanvas(canvas.width, canvas.height).getContext('2d')
+    const text = ctx.fillText.bind(ctx)
+    ctx.fillText = (label, ...args) => {
+      labels.push(label)
+      text(label, ...args)
+    }
+    canvas.getContext = () => ctx
+  }
+  const row = $('#courtWatchResult')
+  await app.watch(true)
+  await click('[data-watch-view="real"]')
+  if (sport === 'basketball') {
+    assert.equal(row.hidden, false)
+    assert.equal(row.textContent, '림 접근 · 결과 미확인')
+    assert.ok(!labels.includes(row.textContent))
+  } else assert.ok(row.hidden)
+  await app.watch(false)
+  await click('[data-panel="review"]')
+  await click('#result-' + yes)
+  await click('#result-' + no)
+  assert.ok(row.hidden)
+  assert.ok(labels.some(label => label.endsWith(corrected)))
+  labels.length = 0
+  await app.watch(true)
+  assert.ok(row.closest('.sv-hud-top'))
+  assert.ok(row.textContent.endsWith(corrected))
+  assert.ok(!labels.includes(row.textContent))
+  await click('[data-watch-view="flat"]')
+  await click('#watchMapToggle')
+  assert.equal(row.hidden, false)
+  await click('#watchClean')
+  assert.ok(row.closest('.sv-unmarked'))
+  await click('#watchClean')
+  assert.ok(!row.closest('.sv-unmarked'))
+  const bar = $('#timebar')
+  for (const [time, visible] of [[at - 0.1, false], [at, true], [at + 1.5, false]]) {
+    bar.value = time
+    bar.dispatchEvent(new w.Event('input'))
+    assert.equal(!row.hidden && row.textContent.endsWith(corrected), visible, String(time))
+  }
+  await app.watch(false)
+  bar.value = at
+  bar.dispatchEvent(new w.Event('input'))
+  // Simulate the split layout set by mediaLayout when the original is shown.
+  $('#videoHome').hidden = false
+  $('#theatre').classList.add('split')
+  await app.watch(true)
+  assert.ok(row.hidden)
+  labels.length = 0
+  await click('#watchMapToggle')
+  await click('[data-watch-view="real"]')
+  assert.ok(labels.some(label => label.endsWith(corrected)))
+})
