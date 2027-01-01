@@ -939,3 +939,129 @@ test('MS-64 · 조작·가림·원본 변경·투구 대기는 장식보다 우�
   assert.equal(pitch.background(), null)
   assert.ok(!pitch.get('MiniWait').hidden)
 })
+
+async function directSoccer(t, mode) {
+  const { transitionDemo } = await moduleAt(foot, 'transition-demo.mjs')
+  const { empty } = await moduleAt(foot, 'match.mjs')
+  const { soccerReader } = await moduleAt(foot, 'commentary.mjs')
+  const { liveSoccerMap, watchPitch } = await moduleAt(foot, 'pitch.mjs')
+  const { liveMiniSamples } = await moduleAt(foot, 'live-mini.mjs')
+  const record = transitionDemo(),
+    edits = empty(),
+    read = soccerReader(),
+    samples = liveMiniSamples()
+  record.info.source = 'screen'
+  record.fps = 6
+  record.events = []
+  const frames = record.frames.slice(10, 35).map((f, i) => ({ ...f, t: i / 6 }))
+  record.frames = []
+  let shown,
+    reads = 0
+  const ui = mount(t, 'soccer', (canvas, mode, state) => {
+    shown = state.t
+    return watchPitch(canvas, record, edits, mode, state)
+  })
+  function send(index, options = {}) {
+    record.frames.push(...frames.slice(record.frames.length, index + 1))
+    const time = frames[index].t
+    ui.watch.update(
+      time,
+      (at, focus) => {
+        reads++
+        return read(record, edits, at, focus)
+      },
+      {
+        force: true,
+        playing: true,
+        live: true,
+        smooth: true,
+        sampleAt: time,
+        miniSamples: (a, b, focus) => samples(record, edits, focus, a, b),
+        liveMap: (c) => liveSoccerMap(record, edits, time, c),
+        ...options
+      }
+    )
+    if (!ui.watch.active) ui.watch.enter(false)
+  }
+  send(0)
+  if (mode !== 'flat') ui.mode(mode)
+  return { ...ui, frames, edits, send, shown: () => shown, calls: () => reads }
+}
+
+for (const mode of ['flat', 'tilt', 'follow', 'real']) {
+  test('MS-74 · ' + mode + ' 중계 묶음 수신과 같은 시각 갱신', async (t) => {
+    const ui = await directSoccer(t, mode)
+    const id = mode === 'flat' ? 'watchCanvas' : 'watchScene'
+    ui.tick(320)
+    ui.send(2)
+    const calls = ui.calls()
+    const images = new Set()
+    for (let i = 1; i <= 6; i++) {
+      ui.tick(320 + i * 40)
+      images.add(ui.image(id))
+      if (mode !== 'flat') assert.ok(Math.abs(ui.shown() - i * 0.04) < 0.001)
+      if (i === 2) ui.send(2)
+    }
+    assert.equal(ui.calls(), calls + 1)
+    assert.ok(images.size >= 5, String(images.size))
+    ui.tick(635)
+    ui.send(5)
+    ui.tick(735)
+    if (mode !== 'flat') assert.ok(Math.abs(ui.shown() - 0.415) < 0.001)
+    assert.equal(ui.pending.size, 1)
+    ui.send(5, { playing: false, miniSamples: null })
+    assert.equal(ui.pending.size, 0)
+    const stopped = ui.image(id)
+    ui.tick(1400)
+    assert.equal(ui.image(id), stopped)
+  })
+}
+
+test('MS-74 · 단발, 늦은 응답, 중간 표본 단절, 동작 줄이기', async (t) => {
+  const ui = await directSoccer(t, 'tilt')
+  ui.tick(420)
+  ui.send(1)
+  ui.tick(500)
+  assert.ok(Math.abs(ui.shown() - 0.08) < 0.001)
+  ui.tick(1700)
+  ui.send(3)
+  assert.equal(ui.shown(), 0.5)
+  let i = 3
+  for (const patch of [
+    { scene: 2 },
+    { period: 2 },
+    { state: 'gap' },
+    { calibrated: false },
+    { map: false },
+    { t: 15 / 6 }
+  ]) {
+    Object.assign(ui.frames[i + 1], patch)
+    i += 2
+    ui.tick(1700 + i * 170)
+    ui.send(i)
+    assert.equal(ui.shown(), i / 6)
+    assert.equal(ui.pending.size, 0)
+  }
+  ui.edits.skip = [[2.55, 2.6]]
+  ui.send(17)
+  assert.equal(ui.shown(), 17 / 6)
+  ui.reduce()
+  ui.send(19)
+  assert.equal(ui.shown(), 19 / 6)
+  assert.equal(ui.pending.size, 0)
+})
+
+for (const mode of ['flat', 'real']) {
+  test('MS-74 · ' + mode + ' 누락 표본과 관전 종료', async (t) => {
+    const ui = await directSoccer(t, mode)
+    ui.frames.splice(1, 1)
+    ui.tick(320)
+    ui.send(1)
+    assert.equal(ui.pending.size, 0)
+    ui.tick(640)
+    ui.send(3)
+    assert.equal(ui.pending.size, 1)
+    await ui.watch.leave()
+    assert.equal(ui.pending.size, 0)
+  })
+}

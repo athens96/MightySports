@@ -1,6 +1,7 @@
 import { pictureClock } from '../../web/watch-motion.mjs'
 import { createWatch } from '../../web/watch.mjs'
 import { setupWords } from '../../web/watch-lines.mjs'
+import { liveMiniSamples } from './live-mini.mjs'
 import { soccerLight, soccerMotion, soccerReader, goalReviews } from './commentary.mjs'
 import {
   empty,
@@ -465,6 +466,7 @@ video.addEventListener('error', () => {
 window.addEventListener('resize', sizeVideo)
 if (window.ResizeObserver) new ResizeObserver(sizeVideo).observe($('monitor'))
 let describeMatch = soccerReader()
+let miniSamples = liveMiniSamples()
 const shareProgress=screenHealth()
 function liveHealth(){
   const current=sharing?.alive && !sharing.paused && follow && job?.started &&
@@ -664,6 +666,8 @@ function paint(force = false, pausedHere = false) {
     playing: moving,
     smooth: options.smooth,
     sampleAt: watch.active && moving && options.smooth ? record.frames[frameIndex(record.frames,t)]?.t : null,
+    miniSamples: direct && moving && options.smooth
+      ? (from, to, focus) => miniSamples(record, edits, focus, from, to) : null,
     liveMap: moving && options.smooth ? cue=>liveSoccerMap(record,current,t,cue) : null,
     live: !!(job?.started && follow && record.info.source === 'screen'),
     startTime: record.settings.start,
@@ -2816,6 +2820,7 @@ show('shareScreen', !offline)
 on('shareScreen', () => shareScreen())
 function endShare() {
   if (sharing) {
+    miniSamples = liveMiniSamples()
     sharing.video.removeEventListener('resize', sizeVideo)
     if (record) fitVideo(false)
     watch.audio.endLive()

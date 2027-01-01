@@ -237,23 +237,25 @@ export function miniClock(win, canvas) {
     cadence = 0
     segments = []
   }
-  function present(time, delta, draw) {
+  function present(time, delta, draw, realtime = false) {
     const now = win.performance.now()
     const elapsed = now - arrival
     cancel()
     arrival = now
     // Already moving at video cadence, or a discontinuity. Don't delay a
     // recorded frame that's already interpolated on the media timeline.
-    if (!(delta >= .04) || !(elapsed >= 45 || cadence > 0) || elapsed > 1150 || !win.requestAnimationFrame) {
+    if (!(delta >= .04) || !(realtime || elapsed >= 45 || cadence > 0) || elapsed > 1150 || !win.requestAnimationFrame) {
       cadence = 0
       segments = []
       cursor = time
       return draw(1)
     }
-    // Decay the longest recent interval to cover uneven worker responses.
-    cadence = Math.min(760, delta * 4100, Math.max(elapsed, cadence * .9))
     // Bound backlog even if a burst arrives while animation frames stall.
-    const start = Math.max(cursor, time - .32)
+    // Allow three 6 Hz intervals plus 50 ms of scheduling jitter.
+    // Play those seconds once, independent of network response spacing.
+    const start = Math.max(cursor, time - (realtime ? .55 : .32))
+    cadence = realtime ? (time - start) * 1000
+      : Math.min(760, delta * 4100, Math.max(elapsed, cadence * .9))
     segments.push({time, delta, draw})
     const key = generation
     function paint(stamp) {

@@ -3057,6 +3057,7 @@ export function createWatch({
     // A mini camera reads the same media clock, independently of the speech
     // queue. A pitch or a run can be visible before a call is confirmed.
     const mode = mini.camera
+    const samples = playing && source?.options.miniSamples
     const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     const {replay,drawTactics,prior} = tactics.present(cue,
       visible && source && !suspended && !anchor && !hold && !doc.hidden && !source.options.endLabel &&
@@ -3084,6 +3085,7 @@ export function createWatch({
       (mode !== 'flat' || !cue.board || sport === 'baseball') &&
       sceneView.show(mode, {
         t: source.t,
+        samples,
         cue,
         onParkSample: ordinaryPlay ? sample => { parkSample = sample } : undefined,
         drawTactics:drawTactics?.park || drawTactics,
@@ -3158,7 +3160,7 @@ export function createWatch({
       const shown = diagram ? {...(board || cue.board),option:null,rally:null,sight:null} : board || cue.board
       const display = board || drawTactics ? { ...cue, board:shown, drawTactics } : cue
       if (diagram) display.courtSample = source.options.courtSample
-      radar(display, smooth)
+      radar(display, smooth, false, false, samples, focus)
       mapCaption(
         cropped || fallback
           ? title

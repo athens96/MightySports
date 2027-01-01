@@ -928,6 +928,28 @@ function courtClock(win, canvas) {
 
 const courtKnown = cue => Math.max(cue.at ?? 0, cue.known ?? 0, cue.board?.time ?? 0)
 
+// Direct screen capture delivers several samples per poll. Every leg must
+// pass the ordinary camera and gap checks, including cuts inside a batch.
+function livePath(samples, focus, from, to) {
+  if (!from || from.delayed || from.leadIn || from.matchToken !== to.matchToken || from.t !== from.board?.time ||
+      to.t !== to.board?.time || !sameCamera(from,to)) return null
+  const middle = samples(from,to,focus)
+  if (!middle) return null
+  const path = [from,...middle,to]
+  for (let i=1; i<path.length; i++) {
+    const step = path[i]
+    if (step.delayed || step.leadIn || !frameGap(path[i-1],step,miniGap)) return null
+  }
+  return path
+}
+
+function liveBoard(path,time) {
+  const i = path.findIndex((step,i)=>i>0 && step.t>=time)
+  if (i<0) return path.at(-1).board
+  const a=path[i-1], b=path[i]
+  return tweenWatchMap(a,b,(time-a.t)/(b.t-a.t),miniGap)
+}
+
 // Perspective views have their own projection and motion model. Sample that
 // model inside the received interval, without running the commentary reader.
 export function watchScene(win,canvas,miniature,pointing) {
@@ -975,14 +997,14 @@ export function watchScene(win,canvas,miniature,pointing) {
       reset()
       return draw(t)
     }
-    const same=last && mode===last.mode && sameCamera(last.cue,cue) &&
+    const same=last && last.samples===!!view.samples && mode===last.mode && sameCamera(last.cue,cue) &&
       (!court || courtFrame?.attack===last.attack) &&
       (cue.sport!=='soccer' || last.cue.matchToken===cue.matchToken)
     const dt=same ? t-last.t : 0
     const continuing=same && cue.sport==='soccer' && view.drawTactics && last.drawTactics && sameMovement(last.cue,cue)
     const repeated=same && dt===0 && last.sampleAt===sampleAt && last.cue.board.time===cue.board.time &&
       (!court || (last.drawTactics===view.drawTactics && last.cue.key===cue.key && last.known===known))
-    if(repeated && (cue.sport!=='soccer' || continuing || (!last.cue.group && !cue.group))) {
+    if(repeated && (view.samples || cue.sport!=='soccer' || continuing || (!last.cue.group && !cue.group))) {
       if (continuing) prior=last.prior
       marks=last.marks
       return draw(displayed)
@@ -992,7 +1014,9 @@ export function watchScene(win,canvas,miniature,pointing) {
     const connected=same && (court
       ? sampleAt>=last.sampleAt && sampleAt-last.sampleAt<=.34
       : frameGap(last.cue,cue,.34))
-    const delta=dt>0 && dt<=miniGap && connected ? dt : 0
+    const path=view.samples && same && dt>0 &&
+      livePath(view.samples,view.focus,last.cue,cue)
+    const delta=view.samples ? (path ? dt : 0) : dt>0 && dt<=miniGap && connected ? dt : 0
     if (delta && continuing) prior={at:last.cue.at,drawTactics:last.drawTactics}
     // Several short updates can arrive before the previous drawing is due.
     // Retain only dated versions of the same play within the display buffer.
@@ -1002,8 +1026,8 @@ export function watchScene(win,canvas,miniature,pointing) {
       marks.push({at:last.known,drawTactics:last.drawTactics})
       while(marks.length>1 && marks[1].at<=t-.32) marks.shift()
     }
-    last={cue,t,mode,drawTactics:view.drawTactics,prior,marks,known,sampleAt,attack:courtFrame?.attack}
-    const caption=court ? courtTime.present(t,delta,draw) : clock.present(t,delta,f=>draw(t-delta*(1-f)))
+    last={cue,t,mode,samples:!!view.samples,drawTactics:view.drawTactics,prior,marks,known,sampleAt,attack:courtFrame?.attack}
+    const caption=court ? courtTime.present(t,delta,draw) : clock.present(t,delta,f=>draw(t-delta*(1-f)),!!path)
     if(!caption) {
       reset()
       if(delta)return draw(t)
@@ -1032,7 +1056,13 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automati
   const repoint=()=>{
     if(shown && shown.id!==pointed()?.id)draw(shown.cue,shown.highlight)
   }
-  return function present(cue,playing,highlight=false,hold=false) {
+  let direct=false
+  return function present(cue,playing,highlight=false,hold=false,samples,focus) {
+    if (direct!==!!samples) {
+      direct=!!samples
+      prior=null
+      clock.reset()
+    }
     const camera=follow()
     if (camera!==close) {
       close=camera
@@ -1045,8 +1075,9 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automati
     const continuous=playing && !reduced && !highlight && cue?.board && !cue.gapped &&
       !cue.obscured && !cue.delayed && !cue.leadIn
     // A repeat can change the sentence but must not restart the display clock.
-    if(continuous && running && sameCamera(first,cue) && !!first.drawTactics===!!cue.drawTactics &&
-       (cue.drawTactics?.known == null || cue.drawTactics===first.drawTactics) &&
+    if(continuous && running && sameCamera(first,cue) &&
+       (samples ? first.matchToken===cue.matchToken : !!first.drawTactics===!!cue.drawTactics &&
+         (cue.drawTactics?.known == null || cue.drawTactics===first.drawTactics)) &&
        (cue.board.time??cue.t)===(first.board.time??first.t) && cue.t>=first.t &&
        cue.board.observedBoard?.time===first.board.observedBoard?.time)return repoint()
     if(!continuous)clock.reset()
@@ -1099,7 +1130,9 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automati
       : !before
     const connected=first && !stale && compatible && running && !first.leadIn && !first.delayed &&
       cue.t-first.t<=.34
-    const delta=connected ? frameGap(first,cue,miniGap) : 0
+    const batch=samples && first && !stale && running && before && measured &&
+      livePath(samples,focus,first,cue)
+    const delta=samples ? (batch ? cue.t-first.t : 0) : connected ? frameGap(first,cue,miniGap) : 0
     const startCrop=priorCrop
     const target=frame(!highlight && !close && !reduced && automatic() ? source : null, resumed)
     priorCrop=target
@@ -1112,7 +1145,7 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automati
       rows=rows.filter(r=>r.time<row.time && row.time-r.time<=memory)
       rows.push(row)
     }
-    const apply=delta && (measured ? f=>tweenWatchMap(first,cue,f,miniGap) : radarStep(rows,first,cue))
+    const apply=batch ? f=>liveBoard(batch,first.t+delta*f) : delta && (measured ? f=>tweenWatchMap(first,cue,f,miniGap) : radarStep(rows,first,cue))
     const paint=f=>{
       flow=path
       crop=target
@@ -1125,7 +1158,7 @@ export function watchRadar(win,canvas,follow=()=>false,pointed=()=>null,automati
         draw({...cue,t,board:apply(f)},highlight)
       } else draw(!apply || (f===1 && measured) ? cue : {...cue,board:apply(f)}, highlight)
     }
-    clock.present(cue.board.time??cue.t,delta,paint)
+    clock.present(cue.board.time??cue.t,delta,paint,!!batch)
   }
 }
 
