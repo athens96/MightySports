@@ -7,6 +7,7 @@ import {
   atPlayhead,
   shirtSuggestions,
   frameIndex,
+  sample,
   creditLink,
   compareReference,
   comparisonHTML,
@@ -653,7 +654,12 @@ function paint(force = false, pausedHere = false) {
   const overlayOptions = { ...options, animate: moving }
   // A coordinate-only replay has no raw picture to show underneath.
   $('overlayOn').parentElement.hidden = options.positionsOnly
+  // The editor may interpolate a picture, and direct video skips that work
+  // altogether. Only a received sample at this playhead can confirm the pitch.
+  const received = sample(record, current, t)
   watch.update(t, describeCurrent, {
+    soccerField: received?.state === 'play' && received.t <= t && received.map === true,
+    soccerScene: received?.scene,
     pauseForChoice: !job && !sharing?.alive ? pauseForChoice : null,
     kits: (edits.kitPalette || measuredKits(record,t)) && !record.settings.colors && record.projection?.method!=='coordinates'
       ? {confirmed:!!(edits.kitConfirmed || edits.swap),confirm:confirmKits} : null,
@@ -664,7 +670,7 @@ function paint(force = false, pausedHere = false) {
       : null,
     playing: moving,
     smooth: options.smooth,
-    sampleAt: watch.active && moving && options.smooth ? record.frames[frameIndex(record.frames,t)]?.t : null,
+    sampleAt: watch.active && moving && options.smooth ? received?.t : null,
     miniSamples: direct && moving && options.smooth
       ? (from, to, focus) => miniSamples(record, edits, focus, from, to) : null,
     liveMap: moving && options.smooth ? cue=>liveSoccerMap(record,current,t,cue) : null,

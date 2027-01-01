@@ -2483,6 +2483,9 @@ test(fps === 6 ? name + '에서 원본 중계, 동기화, 이전 장면 복기�
   }
   return displayed
  }
+ // At tick 72 the direct viewer receives the eighth sample. The next
+ // response includes a measured field again while the video stays live.
+ if(auto) r.frames[7].map=false
  const displayed=await advance(89)
  if(mode==='desk'){
    assert.ok(displayed.length>48)
@@ -2519,6 +2522,12 @@ test(fps === 6 ? name + '에서 원본 중계, 동기화, 이전 장면 복기�
    assert.equal(original.srcObject,stream)
  }
  assertDirect()
+ if(auto){
+   assert.ok($('watchMini').hidden && $('watchMiniWait').hidden)
+   await advance(1)
+   assertDirect()
+   assert.ok(!$('watchMini').hidden && !$('watchMap').hidden)
+ }
  const image=$('image')
  const aspect=()=>parseFloat(image.style.width)/parseFloat(image.style.height)
  assert.equal(aspect(),16/9)
@@ -2776,5 +2785,37 @@ test('득점 수집 과정과 경기 리포트에서 전개와 전술 효과를 
     assert.match($('reportContent').textContent,/빠르게 향했어요/)
   } finally {
     done()
+  }
+})
+
+test('MS-78 · 저장 경기에서 화면 좌표와 근접 화면은 숨기고 보정된 경기장으로 복귀한다', async t => {
+  const record = JSON.parse(read('demo.json'))
+  const frame = time => record.frames.find(f => f.t === time)
+  frame(20).map = false
+  Object.assign(frame(20.5), { state: 'close', pose: null, joints: null, contact: null })
+  const app = await render(record, null, '#demo?t=19.8')
+  const { $, click, done } = app
+  t.after(done)
+  const { seek } = coachingUI(app)
+  click('watchEnter')
+  const ctx = $('watchScene').getContext('2d')
+  ctx.createLinearGradient = ctx.createRadialGradient = () => ({ addColorStop() {} })
+  const mini = $('watchMini')
+  assert.ok(!mini.hidden)
+  const score = $('watchScore').textContent
+  for (const button of $('watchViews').querySelectorAll('button')) {
+    button.click()
+    for (const at of [20, 20.5]) {
+      seek(at)
+      assert.ok(mini.hidden && $('watchMap').hidden && $('watchMiniWait').hidden)
+      assert.equal($('watchMapCaption').textContent, '')
+      assert.ok(!$('watchBroadcast').hidden && !$('watchScore').hidden)
+      assert.equal($('watchScore').textContent, score)
+      assert.ok(!$('watchSpeech').hidden || !$('watchBrief').hidden)
+    }
+    seek(19.8)
+    assert.ok(!mini.hidden && !$('watchMap').hidden)
+    assert.equal(mini.dataset.camera, button.dataset.watchView)
+    assert.equal(mini.dataset.rendering, button.dataset.watchView)
   }
 })

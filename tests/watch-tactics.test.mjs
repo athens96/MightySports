@@ -388,14 +388,17 @@ test('축구 관전 설정에서 재생 중 수동 복기와 자동 끄기를 �
   assert.ok(views.at(-1).t < 19.8)
   $('ReviewPlay').click()
   assert.equal(views.at(-1).t, 20.5)
-  for (let i = 21; i <= 26; i++) update(i)
+  for (let i = 21; i <= 26; i++) update(i, { soccerField: i < 25 })
+  assert.ok($('Mini').hidden && !$('ReviewManual').disabled)
   assert.equal($('ReviewAuto').getAttribute('aria-pressed'), 'false')
-  assert.ok(!views.at(-1).replay)
-  $('ReviewPlay').click()
+  $('ReviewManual').click()
+  assert.ok(!$('Mini').hidden)
   assert.equal(views.at(-1).replay, true)
+  const renders = views.length
   update(26.5, { discontinuity: true })
   assert.ok($('ReviewManual').disabled)
-  assert.ok(!views.at(-1).replay)
+  assert.ok($('Mini').hidden && $('Tactic').hidden)
+  assert.equal(views.length, renders)
 })
 
 test('보정이나 장면이 달라지거나 미래·누락 표본이면 움직임 없이 확인 시점의 도식을 쓴다', (t) => {

@@ -1012,6 +1012,8 @@ async function directSoccer(t, mode, sparse = false, patch, fps = 6) {
         live: true,
         smooth: true,
         sampleAt: time,
+        soccerField: frames[index].state === 'play' && frames[index].map === true,
+        soccerScene: frames[index].scene,
         miniSamples: (a, b, focus) => samples(record, edits, focus, a, b),
         liveMap: (c) => liveSoccerMap(record, edits, time, c),
         ...options
@@ -1020,6 +1022,11 @@ async function directSoccer(t, mode, sparse = false, patch, fps = 6) {
     if (!ui.watch.active) ui.watch.enter(false)
   }
   send(0)
+  // Image-space motion remains available through the diagnostics preference.
+  if (sparse) {
+    assert.ok(ui.doc.getElementById('watchMini').hidden)
+    ui.doc.getElementById('watchLayoutStatus').click()
+  }
   if (mode !== 'flat') ui.mode(mode)
   return {
     ...ui,
@@ -1435,7 +1442,8 @@ test('MS-76 · 팀 확인 대기 예외는 같은 중계의 입체 시점에만 
     ui.tick(330)
     ui.send(2)
     assert.equal(ui.pending.size, 0)
-    assert.equal(ui.shown(), 2/6)
+    if (patch.gapped) assert.ok(ui.doc.getElementById('watchMini').hidden)
+    else assert.equal(ui.shown(), 2/6)
   }
 })
 
@@ -1484,3 +1492,64 @@ for (const sparse of [false, true]) {
     assert.equal(ui.shown(), 0.6)
   })
 }
+
+for (const mode of ['flat', 'tilt', 'follow', 'real']) {
+  test('MS-78 · ' + mode + ' 직접 관전에서 기준점 소실 즉시 그리기를 중단하고 같은 시점으로 복귀한다', async t => {
+    const ui = await directSoccer(t, mode)
+    const $ = id => ui.doc.getElementById('watch' + id)
+    ui.tick(330)
+    ui.send(2)
+    assert.ok(!$('Mini').hidden && ui.pending.size)
+    ui.frames[3].map = false
+    ui.send(3)
+    assert.equal(ui.pending.size, 0)
+    assert.ok($('Mini').hidden && $('Map').hidden && $('MiniWait').hidden)
+    assert.equal($('MapCaption').textContent, '')
+    ui.tick(650)
+    ui.watch.refreshMini()
+    assert.ok($('Mini').hidden)
+    ui.send(4)
+    assert.ok(!$('Map').hidden && !$('Mini').hidden)
+    assert.equal($('Mini').dataset.camera, mode)
+    assert.equal(ui.pending.size, 0)
+    ui.frames[5].state = 'gap'
+    ui.send(5)
+    assert.ok($('Mini').hidden)
+    $('MapToggle').click()
+    ui.send(6)
+    assert.ok($('Mini').hidden)
+    $('MapToggle').click()
+    assert.ok(!$('Mini').hidden)
+    assert.equal($('Mini').dataset.camera, mode)
+  })
+}
+
+test('MS-78 · 같은 시각에도 수신 프레임의 경기장 유무가 해설과 팀 확인 대기보다 우선한다', async t => {
+  const ui = await directSoccer(t, 'tilt', false, i => i === 2 ? checkingTeam : {})
+  const mini = ui.doc.getElementById('watchMini')
+  ui.send(1)
+  assert.ok(!mini.hidden)
+  for (const i of [1, 2]) {
+    ui.send(i, { force: false, soccerField: false })
+    assert.ok(mini.hidden)
+    assert.equal(ui.pending.size, 0)
+    ui.send(i, { force: false, soccerField: true })
+    assert.ok(!mini.hidden)
+    assert.equal(ui.shown(), i / 6)
+  }
+})
+
+test('MS-78 · 진단 표시를 끄면 예약된 화면 좌표 보간도 즉시 취소한다', async t => {
+  const ui = await directSoccer(t, 'tilt', true)
+  const $ = id => ui.doc.getElementById('watch' + id)
+  ui.tick(330)
+  ui.send(2)
+  assert.ok(ui.pending.size && !$('Mini').hidden)
+  $('LayoutStatus').click()
+  assert.equal(ui.pending.size, 0)
+  assert.ok($('Mini').hidden && $('Scene').hidden)
+  ui.tick(530)
+  ui.send(3)
+  assert.equal(ui.pending.size, 0)
+  assert.ok($('Mini').hidden && $('Map').hidden && $('MiniWait').hidden)
+})

@@ -3006,7 +3006,14 @@ export function createWatch({
   function renderMap() {
     const cue = current || {}
     const playing = Boolean(source?.options.playing && !source.options.endLabel && !doc.hidden && !suspended)
-    const visible = active && showMap && !bare
+    const enabled = active && showMap && !bare
+    const fieldOnly = sport === 'soccer' && !placement.status
+    const soccerField = source?.options.soccerField
+    const teamCheck = cue.soft && cue.wait === '팀 구분 확인 중'
+    const visible = enabled && (!fieldOnly || (
+      soccerField !== false && !cue.board?.screen && !cue.obscured && !cue.gapped &&
+      (soccerField === true || !!cue.board || teamCheck || cue.leadIn)
+    ))
     // When explaining raw image positions, the annotated frame stays
     // labelled with its own time. Never attach these marks to a later picture.
     const anchor =
@@ -3032,11 +3039,11 @@ export function createWatch({
     // Age the last real observation, never the last animation or held draw.
     const field = lastMap?.board
     const observedAt = field?.time ?? lastMap?.t
-    const teamWait = mini.automatic && cue.sport === 'soccer' && cue.wait === '팀 구분 확인 중'
+    const teamWait = mini.automatic && cue.sport === 'soccer' && teamCheck
     const hold =
       visible &&
       playing &&
-      cue.soft &&
+      cue.soft && (!fieldOnly || teamCheck) &&
       !cue.gapped && !lastMap?.gapped && cue.revision === lastMap?.revision &&
       !cue.leadIn && !cue.delayed && !lastMap?.obscured && !lastMap?.leadIn && !lastMap?.delayed &&
       !cue.obscured &&
@@ -3059,8 +3066,11 @@ export function createWatch({
     const mode = mini.camera
     const samples = playing && source?.options.miniSamples
     const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    // A confirmed break can offer a previous play on its own measured pitch.
+    // Keep its controls in settings even while the current picture is hidden.
+    const canReview = visible || (enabled && cue.reviewBreak)
     const {replay,drawTactics,prior} = tactics.present(cue,
-      visible && source && !suspended && !anchor && !hold && !doc.hidden && !source.options.endLabel &&
+      canReview && source && !suspended && !anchor && !hold && !doc.hidden && !source.options.endLabel &&
       !logOpen && !whyOpen && level !== 'off' && cue.t <= source.t, playing, reduced || source?.options.smooth === false,
       !source?.options.live && source?.options.seekable !== false)
     if (replay) return showReplay(replay,cue.t,mode,playing,reduced || !!replay.reduced)
@@ -3102,10 +3112,11 @@ export function createWatch({
     // commentary board which can still belong to the preceding shot.
     const emptyFrame = sport === 'baseball' && miniature && sceneCaption === false
     if (emptyFrame && cue.board) tactics.clear()
-    const shownBoard = emptyFrame ? null : hold ? lastMap.board : cue.board
+    const shownBoard = emptyFrame || (fieldOnly && !visible) ? null : hold ? lastMap.board : cue.board
     const cropped = !sceneCaption && mode === 'follow' && !!shownBoard?.screen
     const fallback = !sceneCaption && !cropped && mode !== 'flat'
-    mini.display(visible, !!(sceneCaption || shownBoard), cue.wait, sceneCaption ? mode : '', cropped, placement.status,
+    const showing = !!(sceneCaption || shownBoard)
+    mini.display(visible && (!fieldOnly || showing), showing, cue.wait, sceneCaption ? mode : '', cropped, placement.status,
       (emptyFrame || cue.tracked?.length) && parkSample)
     if (prior && !$('MiniWait').hidden) {
       const training = (sport === 'basketball' || sport === 'tennis') && cue.wait === '훈련 휴식' && cue.reviewBreak?.startsWith('rest/')
@@ -3246,6 +3257,8 @@ export function createWatch({
     const renderingChanged=source?.options.pictureReady!==options.pictureReady ||
       source?.options.liveBall!==options.liveBall ||source?.options.smooth!==options.smooth ||
       cut ||
+      source?.options.soccerField !== options.soccerField ||
+      source?.options.soccerScene !== options.soccerScene ||
       (active && showMap && options.liveMap && source?.options.sampleAt!==options.sampleAt) ||
       Boolean(source?.options.ballLight)!==Boolean(options.ballLight)
     enableFreeze(!!options.pauseForChoice && options.seekable!==false && !options.live)

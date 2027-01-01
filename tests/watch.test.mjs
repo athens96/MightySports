@@ -433,13 +433,14 @@ test('최근 흐름의 번호로 확인 당시로 이동하고 실시간에는 �
   assert.equal($('watchProofContent').querySelectorAll('button').length,0)
 })
 
-test('동일 카메라에서 좌표 한 장이 빠져도 직전 선수 위치를 짧게 표시한다. 컷이나 수동 정지에서는 지운다', t=>{
+test('진단 모드에서 동일 카메라의 좌표 한 장이 빠져도 직전 선수 위치를 짧게 표시한다. 컷이나 수동 정지에서는 지운다', t=>{
   const {$,watch,window,cue}=mounted(t)
   window.HTMLCanvasElement.prototype.getContext=()=>null
   const board={size:[105,68],players:[{id:1,xy:[34,22],side:'H'}],ball:[3,3]}
   const wait={soft:true,wait:'선수 위치 미확인'}
   cue(3,'연결',{board})
   watch.enter(false)
+  $('watchLayoutStatus').click()
   cue(3.1,'',wait)
   assert.equal($('watchMap').hidden,false)
   assert.match($('watchMapCaption').textContent,/직전 선수 위치/)
@@ -1939,6 +1940,8 @@ test('두 표본 사이 선수의 좌우가 뒤집히고 몸통이 교차하면 
 test('화면 속 관계를 고르면 전술판은 질문 순간을 명시한다. 가려진 선수는 영상에 다시 붙이지 않는다',t=>{
   const film=duelFilm(t,true)
   const {$,watch,at,cue}=film
+  assert.ok($('watchMini').hidden)
+  $('watchLayoutStatus').click()
   const live=$('watchCanvas').getAttribute('aria-label')
   assert.doesNotMatch($('watchMapCaption').textContent,/해설 시점/)
   $('watchLocate').click()
@@ -2828,16 +2831,16 @@ test('영상 시계로 받은 위치는 두 해설 사이에도 갱신하고 정
   assert.equal(calls,prior+1)
 })
 
-test('전체 화면은 빈 장면과 광고 중에도 해설 자리와 미니 경기장을 유지하고 잘못된 선수 위치는 지운다', (t) => {
+test('축구 관전은 빈 장면과 광고 중에도 해설을 유지하고 미니 경기장은 숨긴다', (t) => {
   const { $, window, watch, cue } = mounted(t)
   window.HTMLCanvasElement.prototype.getContext = () => null
   const board = { size: [105, 68], players: [{ id: 1, side: 'H', xy: [27, 44] }], ball: [28, 44] }
   cue(0, '', { wait: '경기 화면 대기', good: '', phase: '' })
   watch.enter(false)
   function pair(note, hasBoard) {
-    assert.equal($('watchMini').hidden, false)
+    assert.equal($('watchMini').hidden, !hasBoard)
     assert.equal($('watchMap').hidden, !hasBoard)
-    assert.equal($('watchMiniWait').hidden, hasBoard)
+    assert.equal($('watchMiniWait').hidden, true)
     assert.notEqual($('watchSpeech').hidden, $('watchBrief').hidden)
     const face = $('watchSpeech').hidden ? $('watchBrief') : $('watchSpeech')
     assert.match(face.textContent, note)
@@ -2854,7 +2857,7 @@ test('전체 화면은 빈 장면과 광고 중에도 해설 자리와 미니 �
   cue(20, '', { wait: '광고', phase: '', scene: 3 })
   pair(/광고/, false)
   assert.doesNotMatch($('watchBrief').textContent, /역습/)
-  assert.match($('watchMiniWait').textContent, /광고/)
+  assert.equal($('watchMiniState').textContent, '')
   cue(21, '', { wait: '카메라 전환', phase: '', scene: 4 })
   pair(/카메라 전환/, false)
   cue(22, '수비 전환', { board, scene: 5 }, { playing: false })
@@ -2895,6 +2898,7 @@ test('전체 화면 시점은 재생 시각과 판독을 바꾸지 않고 대기
       buttons.map((b) => b.textContent.trim()),
       ['2D', '3D', '근접', '리얼 3D']
     )
+    $('watchLayoutStatus').click()
     const before = reads
     for (const i of [1, 2, 0, 2]) {
       buttons[i].click()
@@ -3051,7 +3055,7 @@ test('영상 모서리의 화면 확대는 해설과 미니 경기장을 함께 
   assert.equal(expand.isConnected, false)
 })
 
-test('경기장 보정이 풀리면 3D 선택을 유지하고 화면 위치만 표시하다가 보정 즉시 복귀한다', (t) => {
+test('진단 모드에서 경기장 보정이 풀리면 3D 선택을 유지하고 화면 위치만 표시하다가 보정 즉시 복귀한다', (t) => {
   const { $, cue, window, watch } = mounted(t, {
     miniature: (canvas, mode, { cue }) => (cue.board?.screen || !cue.board ? null : '경기장 위치')
   })
@@ -3059,6 +3063,8 @@ test('경기장 보정이 풀리면 3D 선택을 유지하고 화면 위치만 �
   const board = { screen: true, size: [16, 9], players: [{ id: 1, xy: [2, 2] }], ball: [3, 3] }
   cue(0, '돌파', { board }, { playing: false })
   watch.enter(false)
+  assert.ok($('watchMini').hidden)
+  $('watchLayoutStatus').click()
   const [flat, tilt, close] = $('watchViews').querySelectorAll('button')
   tilt.click()
   assert.equal($('watchMini').dataset.rendering, 'flat')
@@ -3115,7 +3121,7 @@ test('영상 두 번 클릭은 전체 관전 화면을 열고 끊긴 재생 구�
   assert.equal($('watchMap').hidden, false)
   cue(1.1, '', { wait: '공 소유 확인', soft: true }, { discontinuity: true })
   assert.equal($('watchMap').hidden, true)
-  assert.equal($('watchMiniWait').hidden, false)
+  assert.ok($('watchMini').hidden && $('watchMiniWait').hidden)
   assert.equal(doubleClick(), false)
   assert.equal(watch.active, false)
   watch.dispose()
