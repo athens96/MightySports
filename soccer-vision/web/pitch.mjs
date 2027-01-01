@@ -1,3 +1,4 @@
+import { finishReader } from './finish.mjs'
 import {
   stadiumCamera,
   paintStadium,
@@ -616,6 +617,8 @@ function sparseMap(canvas, record, ed, t, frame, cue) {
 
 const watchRuns = new WeakMap()
 
+const watchFinishes = new WeakMap()
+
 // Fullscreen owns a second camera. Never drive the analysis camera or seek the video.
 export function watchPitch(canvas, record, edits, mode, {
   t, receivedAt, verified, checking, smooth, cue, pointed, drawTactics, replay, playing, reduced
@@ -658,7 +661,15 @@ export function watchPitch(canvas, record, edits, mode, {
     runs.receivedAt = receivedAt
     watchRuns.set(canvas, runs)
   }
+  let finish
+  if (!checking && !replay && !cue?.board?.screen && !cue?.delayed && !cue?.gapped && !cue?.obscured && view.mode === 'field' &&
+      (cue?.scene == null || (cue.scene === current.scene && cue.period === current.period))) {
+    if (!watchFinishes.has(canvas)) watchFinishes.set(canvas, finishReader())
+    finish = watchFinishes.get(canvas)(record, edits, t)
+  }
   drawPitch(canvas, record, ed, t, frame, {
+    finish,
+    reduced,
     runs,
     checking,
     measuredBall: live && !checking && (mode === 'real' || mode === 'tilt')
@@ -680,7 +691,7 @@ export function watchPitch(canvas, record, edits, mode, {
     pointed: pointed?.id,
     viewport: { width: 342, height: 222, ratio: 2 }
   })
-  return view.mode === 'recent' ? '직전 선수 위치' : '선수·공 위치 추정'
+  return finish?.label ?? (view.mode === 'recent' ? '직전 선수 위치' : '선수·공 위치 추정')
 }
 
 export function drawPitch(canvas, r, ed, t, frame, opts) {
@@ -735,16 +746,23 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     liveFeed: opts.runs?.lens,
     ball: recent ? null : location,
     players: motion ? [...motion.bodies.values()].filter(b => !b.brief && !b.bridged).map(b => b.point) : frame?.p ?? [],
-    pointed: opts.pointed,
+    pointed: opts.pointed ?? opts.selected,
     owner: frame?.owner
   } : follow()
   const layer = alignLayer(opts.tactic, motion)
+  const finish = !recent && frame?.map && frame.state === 'play' ? opts.finish : null
+  const pulse = finish?.kind === 'goal' && opts.smooth && !opts.reduced && finish.age < 1.6
+    ? Math.sin(finish.age * 15) * Math.exp(-finish.age * 2.7) : 0
+  if (opts.real && !opts.route && layer?.highlights?.length >= 2)
+    opts = { ...opts, route: layer.highlights }
   if (opts.route?.length >= 2 && location && !motion?.ball?.held && !motion?.ball?.bridged &&
       location[0] >= 0 && location[0] <= 105 && location[1] >= 0 && location[1] <= 68)
     opts = { ...opts, route: [...opts.route, location] }
+  if (opts.real && finish?.end != null && !opts.route?.length && finish.kind !== 'review')
+    opts = { ...opts, route: [[finish.end, 30.34], [finish.end, 37.66]] }
   const project = projection(canvas, r, ed, frame, mediaTime, w, h, opts, layer, focus, recent)
   const slots = cameras.get(canvas).slots
-  if (opts.real) paintGrass(ctx, project, w, h)
+  if (opts.real) paintGrass(ctx, project, w, h, finish?.end, pulse)
   else paintStadium(canvas, ctx, project, w, h, opts.tilt)
   if (
     !frame?.map ||
@@ -793,11 +811,14 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     if (motion?.ball) {
       ctx.save()
       ctx.globalAlpha = motion.ball.alpha
-      for (const part of motion.ball.trace) {
+      const trace = motion.ball.trace
+      for (const [i, part] of trace.entries()) {
+        const strength = opts.real ? (i + 1) / trace.length : 1
+        ctx.globalAlpha = motion.ball.alpha * strength
         ctx.setLineDash(part.inferred ? [4, 4] : [])
         const segment = part.path.map(([x, y]) => project(x, y))
-        path(ctx, segment, '#003422aa', null, 3.9)
-        path(ctx, segment, part.inferred ? '#ffe5aa' : '#ffffed', null, 1.9)
+        path(ctx, segment, '#003422aa', null, 2 + 1.9 * strength)
+        path(ctx, segment, part.inferred ? '#ffe5aa' : '#ffffed', null, 0.6 + 1.3 * strength)
       }
       ctx.restore()
     } else if (!motion) {
@@ -851,7 +872,8 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     if (body && body.alpha < 0.42) continue
     const onScreen = cx >= 0 && cx < w && cy >= 0 && cy < h
     if (!onScreen) continue
-    targets.push({ idx, x: cx, y: cy, side: p[1] })
+    const hit = opts.real ? { x0: cx - rad, x1: cx + rad, y0: top, y1: y } : {}
+    targets.push({ idx, x: cx, y: cy, side: p[1], ...hit })
     obstacles.push({ x: cx - rad, y: top, w: rad * 2, h: Math.max(2 * rad, y - top) })
     const label = playerOf(ed, idx)
     if (label.no || priority) {
@@ -884,6 +906,7 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     marker(ctx, ball, ball[2], !confirmed && (q?.bridged || q?.held))
     ctx.restore()
   }
+  if (finish) resultRibbon(ctx, w, h, project, finish, ball, pulse)
   if (recent) {
     ctx.fillStyle = '#0a182f26'
     ctx.fillRect(0, 0, w, h)
@@ -896,6 +919,34 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     return []
   }
   return targets
+}
+
+function resultRibbon(ctx, w, h, project, finish, ball, pulse) {
+  if (w < 90 || h < 55) return
+  const { kind, end, label } = finish
+  const color = kind === 'goal' ? '#bfff66' : kind === 'pending' || kind === 'review' ? '#fff3bd' :
+    kind === 'save' || kind === 'block' ? '#8deaff' : '#ffbc99'
+  ctx.save()
+  ctx.lineJoin = 'round'
+  const target = end == null ? null : project(end, 34)
+  if (target && kind !== 'review' && kind !== 'pending') {
+    const frame = [[30.34, 0], [30.34, 2.44], [37.66, 2.44], [37.66, 0]].map(([y,z]) => project(end,y,z))
+    path(ctx, frame, color + '47', null, 6 + 3 * pulse)
+    path(ctx, frame, color, null, 1.6)
+  }
+  const size = Math.min(16, Math.max(11, w / 30))
+  ctx.font = '700 ' + size + 'px "Apple SD Gothic Neo","Malgun Gothic",system-ui'
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  const width = Math.min(w - 14, Math.ceil(ctx.measureText(label).width) + 24)
+  const x = (target ?? ball)?.[0] < w / 2 ? w - width - 7 : 7
+  const y = ball && ball[1] < size + 28 && ball[0] >= x - 10 && ball[0] <= x + width + 10 ? h - size - 19 : 7
+  ctx.fillStyle = '#071b24ed'
+  ctx.fillRect(x, y, width, size + 12)
+  ctx.fillStyle = color
+  ctx.fillRect(x, y, 4, size + 12)
+  ctx.fillText(label, x + 13, y + size / 2 + 6, width - 20)
+  ctx.restore()
 }
 
 export function drawVideo(canvas, r, ed, t, f, opts) {

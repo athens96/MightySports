@@ -10,6 +10,9 @@ export const types = {
   turnover: '소유권 전환',
   assist: '도움',
   save: '선방',
+  miss: '슈팅 빗나감',
+  block: '수비 차단',
+  disallowed: '골 무효',
   corner: '코너킥',
   free: '프리킥',
   penalty: '페널티킥',
@@ -702,7 +705,7 @@ function interveningControl(r, ed, shot, start, end) {
 
 // A review cue only. Never create a goal, credit a shooter or change a score
 // from proximity alone. Stop at breaks, other goals or a change of camera.
-function previousShot(r, ed, goal, rows) {
+export function previousShot(r, ed, goal, rows) {
   const goalAt = frameIndex(r.frames, goal.t)
   if (goalAt < 0 || (!goal.reviewed && captionStep(goal, rows)?.conflict)) return null
   const earlier = rows.filter((e) => !e.hidden && !e.skipped && e.t < goal.t && goal.t - e.t <= 12)
@@ -713,7 +716,8 @@ function previousShot(r, ed, goal, rows) {
   if (shots.length !== 1) return null
   const shot = shots[0]
   if (shot.correctedBall || shot.transferIssue || (shot.side !== '?' && shot.side !== goal.side)) return null
-  if (earlier.some(e => e.t > shot.t && ['pass', 'turnover', 'save'].includes(e.type))) return null
+  const breaks = ['pass', 'turnover', 'save', 'miss', 'block', 'disallowed', 'offside']
+  if (earlier.some(e => e.t > shot.t && breaks.includes(e.type))) return null
   const start = frameIndex(r.frames, shot.t)
   if (start < 0 || [...(r.settings.skip || []), ...ed.skip].some(([a, b]) => a <= goal.t && b > shot.t))
     return null
@@ -743,7 +747,7 @@ function delivery(r, ed, rows, shot) {
         !e.skipped &&
         e.t < shot.t &&
         shot.t - e.t <= 6 &&
-        ['goal', 'pass', 'shot', 'turnover', 'save'].includes(e.type)
+        ['goal', 'pass', 'shot', 'turnover', 'save', 'miss', 'block', 'disallowed', 'offside'].includes(e.type)
     )
     .sort((a, b) => b.t - a.t)
   const pass = prior[0]

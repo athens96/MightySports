@@ -610,7 +610,7 @@ export function goalPlay(record, ed, trace, rows, boardAt) {
   if (
     !shot ||
     (shot.side !== goal.side && shot.side !== '?') ||
-    rows.some((e) => e.t > shot.t && e.t < goal.t && ['pass', 'turnover', 'save', 'shot', 'goal'].includes(e.type))
+    rows.some((e) => e.t > shot.t && e.t < goal.t && ['pass', 'turnover', 'save', 'miss', 'block', 'disallowed', 'offside', 'shot', 'goal'].includes(e.type))
   )
     return
   const first = frameIndex(record.frames, shot.t),

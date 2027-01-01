@@ -154,9 +154,13 @@ function gradient(ctx, x, y, u, v, ...colors) {
   return g
 }
 
-function goal(ctx, p, x, sign) {
+function goal(ctx, p, x, sign, pulse) {
   const front = (y, z) => p(x, y, z)
-  const back = (y, z) => p(x - sign * (2.3 - 0.38 * z), y, z)
+  // Only the free mesh flexes. Leave posts and attachment rails fixed.
+  const back = (y, z) => {
+    const bow = pulse * Math.cos((y - 34) * Math.PI / 7.32) * Math.sin(z * Math.PI / 2.44)
+    return p(x - sign * (2.3 - 0.38 * z + bow), y, z)
+  }
   const white = '#fafff8'
   const net = '#eaf6ffd1'
   const a = 30.34,
@@ -170,11 +174,13 @@ function goal(ctx, p, x, sign) {
   for (let i = 0; i <= 28; i++) {
     const y = a + ((b - a) * i) / 28
     line(ctx, [shadow(y), back(y, 0)], '#12282124', 0.55)
-    line(ctx, [front(y, h), back(y, h), back(y, 0)], net, 0.43)
+    const strand = pulse ? Array.from({ length: 11 }, (_, j) => back(y, h * (1 - j / 10))) : [back(y, h), back(y, 0)]
+    line(ctx, [front(y, h), ...strand], net, 0.43)
   }
   for (let i = 0; i <= 10; i++) {
     const z = (h * i) / 10
-    line(ctx, [front(a, z), back(a, z), back(b, z), front(b, z)], net, 0.52)
+    const strand = pulse ? Array.from({ length: 29 }, (_, j) => back(a + (b - a) * j / 28, z)) : [back(a, z), back(b, z)]
+    line(ctx, [front(a, z), ...strand, front(b, z)], net, 0.52)
   }
   for (let n = 1; n < 7; n++) {
     const d = n / 7
@@ -219,7 +225,7 @@ function grain(ctx, w, h) {
   ctx.fillRect(0, 0, w, h)
 }
 
-export function paintGrass(ctx, p, w, h) {
+export function paintGrass(ctx, p, w, h, end, pulse = 0) {
   ctx.save()
   ctx.lineJoin = 'round'
   ctx.fillStyle = gradient(ctx, 0, 0, 0, h, '#162836', '#385145', '#173730')
@@ -295,7 +301,7 @@ export function paintGrass(ctx, p, w, h) {
       line(ctx, [p(x, y, 1.5), p(x + 0.45, y, 1.37), p(x, y, 1.2)], '#ffb234', 1, true)
     }
     const [left, top] = p(x, 34)
-    if (left > -100 && left < w + 100 && top > -100 && top < h + 100) goal(ctx, p, x, sign)
+    if (left > -100 && left < w + 100 && top > -100 && top < h + 100) goal(ctx, p, x, sign, x === end ? pulse : 0)
   }
   ctx.restore()
 }
@@ -325,8 +331,9 @@ export function footballer(ctx, p, row, kit, ring, body, ball) {
   const phase = body?.phase ?? 0
   const step = Math.sin(phase),
     swing = Math.cos(phase)
-  const lean = 0.06 + moving * 0.15
-  const pelvis = 0.92 + moving * (0.06 * step * step - 0.045)
+  const ready = role === 'keeper' && ball ? clamp((17 - Math.hypot(ball[0] - x, ball[1] - y)) / 12, 0, 1) * (1 - moving) : 0
+  const lean = 0.06 + moving * 0.15 + ready * 0.08
+  const pelvis = 0.92 - ready * 0.13 + moving * (0.06 * step * step - 0.045)
   const skin = ['#bd8364', '#e5ac87', '#955b40'][id % 3] ?? '#bd8364'
   const shorts = role === 'ref' ? '#1a2026' : side === 'H' ? '#eef4ef' : '#1f3142'
   const sock = side === 'H' ? kit : '#ecf1f5'
@@ -372,7 +379,7 @@ export function footballer(ctx, p, row, kit, ring, body, ball) {
     // Body detail is enlarged slightly at distance. Compensate the support
     // foot so its backward velocity still cancels ground travel at midstance.
     const forward = (sign * (body?.stride ?? 0) * step) / scale
-    const lateral = sign * (0.156 - 0.055 * moving)
+    const lateral = sign * (0.156 + ready * 0.12 - 0.055 * moving)
     const lift = moving * Math.max(0, sign * swing) ** 2 * (0.25 - 0.14 * step * sign)
     const height = Math.max(0.09 + lift, pelvis - Math.sqrt(0.88 ** 2 - forward ** 2))
     const rise = pelvis - height
@@ -391,8 +398,8 @@ export function footballer(ctx, p, row, kit, ring, body, ball) {
   const arms = sides.map((sign) => {
     const drive = sign * step * moving
     const a = joint(lean - 0.078 * drive, sign * 0.203, shoulder)
-    const b = joint(lean - 0.085 - 0.216 * drive, sign * 0.295, shoulder - 0.286 + 0.072 * Math.abs(drive))
-    const hand = joint(lean + 0.033 - 0.264 * drive, sign * 0.333, shoulder - 0.54 + moving * 0.163 - 0.15 * drive)
+    const b = joint(lean - 0.085 - 0.216 * drive, sign * (0.295 + ready * 0.13), shoulder - 0.286 + ready * 0.08 + 0.072 * Math.abs(drive))
+    const hand = joint(lean + 0.033 + ready * 0.12 - 0.264 * drive, sign * (0.333 + ready * 0.25), shoulder - 0.54 + ready * 0.24 + moving * 0.163 - 0.15 * drive)
     return { a, b, hand }
   })
   // A single compound footprint avoids doubled density at joint overlaps.
@@ -456,7 +463,8 @@ export function footballer(ctx, p, row, kit, ring, body, ball) {
     section(b, hand, 0.058, 0.036, skin)
     section(a, cuff, 0.096, 0.078, kit)
     limb(between(a, cuff, 0.9), cuff, 0.138, shorts)
-    oval(ctx, hand, unit * 0.05, unit * 0.066, skin)
+    if (role === 'keeper') oval(ctx, hand, unit * 0.083, unit * 0.097, '#fffce2')
+    else oval(ctx, hand, unit * 0.05, unit * 0.066, skin)
   }
   arm(arms[0])
   const waist = joint(0, 0, pelvis + 0.046)

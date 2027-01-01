@@ -1,3 +1,4 @@
+import { finishReader } from './finish.mjs'
 import { pictureClock } from '../../web/watch-motion.mjs'
 import { createWatch } from '../../web/watch.mjs'
 import { setupWords } from '../../web/watch-lines.mjs'
@@ -464,8 +465,14 @@ video.addEventListener('error', () => {
   notice('이 브라우저에서 재생할 수 없는 영상입니다. 분석된 위치와 기록은 영상 없이도 검토할 수 있습니다.')
 })
 window.addEventListener('resize', sizeVideo)
-if (window.ResizeObserver) new ResizeObserver(sizeVideo).observe($('monitor'))
+if (window.ResizeObserver) {
+  new ResizeObserver(sizeVideo).observe($('monitor'))
+  new ResizeObserver(() => {
+    if (record && !watch.active) paint(true)
+  }).observe($('pitch'))
+}
 let describeMatch = soccerReader()
+let readFinish = finishReader()
 let miniSamples = liveMiniSamples(soccerReader, liveSoccerMap, sparsePicture)
 const shareProgress=screenHealth()
 function liveHealth(){
@@ -547,12 +554,16 @@ for (const [id, k] of [
     $(id).setAttribute('aria-pressed', String(options[k]))
     paint(true)
   })
-const cameraModes = ['flat', 'tilt', 'follow']
+const cameraModes = ['flat', 'tilt', 'follow', 'real']
+function cameraTitle() {
+  return options.real ? '리얼 3D' : options.tilt ? '3D 축구장' : '2D 축구장'
+}
 function setCamera(name) {
   if (!cameraModes.includes(name)) return
   options.tilt = name !== 'flat'
   options.follow = name === 'follow'
-  text('fieldTitle', options.tilt ? '3D 축구장' : '2D 축구장')
+  options.real = name === 'real'
+  text('fieldTitle', cameraTitle())
   for (const key of cameraModes) {
     $(key).classList.toggle('sel', key === name)
     $(key).setAttribute('aria-pressed', String(key === name))
@@ -744,10 +755,13 @@ function paint(force = false, pausedHere = false) {
   })
   const coaching = coach.overlay
   const view = pitchView(record,current,t,f,moving && options.smooth)
-  text('fieldTitle', view.mode === 'screen' ? '화면 속 위치' : options.tilt ? '3D 축구장' : '2D 축구장')
+  text('fieldTitle', view.mode === 'screen' ? '화면 속 위치' : cameraTitle())
+  const finish = view.mode === 'field' && received?.map ? readFinish(record, edits, t) : null
   mapTargets = drawPitch($('pitch'), record, current, t, f, {
     ...options,
     view,
+    finish,
+    reduced: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
     selected: coaching?.selected ?? options.selected,
     coaching,
     tactic,
@@ -756,6 +770,7 @@ function paint(force = false, pausedHere = false) {
   vidTargets = showOverlay ? drawVideo($('overlay'), record, current, screenTime, picture, overlayOptions) : []
   text(
     'mapHint',
+    finish ? [finish.label, finish.line || (finish.kind === 'goal' ? teamName(record, finish.side) : '')].filter(Boolean).join(' · ') :
     view.mode === 'recent' ? '기준점 재확인 중 · 직전 선수 위치만 표시합니다.' : f?.state === 'play'
       ? view.mode === 'field'
         ? (f.calibrated
@@ -838,6 +853,7 @@ function refresh(appending = false) {
   statsProgress = {}
   if (!appending) {
     describeMatch = soccerReader()
+    readFinish = finishReader()
     watch.reset()
   }
   board.invalidate()

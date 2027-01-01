@@ -115,7 +115,7 @@ function camera(options, redraw) {
     ignore = false
   field.addEventListener('pointerdown', (e) => {
     ignore = false
-    if (!options.tilt || options.follow || e.button !== 0 || drag) return
+    if (!options.tilt || options.follow || options.real || e.button !== 0 || drag) return
     drag = {
       id: e.pointerId,
       x: e.clientX,
@@ -149,7 +149,7 @@ function camera(options, redraw) {
     true
   )
   return () => {
-    const enabled = options.tilt && !options.follow
+    const enabled = options.tilt && !options.follow && !options.real
     if (!enabled && !angle.hidden) angles(false)
     $('fitPlay').disabled = $('adjustView').disabled = !enabled
     field.classList.toggle('canTurn', enabled)

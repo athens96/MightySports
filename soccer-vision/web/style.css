@@ -602,6 +602,8 @@ video {
   min-width: 0;
 }
 .park .bar {
+  flex-wrap: wrap;
+  gap: 6px;
   padding: 10px 16px;
 }
 .park h2,
@@ -609,6 +611,7 @@ video {
   font-size: 17px;
 }
 .parkViews {
+  white-space: nowrap;
   display: inline-flex;
   border-radius: 8px;
   padding: 2px;
@@ -619,7 +622,7 @@ video {
   background: transparent;
   border: 0;
   border-radius: 6px;
-  padding: 5px 11px;
+  padding: 5px 8px;
   font-size: 12px;
 }
 .parkViews button[aria-pressed='true'],

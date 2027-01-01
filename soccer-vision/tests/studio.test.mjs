@@ -44,6 +44,10 @@ const render = async (custom = null, api = null, hash = '') => {
           obj[key] ??
           ((...args) => {
             assert.ok(!args.some((a) => typeof a === 'number' && !Number.isFinite(a)), String(key))
+            if (key === 'createLinearGradient' || key === 'createRadialGradient') {
+              draws.push([key, ...args])
+              return { addColorStop() {} }
+            }
             if (key === 'measureText') return { width: 20 }
             draws.push([key, ...args])
           })
@@ -2818,4 +2822,39 @@ test('MS-78 · 저장 경기에서 화면 좌표와 근접 화면은 숨기고 �
     assert.equal(mini.dataset.camera, button.dataset.watchView)
     assert.equal(mini.dataset.rendering, button.dataset.watchView)
   }
+})
+
+test('일반 방송 시점에서 선수 선택과 시점 전환, 되감기, 결과 확인을 함께 사용한다', async () => {
+  const { win, $, click, event, done, draws } = await render()
+  const seek = (t) => {
+    $('time').value = t
+    $('time').dispatchEvent(event('input'))
+  }
+  seek(9)
+  click('real')
+  assert.equal($('real').getAttribute('aria-pressed'), 'true')
+  assert.equal($('fieldTitle').textContent, '리얼 3D')
+  assert.ok($('adjustView').disabled)
+  assert.match($('mapHint').textContent, /결과 미확인/)
+  const before = draws.length
+  win.dispatchEvent(event('resize'))
+  const repaint = draws.slice(before)
+  assert.ok(repaint.some(([key]) => key === 'createRadialGradient'))
+  const foot = repaint.find(([key,x,y,w,h]) => key==='ellipse' && x>20 && x<400 && y>40 && y<220 &&
+    w>3 && Math.abs(h/w-.115/.39)<.001)
+  assert.ok(foot)
+  $('pitch').dispatchEvent(new win.MouseEvent('click', { clientX:foot[1],clientY:foot[2]-9 }))
+  assert.match($('modalTitle').textContent, /선수 연결/)
+  click('close')
+  seek(13.3)
+  assert.match($('mapHint').textContent, /득점.*1 : 0/)
+  seek(12)
+  assert.doesNotMatch($('mapHint').textContent, /득점/)
+  for (const mode of ['flat', 'follow', 'tilt', 'real']) {
+    click(mode)
+    assert.equal($('real').getAttribute('aria-pressed'), String(mode === 'real'))
+    assert.equal($('adjustView').disabled, mode !== 'tilt')
+    assert.equal(+$('time').value,12)
+  }
+  done()
 })

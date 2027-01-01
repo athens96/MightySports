@@ -1,3 +1,4 @@
+import { finishAt, scoreFrame } from './finish.mjs'
 import { atPlayhead, events, frameIndex, goalTrace, kitColors, nextEvidence, scoreState, sideOf, skipped, teamName } from './match.mjs'
 import { fieldOrder } from './orientation.mjs'
 import { coachingMoment, movementReturns, observationBuffer, observedDirection, observedMoment, tacticSequences, tacticalComparison } from './tactics.mjs'
@@ -1588,14 +1589,6 @@ function describe(m, cards, base, run, loss, concern) {
   return c
 }
 
-// Caption timestamps use milliseconds while the 6 Hz frames keep four
-// decimals. Only use a matching frame when the viewer has reached it.
-function scoreFrame(record,at,t){
-  const i=frameIndex(record.frames,at)
-  const next=record.frames[i+1]
-  return next && next.t<=t && Math.round(next.t*1000)/1000===at ? i+1 : i
-}
-
 function scoreMoment(base, record, ed, frame, cache, focus) {
   const { goal, trace, scoreInfo } = cache
   if (
@@ -2142,7 +2135,14 @@ export function soccerReader() {
       return {...base,point:null,clock:undefined,clockAt:undefined,wait:'리플레이 전환 추정',
         situation:'리플레이 가능 · 새 해설 대기',
         waitDetail:'경기 뒤 전환 효과가 보여요. 다음 전환까지 최대 10초 동안 새 작전 해설을 멈춥니다.'}
-    const celebration = scoreMoment(base,record,observed,frame,cache,focus)
+    const finish = finishAt(record,ed,t,cache.list)
+    if (finish?.line) {
+      const {side,at,source,label,line,id}=finish
+      return {...base,side:validSide(focus)?focus:side,at,start:Math.max(record.settings.start,at-2),
+        key:'finish/'+id,priority:3,phase:label,state:label,source,good:line,facts:[source+' · '+label],tags:[]}
+    }
+    const celebration = (finish?.kind==='goal' || finish?.kind==='review' && cache.scoreInfo?.conflict) &&
+      scoreMoment(base,record,observed,frame,cache,focus)
     if (celebration) return celebration
     if(cache.winner)return {...base,wait:'경기 종료',situation:cache.winner}
     if(compiled.stopped(t) && frame?.state==='play' && !skipped(ed,t))
