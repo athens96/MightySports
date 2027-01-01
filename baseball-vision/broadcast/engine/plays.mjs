@@ -3,6 +3,7 @@ import { FirstCall } from './first-call.mjs'
 import { firstArea } from '../public/base-signal.mjs'
 import { Dive } from './slide.mjs'
 import { SecondBase } from './second.mjs'
+import { WideMound, repeatedMound } from './wide-mound.mjs'
 import { Backstop } from './backstop.mjs'
 import { BallTracks } from './ball-net.mjs'
 import { RoleVotes } from './role-net.mjs'
@@ -1139,6 +1140,7 @@ export class PlayDetector {
     this.heldPitch = null
     this.finishChecked = false
     this.backstop = new Backstop()
+    this.wideMound = new WideMound()
     this.dive = new Dive()
     this.secondBase = new SecondBase()
     this.bagZoom = new ZoomBases()
@@ -3544,6 +3546,31 @@ export class PlayDetector {
       (ms - this.backstop.fitted <= 350 || !this.roles.people.some((a) => a.h > 117))
     ) {
       await this.backstop.observe(f, pixels, this.lastPose === ms, this.detect.detail)
+    }
+    // A plate classification can come from overlapping figures at the
+    // edge of a wide field. Keep this observation outside all role tracks.
+    const priorMound = this.recent.get('moundMotion')
+    if (
+      pending < 2 &&
+      this.lastPose === ms &&
+      this.detect?.detail &&
+      f.field &&
+      !f.cut &&
+      !f.gap &&
+      f.grass > 0.24 &&
+      f.clay > 0.025 &&
+      !this.shotPitch &&
+      !this.fieldParent &&
+      !this.roles.focus &&
+      !this.roles.people.some((p) => p.h > 130) &&
+      (!priorMound || ms - priorMound.ms > 3200)
+    ) {
+      const track = await this.wideMound.observe(f, pixels, this.detect.detail)
+      if (track && !repeatedMound(track, priorMound)) {
+        const event = this.event('moundMotion', ms, ['obliqueMound'], track)
+        event.view = 'mound'
+        event.shotStart = this.shotStart
+      }
     }
     if (this.roles.focus) {
       this.stats.closeFrames++

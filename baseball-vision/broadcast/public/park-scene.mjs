@@ -436,6 +436,8 @@ function trail(points, ms, hold, gap = 0, flowing = false) {
       'z',
       'arms',
       'lift',
+      'moundStep',
+      'moundBend',
       'lean',
       'hand',
       'shoulderSpan',
@@ -564,12 +566,27 @@ function actor(
   catcherX = 480,
   reverse = false,
   smooth = false,
-  fixedSide
+  fixedSide,
+  moundOnly = false
 ) {
   const side = fixedSide ?? ((plateOrigin ?? points[0]).x < catcherX ? 1 : -1) * (reverse ? -1 : 1)
   const mapped = points.map((p) =>
     plateOrigin ? departing(p, plateOrigin, side) : stance(p, role, side, catcherX, reverse)
   )
+  // An oblique view directly measures a step along the home-mound
+  // axis. Wrist separation is a poor proxy for travel in this view.
+  if (moundOnly) {
+    const start = points[0]
+    const [, , ax, , bx, , width] = start.diamond
+    const shoulder = (p) => (p.joints[1] + p.joints[3]) / 2
+    for (const [i, p] of points.entries()) {
+      const pose = mapped[i]
+      pose.z = mound + clamp(((p.x - start.x) * mound) / (ax + bx), -2.2, 0.3)
+      pose.moundStep = clamp(Math.abs(p.joints[20] - p.joints[22]) / (0.18 * width), 0, 1)
+      pose.moundBend = clamp((shoulder(p) - shoulder(start)) / (0.19 * width), 0, 1)
+      pose.lift = clamp(Math.abs(p.joints[21] - p.joints[23]) / (0.1 * width), 0, 1)
+    }
+  }
   const measured = points.some((p) => p.diamond?.length >= 9)
   if (measured && role === 'moving') {
     const sliding = feetSlide(points)
@@ -626,6 +643,7 @@ function actor(
 }
 
 export function roleOf(e) {
+  if (e.kind === 'moundMotion') return 'pitcher'
   if (e.kind === 'baseSignal') return 'baseUmpire'
   if (e.kind === 'pitch' || e.kind === 'repeat' || e.kind === 'finish' || e.view === 'pitcherClose')
     return 'pitcher'
@@ -706,7 +724,7 @@ export function replayScene(events, ms, { smooth = false } = {}) {
   // A discarded detection can still mark a camera cut. Keep the boundary,
   // but don't reconstruct its player, ball or plate-side evidence.
   const observed = events.filter((e) => e.review !== 'reject' && e.startMs >= start && e.startMs <= ms)
-  const visible = observed.filter((e) => motionEnd(e) + 450 >= ms)
+  const visible = observed.filter((e) => (e.kind === 'moundMotion' ? e.endMs : motionEnd(e) + 450) >= ms)
   // In the same plate view all runners share the direction and scale of
   // the shot. A subsequent pan or cut uses its own frame of reference.
   const departure = visible.find((e) => e.kind === 'run' && e.signals?.includes('batterRun') && e.player.length)
@@ -782,9 +800,10 @@ export function replayScene(events, ms, { smooth = false } = {}) {
         batterStart,
         origin,
         e.backstopHome ?? catcherX,
-        e.backstopHome !== undefined,
+        e.backstopHome !== undefined || e.kind === 'moundMotion',
         smooth,
-        origin ? plateSide(departure, departure.player) : role === 'batter' ? plateSide(e, e.player) : undefined
+        origin ? plateSide(departure, departure.player) : role === 'batter' ? plateSide(e, e.player) : undefined,
+        e.kind === 'moundMotion'
       )
       const side = sideAt(e.uniform, ms)
       if (subject && role === 'baseUmpire' && ms >= e.ms)
@@ -923,6 +942,12 @@ export class LiveScene {
     const current = frames.findLast((f) => f.ms <= ms)
     const people = []
     if (!current) return { ms: Math.max(0, ms), people, ball: [] }
+    // A distant delivery is confirmed only after the step. Render the
+    // measured part still in the delay buffer, without feeding roles back.
+    const wide = frames.findLast((f) =>
+      f.events?.some((e) => e.kind === 'moundMotion' && e.startMs <= ms && ms <= e.endMs)
+    )
+    if (wide) return replayScene(wide.events.filter((e) => e.kind === 'moundMotion'), ms, { smooth })
     const anchor = frames.findLast((f) => f.people.some((q) => q.batterStart?.ms <= ms))
     const runner = anchor && anchor.ms >= ms - 180 && anchor.people.find((q) => q.batterStart?.ms <= ms)
     const catcher = current.people.find((p) => p.role === 'catcher')

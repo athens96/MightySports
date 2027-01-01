@@ -70,7 +70,7 @@ export function parkTimeline(d) {
 
 export function actorNames(scene, at) {
   const roles = ['pitcher', 'batter'].filter(
-    (role) => scene.people.filter((p) => p.role === role).length === 1
+    (role) => scene.people.filter((p) => p.role === role && p.moundStep == null).length === 1
   )
   if (!roles.length || !at) return
   const names = at(scene.ms)

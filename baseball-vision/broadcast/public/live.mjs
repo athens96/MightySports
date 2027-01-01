@@ -216,7 +216,7 @@ export function measuredAt(events, ms, approaching) {
   let shotStart = 0
   for (const e of events) if (e.shotStart <= ms) shotStart = Math.max(shotStart, e.shotStart)
   for (const e of events) {
-    if (ms < e.startMs || ms > motionEnd(e) + 450 || e.startMs < shotStart) continue
+    if (ms < e.startMs || ms > (e.kind === 'moundMotion' ? e.endMs : motionEnd(e) + 450) || e.startMs < shotStart) continue
     for (const [role, path] of Object.entries(e.platePlayers ?? {})) add(role, role, path)
     const role = roleOf(e)
     const id = e.signals?.includes('batterRun') ? 'batter' : ['moving', 'player'].includes(role) ? e.id : role

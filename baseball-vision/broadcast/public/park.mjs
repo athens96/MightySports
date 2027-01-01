@@ -11,7 +11,7 @@ import {
   paintFormation
 } from './park-renderer.mjs'
 import { displayDelay, LiveScene, watchPlayers, previewLength, previewScene, replayScene } from './park-scene.mjs'
-import { visibleEvents } from './observations.mjs'
+import { actionNames, visibleEvents } from './observations.mjs'
 import { baseballTactics, createBaseballBoard, examplePlay } from './tactics.mjs'
 import { stamp } from './analysis.mjs'
 import { actorNames } from './park-names.mjs'
@@ -377,6 +377,7 @@ export function createLivePark(parkAt, media = {}) {
         : original
     guideText = note
     updateGuide()
+    if (scene.people.some((p) => p.moundStep != null)) message = actionNames.moundMotion
     if (state.textContent !== message) state.textContent = message
     clock.hidden = !timed
     if (timed) clock.textContent = stamp(scene.ms).slice(0, -1)

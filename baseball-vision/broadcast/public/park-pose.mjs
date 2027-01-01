@@ -102,10 +102,11 @@ function pitcher(p, height) {
   const closing = smooth(reach - spread, 0.12, 0.7)
   const transfer =
     smooth(reach, 0.3, 0.78) * Math.max(high, smooth(-lean, 0, 0.24), 0.62 * closing * smooth(-lean, 0, 0.12))
-  const stride = reach * (1 - raised)
+  const stride = (p.moundStep ?? reach) * (1 - raised)
   const twist = 0.79 * raised + 0.91 * stride - 1.95 * transfer
   const belt = [0.085 * raised, height - 0.07 * stride, 0.1 * stride - 0.08 * raised]
-  const chest = offset(belt, 0.1 * lean - 0.07 * transfer, 0.28 - 0.11 * transfer, 0.04 + 0.22 * transfer)
+  const bend = p.moundBend ?? transfer
+  const chest = offset(belt, 0.1 * lean - 0.07 * bend, 0.28 - 0.11 * bend, 0.04 + 0.22 * bend)
   const head = offset(chest, 0, 0.13 - 0.03 * transfer, 0.025 + 0.055 * transfer)
   const limb = (side) => {
     const lead = side < 0

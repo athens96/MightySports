@@ -14,9 +14,16 @@ function surface(data, i) {
 const stride = width / 4,
   rows = height / 4
 export function moundOval(pixels) {
+  return moundOvals(pixels, false)[0]
+}
+function moundOvals(pixels, wide) {
   const mask = new Uint8Array(stride * rows)
   for (let y = 18; y < rows - 18; y++)
-    for (let x = 4; x < stride - 4; x++) mask[y * stride + x] = surface(pixels, 16 * (y * width + x))
+    for (let x = 4; x < stride - 4; x++) {
+      const i = 16 * (y * width + x)
+      // In long shots saturated trousers can join the clay to the infield.
+      mask[y * stride + x] = wide && pixels[i] - pixels[i + 1] > 58 ? 0 : surface(pixels, i)
+    }
   const queue = [],
     ovals = []
   for (let k = 18 * stride; k < stride * (rows - 18); k++) {
@@ -58,7 +65,7 @@ export function moundOval(pixels) {
     }
     if (green >= 22) ovals.push({ x: x * 4, y: y * 4, w: w * 4, h: h * 4 })
   }
-  return ovals.sort((a, b) => b.w - a.w)[0]
+  return ovals.sort((a, b) => b.w - a.w)
 }
 
 function chalk(pixels, low = false) {
@@ -603,4 +610,58 @@ export function backstopFit(pixels, lines = foulLines(pixels), support = 28, max
 }
 export function lowerLines(pixels) {
   return foulLines(pixels, chalk(pixels, true))
+}
+
+// Both foul lines must converge below an isolated mound. From the side,
+// the longer projected baseline is flatter and points away from home.
+export function obliqueMound(pixels) {
+  const ovals = moundOvals(pixels, true).filter((o) => o.w >= 80 && o.w <= 155 && o.h <= o.w * 0.31)
+  if (!ovals.length) return
+  const lines = lowerLines(pixels)
+  let match
+  for (const flat of lines) {
+    if (flat.n < 70 || Math.abs(flat.a) < 0.04 || Math.abs(flat.a) > 0.14) continue
+    for (const steep of lines) {
+      if (steep.n < 32 || steep.a * flat.a >= 0 || Math.abs(steep.a) < 0.28 || Math.abs(steep.a) > 0.58)
+        continue
+      for (const oval of ovals) {
+        const axes = fitDiamond(oval, [flat, steep])
+        if (!axes) continue
+        const [home, y, , , , , w] = axes
+        const offset = (oval.x - home) * Math.sign(steep.a)
+        if (
+          home < 100 ||
+          home > width - 100 ||
+          y < 0.53 * height ||
+          y > 0.84 * height ||
+          offset < w ||
+          offset > 2.2 * w ||
+          y - oval.y < 0.42 * w ||
+          y - oval.y > 0.9 * w
+        )
+          continue
+        if (match && match.oval !== oval) return
+        match ??= { oval, axes }
+      }
+    }
+  }
+  return match
+}
+
+// A moving leg can split the connected component. Keep a recently
+// calibrated view only while both clay shoulders and grass remain visible.
+export function moundSurface(pixels, { x, y, w, h }) {
+  const row = y + Math.round(h / 2 - w * 0.09)
+  for (const side of [-1, 1]) {
+    let clay = 0,
+      grass = 0
+    for (let k = 0; k < 12; k++) {
+      const col = x + Math.round(side * (0.18 + k * 0.018) * w)
+      const i = (row * width + col) * 4
+      if (surface(pixels, i) === 2) clay++
+      if (surface(pixels, i + Math.round(w * 0.18) * width * 4) === 1) grass++
+    }
+    if (clay < 6 || grass < 8) return false
+  }
+  return true
 }

@@ -1,3 +1,4 @@
+import { moundMotion } from './mound-motion.mjs'
 import { tailSamples, tailHorizon } from './pitcher-tail.mjs'
 import { ballLimit, fieldBallLimit } from './flight-limit.mjs'
 import { timeLabel } from './record.mjs'
@@ -15,6 +16,7 @@ import { baseSignal, firstArea } from './base-signal.mjs'
 
 export const actionNames = {
   pitch: '투구',
+  moundMotion: '마운드 동작 · 투구 미집계',
   finish: '전환 뒤 마무리 자세 · 투구 미집계',
   swing: '스윙',
   bunt: '번트 자세',
@@ -54,6 +56,7 @@ export function closeSummary({ closeFrames = 0, pitcherCloseFrames = 0, batterCl
   )
 }
 export const signals = {
+  obliqueMound: '사선 원경에서 마운드 위 선수의 홈 방향 내딛기와 상체 낮춤 확인 · 공 미확인',
   legLift: '한쪽 다리 들기',
   arms: '양팔 벌림',
   stride: '보폭 확대',
@@ -805,6 +808,21 @@ export function validateVision(data) {
       )
         return false
     }
+    if (e.signals.includes('obliqueMound') !== (e.kind === 'moundMotion')) return false
+    if (
+      e.kind === 'moundMotion' &&
+      (e.view !== 'mound' ||
+        e.signals.length !== 1 ||
+        e.shotStart == null ||
+        e.related != null ||
+        e.ball.length ||
+        e.startMs !== e.player[0]?.ms ||
+        e.ms !== e.endMs ||
+        e.endMs !== e.confirmed ||
+        e.endMs !== e.player.at(-1)?.ms ||
+        !moundMotion(e.player))
+    )
+      return false
     if (e.kind === 'run') lanes.set(e.id, e)
     if (e.kind === 'baseSignal') {
       const lane = lanes.get(e.approachId)
