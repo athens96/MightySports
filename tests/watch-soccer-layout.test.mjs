@@ -30,9 +30,9 @@ function viewer(t, sport = 'soccer') {
   const room = { width: 1376, height: 700 }
   Object.defineProperties($('Broadcast'), {
     clientWidth: { get: () => room.width + 22 },
-    clientHeight: { get: () => room.height + 110 }
+    clientHeight: { get: () => room.height + 109 }
   })
-  Object.defineProperty(doc.querySelector('.sv-hud-top'), 'offsetHeight', { value: 93 })
+  Object.defineProperty(doc.querySelector('.sv-hud-top'), 'offsetHeight', { value: 92 })
   Object.defineProperty(picture, 'offsetHeight', { get: () => room.video || 0 })
   Object.defineProperties(lower, {
     offsetWidth: { get: () => room.width },
@@ -134,25 +134,49 @@ test('다른 종목은 기존 작전 패널과 하단 배치를 유지한다', (
 })
 
 test('세로 여백만 재분배하고 필드·해설 전환과 무관하게 영상과 도구 사이를 비워 둔다', (t) => {
-  const { $, lower, picture, room, step } = viewer(t)
+  const { $, lower, picture, room, step, style } = viewer(t)
   const shift = () => parseFloat(picture.style.getPropertyValue('--sv-picture-shift')) || 0
   const reserved = () => parseFloat(lower.style.getPropertyValue('--sv-picture-space'))
-  for (const [width, height, video] of [
-    [390, 775, 219],
-    [320, 500, 180]
+  // The 320×568 transport wraps, leaving a 464px HUD and 355px below the tools.
+  for (const [width, height, video, stacked] of [
+    [390, 775, 219, true],
+    [375, 598, 211, false],
+    [360, 571, 203, false],
+    [360, 651, 203, false],
+    [320, 464, 180, false]
   ]) {
-    Object.assign(room, { width: width - 22, height: height - 110, video })
+    Object.assign(room, { width: width - 22, height: height - 109, video })
     step()
     const top = (height - video) / 2 + shift()
     const inset = parseFloat(lower.style.getPropertyValue('--sv-inset'))
     assert.ok(shift() < 0 && top >= inset)
     assert.ok(top + video < inset + reserved())
     assert.ok(reserved() < room.height)
+    assert.equal(style($('Mini')).gridArea, stacked ? '1/1' : '1/2')
+    assert.equal(style($('Conversation')).gridArea, stacked ? '2/1' : '1/1')
+    assert.ok(lower.classList.contains('sv-below-picture'))
+    if (stacked) assert.equal(top, 134)
+    else {
+      const pitch = parseFloat(lower.style.getPropertyValue('--sv-pitch'))
+      const button = style($('Views').querySelector('button'))
+      if (width === 320) {
+        assert.ok(top >= 98 && top <= 104)
+        assert.equal(pitch, 112)
+        assert.equal(button.minHeight, '26px')
+      }
+      // JSDOM has no layout engine. Budget for a title, one-line note and source.
+      const padding = 2 * (parseFloat(style($('Mini')).paddingTop) + 1)
+      const views = parseFloat(button.minHeight) + parseFloat(style($('Views')).paddingBottom)
+      const map = ((pitch - padding) * 296) / 456
+      const tactic = 2 * parseFloat(style($('Tactic')).paddingTop) + 12 * 1.35 * 2.12
+      assert.ok(padding + views + map + tactic + 19 <= room.height - reserved())
+    }
     const fixed = [shift(), reserved()]
     for (const field of [false, true]) {
       step(field)
       assert.equal($('Mini').hidden, !field)
       assert.deepEqual([shift(), reserved()], fixed)
+      assert.equal(style($('Conversation')).gridArea, stacked ? '2/1' : '1/1')
     }
     assert.equal(picture.style.width, '')
     assert.equal(picture.style.height, '')

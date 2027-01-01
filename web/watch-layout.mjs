@@ -345,26 +345,35 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
       setStyle(lower, '--sv-inset', inset + 'px')
       const width = lower.offsetWidth,
         height = lower.offsetHeight
-      const stack = width < 620 && height >= 360
+      const narrow = width < 620
       // Move the whole centred picture only when there is letterbox space.
       // Padding leaves the measured dock height independent of its contents.
       let reserved = 0
-      if (stack && picture && hud.clientHeight > hud.clientWidth) {
+      if (narrow && picture && hud.clientHeight > hud.clientWidth) {
         const video = picture.offsetHeight
         const spare = Math.floor((hud.clientHeight - video) / 2) - inset
-        if (video && spare >= 24 && height - video >= 180) {
-          const above = Math.min(40, Math.floor(spare / 5))
+        // Leave 164px for a compact pitch, controls, two tactic lines and source.
+        const extra = height - video - 8 - 164
+        if (video && spare >= 24 && extra >= 0) {
+          const above = Math.min(40, Math.floor(spare / 5), extra)
           lift = spare - above
           reserved = above + video + 8
         }
       }
       setStyle(lower, '--sv-picture-space', reserved + 'px')
+      const room = height - reserved
+      const stack = narrow && room >= 360
+      const compact = reserved > 0 && room < 190
       const pitch = stack
-        ? Math.min(210, width * 0.48, Math.max(108, (height - reserved) * 0.5))
-        : Math.min(320, Math.max(128, width * 0.22), Math.max(108, height * 0.65), width * 0.38)
+        ? Math.min(210, width * 0.48, room * 0.5)
+        : compact
+          ? 112
+          : Math.min(320, Math.max(128, width * 0.22), Math.max(108, height * 0.65), width * 0.38)
       setStyle(lower, '--sv-pitch', Math.round(pitch) + 'px')
       lower.classList.toggle('sv-stacked', stack)
-    } else lower.classList.remove('sv-stacked')
+      lower.classList.toggle('sv-below-picture', reserved > 0)
+      lower.classList.toggle('sv-compact-pitch', compact)
+    } else lower.classList.remove('sv-stacked', 'sv-below-picture', 'sv-compact-pitch')
     if (picture) setStyle(picture, '--sv-picture-shift', lift ? -lift + 'px' : '')
     for (const el of [texts[0], mini]) {
       const scroll = active && !el.hidden && el.scrollHeight > el.clientHeight

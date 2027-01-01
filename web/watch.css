@@ -3293,7 +3293,7 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 }
 /* Leave the centre of the video available for playback gestures. */
 @container svHud (min-height:500px) {
-  #watchBroadcast .sv-soccer-dock:not(.sv-stacked) #watchConversation {max-height:calc(50% - 32px);}
+  #watchBroadcast .sv-soccer-dock:not(.sv-stacked,.sv-below-picture) #watchConversation {max-height:calc(50% - 32px);}
 }
 .sv-soccer-dock .sv-latest {text-wrap:balance;}
 .sv-soccer-dock #watchConversation .sv-prior {
@@ -3324,8 +3324,12 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   border-radius:10px;
 }
 #watchBroadcast .sv-soccer-dock #watchMini[tabindex] {touch-action:pan-y;}
+#watchBroadcast .sv-soccer-dock.sv-below-picture {padding-top:var(--sv-picture-space);}
+#watchBroadcast .sv-soccer-dock.sv-compact-pitch #watchMini {padding:3px;}
+#watchBroadcast .sv-compact-pitch #watchViews {padding:0 0 2px;}
+#watchBroadcast .sv-compact-pitch #watchViews button {min-height:26px;}
+#watchBroadcast .sv-compact-pitch #watchTactic {padding:2px 0;line-height:1.2;}
 #watchBroadcast .sv-soccer-dock.sv-stacked {
-  padding-top:var(--sv-picture-space);
   grid-template:minmax(0,1fr) fit-content(48%) / minmax(0,1fr);
 }
 #watchBroadcast .sv-soccer-dock.sv-stacked #watchConversation {grid-area:2/1;}
