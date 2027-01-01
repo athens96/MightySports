@@ -1282,3 +1282,71 @@ test('MS-76 · 연속 수신에서 마지막 화면과 조회 사이의 시간�
   pending?.(now + 1000)
   assert.equal(shown, 60)
 })
+
+for (const interval of [1000 / 3, 330]) {
+  test('MS-76 · 화면 갱신 직전에 도착한 두 장도 다음 60Hz 틱을 잃지 않는다 · ' + interval, async () => {
+    const { miniClock } = await import('../web/watch-motion.mjs')
+    let now = 0,
+      pending,
+      shown = 0,
+      head = 0,
+      batch = 1
+    const clock = miniClock(
+      {
+        performance: { now: () => now },
+        requestAnimationFrame(cb) {
+          pending = cb
+          return 1
+        },
+        cancelAnimationFrame() {
+          pending = null
+        }
+      },
+      {}
+    )
+    clock.present(0, 0, () => {})
+    for (let tick = 1; tick < 60 * 60; tick++) {
+      const wall = (tick * 1000) / 60
+      const prior = shown
+      if (batch * interval <= wall + 1e-6) {
+        now = batch * interval
+        const start = head
+        head = batch++ / 3
+        clock.present(
+          head,
+          1 / 3,
+          (f) => {
+            shown = start + f / 3
+          },
+          true
+        )
+        assert.ok(Math.abs(shown - prior) < 1e-8)
+      }
+      now = wall
+      const frame = pending
+      pending = null
+      frame?.(wall - 4)
+      assert.ok(shown >= prior - 1e-8 && shown <= head + 1e-8)
+      if (wall >= 2000) {
+        const rate = (shown - prior) * 60
+        assert.ok(Math.abs(rate - 1) < 0.05, JSON.stringify({ tick, rate }))
+        assert.ok(head - shown < 0.45)
+      }
+    }
+    // Once drained, the next delivery cannot inherit time spent waiting.
+    pending?.(now + 600)
+    assert.ok(Math.abs(shown - head) < 1e-8)
+    now += 700
+    clock.present(
+      head + 1 / 3,
+      1 / 3,
+      (f) => {
+        shown = head + f / 3
+      },
+      true
+    )
+    assert.ok(Math.abs(shown - head) < 1e-8)
+    pending?.(now + 16)
+    assert.ok(shown > head && shown - head <= 0.02)
+  })
+}

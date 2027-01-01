@@ -223,9 +223,9 @@ export function pictureClock(video) {
 
 // Wall time drives presentation only. Each segment owns its received endpoints.
 // If the next sample arrives early, finish the visible segment before crossing
-// the new one. The deadline always starts at arrival, never at the old deadline.
+// the new one. Never accumulate deadlines from earlier deliveries.
 export function miniClock(win, canvas) {
-  let request, arrival, cursor, cadence = 0, segments = [], generation = 0
+  let request, arrival, cursor, lastFrame, cadence = 0, segments = [], generation = 0
   function cancel() {
     generation++
     if (request != null) win.cancelAnimationFrame(request)
@@ -233,13 +233,17 @@ export function miniClock(win, canvas) {
   }
   function reset() {
     cancel()
-    arrival = cursor = undefined
+    arrival = cursor = lastFrame = undefined
     cadence = 0
     segments = []
   }
   function present(time, delta, draw, realtime = false) {
     const now = win.performance.now()
     const elapsed = now - arrival
+    // A response can arrive just before rAF, whose timestamp may even
+    // precede now. Resume from the last actual paint, never a stale frame.
+    const anchor = realtime && request != null && now - lastFrame <= 40 ? lastFrame : now
+    lastFrame = undefined
     cancel()
     arrival = now
     // Already moving at video cadence, or a discontinuity. Don't delay a
@@ -254,21 +258,31 @@ export function miniClock(win, canvas) {
     // Keep one verified four-frame delivery plus scheduling jitter.
     const start = Math.max(cursor, time - (realtime ? .75 : .32))
     const span = time - start
-    // Recover time lost between the last paint and each new poll. Leave
-    // the last 80 ms of observations for a slower finish if a poll is late.
-    const budget = Math.min(.5, Math.max(1/3, delta)) + .02
-    const rate = 1 + Math.min(.35, Math.max(0, span - budget) * 1.5)
-    const tail = realtime && cadence > 0 && span >= .32 ? .08 : 0
-    cadence = realtime ? span * 1000 / rate
-      : Math.min(760, delta * 4100, Math.max(elapsed, cadence * .9))
+    let tail = 0
+    if (realtime) {
+      // Keep about 80 ms in hand on regular two-frame polls. Discount
+      // time already owed to the next rAF when measuring excess backlog.
+      const regular = cadence > 0 && delta >= .32 && delta < .4
+      const budget = regular ? delta + .08 : Math.min(.5, Math.max(1/3, delta)) + .02
+      const backlog = span - (now-anchor)/1000 - budget
+      const rate = 1 + Math.min(.35, Math.max(regular ? -.1 : 0, backlog * 1.5))
+      if (cadence > 0 && delta >= .32) tail = .06/span
+      cadence = span * 1000 / rate
+    } else cadence = Math.min(760, delta * 4100, Math.max(elapsed, cadence * .9))
     segments.push({time, delta, draw})
     const key = generation
     function paint(stamp) {
       if (key !== generation) return
       request = null
       if (canvas.isConnected === false) return reset()
-      let progress = (stamp-now)/cadence
-      if (tail) progress -= .6 * Math.max(0, progress - (1 - tail/span))
+      if (realtime && stamp != null) lastFrame = stamp
+      let progress = stamp == null ? 0 : (stamp-anchor)/cadence
+      // Ease to rest only if the next poll misses the reserve. A cubic
+      // covers the final observations with continuous speed down to zero.
+      if (tail && progress > 1 - tail) {
+        const u = unit((progress - (1-tail))/(3*tail))
+        progress = 1 - tail * (1-u)**3
+      }
       const fraction = win.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 1 : unit(progress)
       cursor = fraction === 1 ? time : mix(start,time,fraction)
       while (segments.length > 1 && cursor >= segments[0].time) segments.shift()
@@ -278,7 +292,7 @@ export function miniClock(win, canvas) {
       else segments = []
       return result
     }
-    return paint(now)
+    return paint()
   }
   return {present, reset}
 }
