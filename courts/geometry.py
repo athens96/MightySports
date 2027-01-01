@@ -464,7 +464,14 @@ class CourtCamera:
         cropped = (points[:, 0] < 0) | (points[:, 0] > 1)
         if not ((points[:, 1] >= 0) & (points[:, 1] <= 1)).all():
             return False
-        if cropped.any() and (
+        if fit.partial:
+            if (
+                cropped.sum() > 1
+                or points[:, 0].min() < -0.10
+                or points[:, 0].max() > 1.10
+            ):
+                return False
+        elif cropped.any() and (
             fit.quality < 0.9
             or cropped.sum() != 1
             or not cropped[3 if fit.kind == "leftBack" else 2]

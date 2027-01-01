@@ -18,6 +18,7 @@ class Fit:
     matrix: np.ndarray  # court metres to pixels in the supplied picture
     quality: float
     kind: str
+    partial: bool = False
 
 
 _MIN_RISE = 0.38
@@ -84,7 +85,9 @@ def _segments(img, sport):
         oblique = rise <= _MIN_RISE * run
         extra = _family(seg[oblique], length[oblique], w, False, 6, min_rise=0.22)
         vertical = np.concatenate((vertical, extra))
-    if min(len(horizontal), len(vertical)) < 2:
+    if min(len(horizontal), len(vertical)) < 2 and not (
+        sport == "tennis" and len(horizontal) >= 4
+    ):
         return None
     return horizontal, vertical
 
@@ -132,13 +135,15 @@ def _quads(lines, width, height, sport):
     valid = (
         (far > 0.085 * width)
         & (near > 0.09 * width)
-        & (near > far * 0.91)
+        & (near > far * (0.55 if sport == "shallow" else 0.91))
         & (near < far * 3.9)
     )
     valid &= (np.minimum(lh, rh) > 0.059 * height) & (
         np.maximum(lh, rh) < np.minimum(lh, rh) * 1.95
     )
-    valid &= (np.abs(m[a] - m[d]) < 0.36) & (n[r] - n[l] > -0.24)
+    valid &= np.abs(m[a] - m[d]) < 0.36
+    if sport != "shallow":
+        valid &= n[r] - n[l] > -0.24
     if sport == "tennis":
         valid &= (
             (far > 0.19 * width)
@@ -360,7 +365,126 @@ def _stripe_centres(points, field):
     return points + delta if np.linalg.norm(delta, axis=1).max() < 25 else points
 
 
-def _tennis_side(lines, field):
+def _shallow_corners(lines, w, h):
+    horizontal, vertical = lines
+    horizontal = horizontal[horizontal[:, 4] >= 0.10 * w]
+    # At low elevation both families are shallow. Separate them by their
+    # opposite inclinations and express the transverse lines as x(y).
+    for sign in (-1, 1):
+        angle = horizontal[:, 0] * sign
+        sides = horizontal[angle < -0.015]
+        ends = horizontal[angle > 0.05].copy()
+        if len(sides) < 2 or not len(ends):
+            continue
+        slope, intercept = ends[:, :2].T.copy()
+        ends[:, 2:4] = np.sort(
+            ends[:, 2:4] * slope[:, None] + intercept[:, None], axis=1
+        )
+        ends[:, 0], ends[:, 1] = 1 / slope, -intercept / slope
+        # Looking straight down a broad baseline, only the service line
+        # is shallow. Keep near-vertical baseline candidates as well.
+        upright = vertical[
+            (abs(vertical[:, 0]) < 0.4) & (vertical[:, 3] - vertical[:, 2] > 0.10 * h)
+        ]
+        q = _quads((sides, np.concatenate((ends, upright))), w, h, "shallow")
+        if sign > 0:
+            q = q[:, [1, 0, 3, 2]]
+        service = q[:, 2] - q[:, 1]
+        flat = abs(service[:, 1]) < _MIN_RISE * abs(service[:, 0])
+        # When the upright is on the other side, it is the baseline.
+        baseline = q[:, 3] - q[:, 0]
+        swap = ~flat & (abs(baseline[:, 1]) < _MIN_RISE * abs(baseline[:, 0]))
+        yield np.concatenate((q[flat], q[swap][:, [1, 0, 3, 2]]))
+
+
+def _partial_backcourt(q, unit, field, image=None):
+    shallow = image is not None
+    h, w = field.shape
+    x, y = q.transpose(2, 0, 1)
+    visible = (x >= 0) & (x < w)
+    # Keep three measured corners and only a short extrapolation along
+    # both lines meeting at the remaining corner.
+    good = (
+        (visible.sum(axis=1) >= 3)
+        & (x.min(axis=1) >= -0.10 * w)
+        & (x.max(axis=1) <= 1.10 * w)
+        & (y.min(axis=1) > 0.2 * h)
+        & (y.max(axis=1) < h)
+        & (y[:, 2:].mean(axis=1) > 0.5 * h)
+        & (abs(x[:, 1] - x[:, 0]) > 0.18 * w)
+        & (abs(x[:, 2] - x[:, 3]) > 0.15 * w)
+    )
+    if not shallow:
+        good &= ~visible[:, 2] & visible[:, 3]
+    q = q[good]
+    if not len(q):
+        return None
+    ms = _matrices(q, unit)
+    probes = np.array([*_backcourt_marks(), _stripe((0, 10.97), (5.485, 10.97))])
+    if not shallow:
+        # A cropped service corner can leave only a short, visible T stem.
+        # Skip the junction itself so a thick service line cannot supply it.
+        probes[5] = _stripe((5.62, 5.485), (6.70, 5.485))
+    # Only score visible paint. Require the T stem, a clear backcourt,
+    # and additional evidence from the doubles alley or continuation.
+    x, y = np.rint(_project(ms, probes)).astype(np.int32).transpose(1, 0, 2)
+    inside = (x >= 1) & (x < w - 1) & (y >= 1) & (y < h - 1)
+    paint = field[y.clip(0, h - 1), x.clip(0, w - 1)] * inside
+    shape = (len(ms), len(probes), -1)
+    if shallow:
+        # A wide baseline can exceed the white top-hat kernel. Check for
+        # bright paint between darker flanks only on upright baselines.
+        baseline = q[:, 3] - q[:, 0]
+        upright = abs(baseline[:, 0]) < 0.4 * abs(baseline[:, 1])
+        if upright.any():
+            gray = cv.cvtColor(image, cv.COLOR_BGR2GRAY)
+            radius = max(6, round(w * 0.014))
+            kernel = np.ones((1, 2 * radius + 1), np.uint8)
+            contrast = cv.morphologyEx(gray, cv.MORPH_TOPHAT, kernel)
+            wide = cv.dilate(
+                np.uint8((contrast > 35) & (gray > 170)), np.ones((1, 5), np.uint8)
+            )
+            stripe = (upright, slice(0, len(probes[0])))
+            paint[stripe] = np.maximum(
+                paint[stripe],
+                wide[y[stripe].clip(0, h - 1), x[stripe].clip(0, w - 1)]
+                * inside[stripe],
+            )
+    fraction = inside.reshape(shape).mean(axis=2)
+    raw = paint.reshape(shape).mean(axis=2)
+    support = raw / np.maximum(fraction, 0.01)
+    extra = np.maximum(raw[:, 6], raw[:, 8])
+    valid = (
+        (fraction[:, :5].min(axis=1) >= 0.5)
+        & (fraction[:, 5] >= (0.5 if shallow else 0.27))
+        & (support[:, 0] > 0.55)
+        & (support[:, 1:6].min(axis=1) > 0.72)
+        & (support[:, 7] < 0.3)
+        & (extra > 0.45)
+    )
+    if shallow:
+        # Demand both alleys and a continuation past the service corner
+        # when a broad upright stripe supplies the baseline.
+        valid &= ~upright | (
+            (support[:, 4] > 0.78) & (support[:, 8] > 0.50) & (raw[:, 6] > 0.7)
+        )
+    else:
+        valid &= (support[:, 0] > 0.85) & (support[:, 4] > 0.85) & (raw[:, 6] > 0.40)
+    score = support[:, :6].mean(axis=1)
+    score[~valid] = 0
+    best = int(np.argmax(score))
+    if score[best] < 0.87:
+        return None
+    # Shallow intersections amplify small changes in the stripe normals.
+    points = q[best] if shallow else _stripe_centres(q[best], field)
+    matrix = _matrices(points[None], unit)[0]
+    right = points[0, 0] > points[1, 0]
+    if right:
+        matrix = matrix @ np.array([[-1, 0, 23.77], [0, 1, 0], [0, 0, 1]])
+    return Fit(matrix, float(score[best]), "rightBack" if right else "leftBack", True)
+
+
+def _tennis_side(lines, field, image):
     """Find one backcourt in a low sideline shot and determine which way the net lies."""
     h, w = field.shape
     q = _quads(lines, w, h, "side")
@@ -374,11 +498,23 @@ def _tennis_side(lines, field):
         & (q[:, :2, 1].mean(axis=1) > 0.2 * h)
         & (q[:, 2:, 1].mean(axis=1) > 0.5 * h)
     ]
-    if not len(q):
-        return None
     unit = np.array([[1 / 5.485, 0, 0], [0, 1 / 8.23, -1.37 / 8.23], [0, 0, 1]])
     # Mirror the image correspondences so both ends use the same line tests.
     corners = np.concatenate((q, q[:, [1, 0, 3, 2]]))
+    if len(q):
+        fit = _complete_backcourt(corners, unit, field) or _partial_backcourt(
+            corners, unit, field
+        )
+        if fit:
+            return fit
+    for group in _shallow_corners(lines, w, h):
+        fit = _partial_backcourt(group, unit, field, image)
+        if fit:
+            return fit
+    return None
+
+
+def _complete_backcourt(corners, unit, field):
     support = _supports(_matrices(corners, unit), _backcourt_marks(), field)
     score = support[:, :7].mean(axis=1)
     score[(support[:, :7].min(axis=1) < 0.56) | (support[:, 7] > 0.32)] = 0
@@ -386,11 +522,14 @@ def _tennis_side(lines, field):
     if score[best] < 0.85:
         return None
     # Merge the two edges of a painted line, but never average distinct courts.
-    close = np.linalg.norm(corners - corners[best], axis=2).max(axis=1) < 0.03 * w
+    close = (
+        np.linalg.norm(corners - corners[best], axis=2).max(axis=1)
+        < 0.03 * field.shape[1]
+    )
     points = np.median(corners[close & (score >= score[best] - 0.045)], axis=0)
     points = _stripe_centres(points, field)
     matrix = _matrices(points[None], unit)[0]
-    if best >= len(q):
+    if best >= len(corners) // 2:
         matrix = matrix @ np.array([[-1, 0, 23.77], [0, 1, 0], [0, 0, 1]])
         return Fit(matrix, float(score[best]), "rightBack")
     return Fit(matrix, float(score[best]), "leftBack")
@@ -692,7 +831,7 @@ def detect(image, sport):
     q = _quads(lines, w, h, sport)
     field = _evidence(image, sport == "tennis")
     if sport == "tennis":
-        return _tennis(q, field) or _tennis_side(lines, field)
+        return _tennis(q, field) or _tennis_side(lines, field, image)
     fit = _basketball(q, field, lines)
     if fit:
         # A net, service boxes and singles alleys can mimic the lane.
@@ -729,7 +868,7 @@ class AutoCourt:
 
         def follow(fit):
             if fit is not None and step is not None:
-                return Fit(step @ fit.matrix, fit.quality, fit.kind)
+                return Fit(step @ fit.matrix, fit.quality, fit.kind, fit.partial)
 
         predicted = follow(old)
         pending = follow(self.pending)

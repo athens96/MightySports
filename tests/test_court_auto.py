@@ -433,3 +433,41 @@ def test_extra_rectangles_do_not_substitute_for_independent_curves(centre, curve
     camera = automatic("basketball")
     for time in (0, 0.3, 0.6):
         assert camera.update(frame, time).plane is None
+
+
+@pytest.mark.parametrize("mirror", [False, True])
+@pytest.mark.parametrize("view", ["shallow", "cropped", "wide"])
+def test_partial_tennis_backcourt_needs_an_alley_and_a_one_sided_t(view, mirror):
+    # The low camera sees both families as shallow diagonals. The higher
+    # camera loses the near service corner and most of the centre stripe.
+    pixels = np.float32(
+        {
+            "shallow": [(370, 315), (150, 335), (626, 394), (800, 358)],
+            "cropped": [(425, 292), (730, 292), (880, 426), (310, 416)],
+            "wide": [(780, 290), (500, 275), (255, 335), (785, 392)],
+        }[view]
+    )
+    world = np.float32([(0, 1.37), (5.485, 1.37), (5.485, 9.6), (0, 9.6)])
+    matrix = cv.getPerspectiveTransform(world, pixels)
+
+    def picture(omit=None):
+        image = np.full((480, 854, 3), (78, 112, 140), np.uint8)
+        for y in (1.37, 9.6) if omit == "alley" else (0, 1.37, 9.6, 10.97):
+            stroke(image, matrix, [(0, y), (11, y)], 1)
+        stroke(image, matrix, [(0, 0), (0, 10.97)], 13 if view == "wide" else 1)
+        stroke(image, matrix, [(5.485, 1.37), (5.485, 9.6)], 1)
+        if omit != "stem":
+            start = 0 if omit == "cross" else 5.485
+            stroke(image, matrix, [(start, 5.485), (11, 5.485)], 1)
+        return cv.flip(image, 1) if mirror else image
+
+    if mirror:
+        pixels[:, 0] = 853 - pixels[:, 0]
+    right = (view != "cropped") != mirror
+    if right:
+        world[:, 0] = 23.77 - world[:, 0]
+    shot = automatic("tennis").update(picture(), 0)
+    assert shot.reason == ("auto-rightBack" if right else "auto-leftBack")
+    verify(shot, world, pixels, 0.5)
+    for missing in ("alley", "stem", "cross"):
+        assert automatic("tennis").update(picture(missing), 0).plane is None
