@@ -13,6 +13,7 @@ import cv2 as cv
 import numpy as np
 
 from .projection import (
+    FIELD,
     SIDE_VIEW,
     SIGMA,
     bodies,
@@ -35,12 +36,18 @@ class Alignment:
     merit: float
 
 
-def paint(image):
+def paint(image, *, floodlit=False):
     """Estimate local contrast and direction of thin ridges within the lawn."""
     b, _, r = cv.split(image)
     # the blue channel separates the markings from strongly coloured green turf
     gray = cv.addWeighted(b, 0.70, r, 0.30, 0)
-    mask = cv.inRange(cv.cvtColor(image, cv.COLOR_BGR2HSV), (18, 21, 38), (98, 255, 252))
+    hsv = cv.cvtColor(image, cv.COLOR_BGR2HSV)
+    mask = cv.inRange(hsv, (18, 21, 38), (98, 255, 252))
+    if floodlit:
+        # Specular glare desaturates the turf on either side of faint paint.
+        # Require a lawn-like neighbourhood instead of two individual pixels.
+        pale = cv.inRange(hsv, (6, 10, 90), (40, 80, 240))
+        mask = cv.inRange(cv.blur(mask | pale, (17, 17)), 128, 255)
     evidence = np.zeros_like(gray)
     for x, y in ((0, 3), (3, 0), (2, 2), (2, -2)):
         gray1 = np.roll(gray, (x, y), (0, 1))
@@ -51,12 +58,14 @@ def paint(image):
         evidence = cv.max(evidence, val & m1 & m2)
     evidence[:4] = evidence[-4:] = 0
     evidence[:, :4] = evidence[:, -4:] = 0
+    if floodlit:
+        evidence = cv.multiply(evidence, 3)
     blur = cv.GaussianBlur(evidence, (3, 3), 0.6)
     dx = cv.Sobel(blur, cv.CV_32F, 1, 0, ksize=3)
     dy = cv.Sobel(blur, cv.CV_32F, 0, 1, ksize=3)
 
     def avg(x):
-        return cv.blur(x, (9, 9))
+        return cv.blur(x, (5, 5) if floodlit else (9, 9))
 
     # The structure tensor uses double angles. Opposite normals agree.
     total = avg(dx * dx + dy * dy)
@@ -232,6 +241,40 @@ def refine(start, landmarks, maps, people, ratio, size, following=False):
     return p, merit
 
 
+def midfield(start, landmarks, small, boxes, people, ratio, size):
+    """Retry low-contrast midfield only with both touchlines and the centre circle."""
+    if people is None or len(people[0]) < 6:
+        return None
+    if landmarks is not None:
+        points, pixels, weights = landmarks
+        mid = (np.abs(points[:, 0] - 52.5) < 10) & (weights > 0.75)
+        if mid.sum() < 6:
+            return None
+    else:
+        # Between detector calls, only follow a view of the entire midfield.
+        mid = FIELD[np.abs(FIELD[:, 0] - 52.5) < 10]
+        uv, _ = predict(start, np.column_stack((mid, np.ones(len(mid)))))
+        if np.any(np.abs(uv) > size * 0.5):
+            return None
+    maps = paint(small, floodlit=True)
+    # Coverage is still measured on the original, unamplified turf evidence.
+    candidate = refine(start, landmarks, maps, people, ratio, size, following=landmarks is None)
+    if candidate is None:
+        return None
+    pose, _ = candidate
+    if landmarks is not None:
+        uv, _ = predict(pose, points[mid])
+        if np.max(np.linalg.norm(uv - pixels[mid], axis=1)) > 25:
+            return None
+    # Exclude shirts from the final independent votes on each marking.
+    clean = (ridges(maps, boxes), *maps[1:])
+    wt, _, _, ids, _ = match(pose, clean, 1.5)
+    halfway, circle, far, near = np.bincount(ids, wt, minlength=len(GROUPS))[-4:]
+    if halfway >= 2 and circle >= 2 and min(far, near) >= 6:
+        return candidate
+    return None
+
+
 def locate(image, players, observations=None, previous=None, matrix=None):
     """Estimate a ground map from this frame. Only reuse a pose within one shot."""
     h, w = image.shape[:2]
@@ -261,6 +304,8 @@ def locate(image, players, observations=None, previous=None, matrix=None):
             pan = follow(previous, matrix @ np.linalg.inv(resize), size)
             if pan is not None:
                 best = refine(pan, landmarks, maps, people, ratio, size, True)
+                if best is None and observations is None:
+                    best = midfield(pan, None, small, boxes, people, ratio, size)
         if landmarks is not None and (best is None or best[1] < 1.65):
             start = fit(*landmarks, size)
             candidate = refine(start, landmarks, maps, people, ratio, size)
@@ -271,6 +316,8 @@ def locate(image, players, observations=None, previous=None, matrix=None):
                 candidate = refine(alternative, landmarks, maps, people, ratio, size)
                 if candidate and (best is None or candidate[1] > best[1]):
                     best = candidate
+            if best is None and score >= 0.8:
+                best = midfield(start, landmarks, small, boxes, people, ratio, size)
         if best is None:
             return None
         pose, merit = best

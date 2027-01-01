@@ -11,7 +11,7 @@ from football.pitch import POINTS, project
 class Pitch:
     interval = 0.7
 
-    def __init__(self, width=1280, pan=0.0, lines=True):
+    def __init__(self, width=1280, pan=0.0, lines=True, focal=1.45):
         # Pinhole with an optical centre 12 m above the sideline.
         height = round(width * 9 / 16)
         eye = np.array([52.5, 88.0, 12.0])
@@ -22,7 +22,7 @@ class Pitch:
         basis = np.stack((r, np.cross(a, r), a))
         # Down is the positive image axis.
         basis[1] *= -1
-        basis[:2] *= 1.45 * width
+        basis[:2] *= focal * width
         basis[:2] += np.array([[width / 2], [height / 2]]) * basis[2]
         self.plane = np.column_stack((basis[:, :2], -basis @ eye))
         self.img = np.full((height, width, 3), (43, 131, 58), np.uint8)
@@ -84,3 +84,41 @@ def test_misleading_landmarks_without_matching_lines_do_not_drive_tactics():
     for y in (78, 160, 245, 300, 402, 506):
         cv.line(p.img, (0, y), (1280, y), (248, 248, 248), 2)
     assert Camera().register(p, p.img, 0, p.people) is None
+
+
+def floodlit_pitch(pan):
+    p = Pitch(640, pan=pan, focal=0.80)
+    p.key[:, :2] = project(p.plane, POINTS)
+    # Glare across midfield leaves less contrast than on the near touchline.
+    markings = p.img[:, :, 0] > 85
+    p.img[markings] = (75, 165, 88)
+    band = slice(126, 234)
+    p.img[band] = np.where(markings[band, :, None], [165, 190, 200], [150, 175, 185])
+    return p
+
+
+def test_faint_midfield_reacquires_from_both_directions_without_history():
+    for pan in (-5, 5):
+        p = floodlit_pitch(pan)
+        matrix = Camera().register(p, p.img, 0, p.people)
+        assert max(p.error(matrix)) < 1
+
+
+def test_glare_does_not_authorise_missing_or_conflicting_markings():
+    p = floodlit_pitch(5)
+    p.key[30, 0] += 85
+    assert Camera().register(p, p.img, 0, p.people) is None
+    p = floodlit_pitch(5)
+    p.img[126:234] = [150, 175, 185]
+    assert Camera().register(p, p.img, 0, p.people) is None
+
+
+def test_faint_lines_need_fresh_evidence_after_a_cut_or_seek():
+    p = floodlit_pitch(-5)
+    camera = Camera()
+    assert camera.register(p, p.img, 0, p.people) is not None
+    p.key[:] = 0
+    assert max(p.error(camera.register(p, p.img, 0.4, p.people))) < 1
+    assert camera.measured == 0.4
+    camera.reset()
+    assert camera.register(p, p.img, 1, p.people) is None
