@@ -1155,6 +1155,7 @@ export function validate(r) {
       (f.owner != null && !Number.isInteger(f.owner)) ||
       !label(f.clock) ||
       (f.clockAt != null && !at(f.clockAt, f.t)) ||
+      (f.shotCaption != null && !['miss', 'save', 'disallowed', 'hold'].includes(f.shotCaption)) ||
       (f.broadcastWipe != null && typeof f.broadcastWipe !== 'boolean') ||
       !label(f.period) ||
       (f.corner != null &&

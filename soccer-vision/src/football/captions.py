@@ -47,6 +47,30 @@ HOLD_KO = re.compile(
 )
 
 
+# Only a complete graphic can supply positive evidence. Extra words (even
+# a player or minute) can turn a result into a retrospective or a question.
+SHOT_LABELS = {
+    "PENALTY MISSED": "miss",
+    "PENALTY SAVED": "save",
+    "GOAL DISALLOWED": "disallowed",
+    "페널티킥실축": "miss",
+    "페널티킥선방": "save",
+    "골무효": "disallowed",
+    "득점무효": "disallowed",
+}
+VETO = re.compile(
+    r"\b(?:V\W*A\W*R|GOALS?|REPLAY|HIGHLIGHTS?|EARLIER|PREVIOUS(?:LY)?|LAST|CORRECTION|"
+    r"RETRACTED|REVERSED|OVERRULED|RETAKE|REVIEW|CHECK|PENDING|CANCEL(?:LED|ED)?|NOT)\b|"
+    r"골|득점|판독|검토|리플레이|다시보기|하이라이트|이전|직전|과거|취소|정정|번복|철회|재시도|재킥",
+    re.IGNORECASE,
+)
+
+
+def shot_label(text):
+    text = " ".join(unicodedata.normalize("NFKC", text).upper().split())
+    return SHOT_LABELS.get(text if text.isascii() else text.replace(" ", ""))
+
+
 def uncertain_score(text, digits=None):
     words = re.sub(r"[\W_]+", " ", unicodedata.normalize("NFKC", text))
     if HOLD_EN.search(words) or HOLD_KO.search(words.replace(" ", "")):
@@ -196,6 +220,9 @@ def read_lines(engine, img):
             groups.append((y, []))
         groups[-1][1].append((x, txt, float(score)))
     lines = [" ".join(txt for _, txt, _ in sorted(group)) for _, group in groups]
+    # Do not average away a weak word or discard a possible qualifier.
+    if shot_label(" ".join(lines)):
+        return lines, min(float(score) for _, _, score in result)
     conf = [conf for _, group in groups for _, _, conf in group]
     return lines, round(float(np.mean(conf)), 2) if conf else 0.0
 
@@ -224,6 +251,23 @@ class ScoreReader:
         self.panel = None
         self.retry_at = -100
         self.held_at = None
+        self.shot_caption = None
+
+    def check_shot_caption(self, lines, conf, digits=None):
+        text = " ".join(lines)
+        compact = re.sub(r"\s+", "", text)
+        label = shot_label(text)
+        # A single opposing reading vetoes the frame, including a board
+        # digit change which has not yet reached the score vote threshold.
+        scores = [list(map(int, m.groups())) for pat in (SCORE, SHORT_SCORE) for m in pat.finditer(text)]
+        if digits is not None:
+            scores.append(digits)
+        if any(score != (self.last or [0, 0]) for score in scores):
+            self.shot_caption = "hold"
+        elif label and conf >= 0.93 and self.shot_caption in (None, label):
+            self.shot_caption = label
+        elif label or uncertain_score(text) or VETO.search(text) or VETO.search(compact) or FINAL.search(text):
+            self.shot_caption = "hold"
 
     def hold(self, t):
         # Don't combine evidence across a disputed graphic, even across OCR paths.
@@ -442,6 +486,7 @@ class ScoreReader:
                 strip = cv.resize(strip, None, fx=1.8, fy=1.8, interpolation=cv.INTER_CUBIC)
             lines, conf = read_lines(engine, strip)
             text = " ".join(lines)
+            self.check_shot_caption(lines, conf, digits)
             if uncertain_score(text, digits):
                 self.hold(t)
                 return True
@@ -504,6 +549,7 @@ class ScoreReader:
             self.observe(parsed, t)
 
     def step(self, img, t, band, *, pressure=0):
+        self.shot_caption = None
         if not self.enabled:
             return
         h, w = img.shape[:2]
@@ -517,7 +563,11 @@ class ScoreReader:
             self.next["banner"] = t + 0.65
             banner, bounded = self.read_banner(crop, t, pressure)
             if self.held_at == t:
-                return bounded
+                if self.shot_caption in (None, "hold"):
+                    return bounded
+                # Check the board for a contradiction even between scheduled
+                # reads. held_at still excludes this entire frame from scoring.
+                self.next["board"] = t
         # Read both graphics before accepting a scorer. A board review can
         # invalidate an otherwise clean banner on this very frame.
         retry = self.changed_cell(img, t)
@@ -552,10 +602,13 @@ class ScoreReader:
         return bounded
 
     def read_caption(self, lines, conf, kind, t):
+        self.check_shot_caption(lines, conf)
         item, disputed = _read_score(lines, kind, kind == "board" and self.region is not None)
         if disputed:
             self.hold(t)
         if item:
+            if item["name"] or item["score"] != (self.last or [0, 0]):
+                self.shot_caption = "hold"
             item["confidence"] = conf
         return item
 

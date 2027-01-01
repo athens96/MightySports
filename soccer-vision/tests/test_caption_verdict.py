@@ -154,3 +154,66 @@ def test_real_scorer_banner_after_seek():
     (event,) = reader.events
     assert (event["type"], event["score"], event["player"]) == ("goal", [1, 0], "CHLOE KELLY")
     assert (event["t"], event["known"]) == (12.5, 13.25)
+
+
+@pytest.mark.parametrize(
+    "label, expected",
+    [
+        ("페널티킥 실축", "miss"),
+        ("페널티킥 선방", "save"),
+        ("골 무효", "disallowed"),
+        ("PENALTY MISSED", "miss"),
+        ("Penalty Saved", "save"),
+        ("GOAL DISALLOWED", "disallowed"),
+        ("SAVED", "hold"),
+        ("선방", "hold"),
+        ("NO GOAL", "hold"),
+        ("PENALTY MISSED?", "hold"),
+        ("GOAL DISALLOWED 33'", "hold"),
+        ("HIGHLIGHTS PENALTY SAVED", "hold"),
+        ("정정 페널티킥 실축", "hold"),
+        ("골 무효 취소", "hold"),
+        ("PENALTY SAVED GOAL DISALLOWED", "hold"),
+    ],
+)
+def test_shot_caption_only_records_complete_high_confidence_graphics(monkeypatch, label, expected):
+    image = np.zeros((180, 320, 3), np.uint8)
+    reader = captions.ScoreReader(engine=object())
+    monkeypatch.setattr(captions, "locate", lambda img: [])
+    confidence = 0.99
+    monkeypatch.setattr(captions, "read_lines", lambda *args: (label.split(), confidence))
+    reader.watch_score(9)
+    for t in (9.1667, 9.8333):
+        reader.step(image, t, None)
+        assert reader.shot_caption == expected
+        reader.step(image, t + 0.1, None)
+        assert reader.shot_caption is None
+    confidence = 0.78
+    reader.step(image, 10.5, None)
+    assert reader.shot_caption == "hold"
+    assert not reader.events and not reader.captures
+
+
+@pytest.mark.parametrize("other", ["ABC 1-0 DEF 27:45", "VAR", "판독 중", "PENALTY MISSED", "GOAL CONFIRMED"])
+def test_banner_cannot_override_board_conflict(monkeypatch, other):
+    image = np.zeros((180, 320, 3), np.uint8)
+    reader = captions.ScoreReader(engine=object())
+    monkeypatch.setattr(captions, "locate", lambda img: [])
+    monkeypatch.setattr(captions, "read_scorer", lambda *args: None)
+    monkeypatch.setattr(
+        captions, "read_lines", lambda engine, crop: (["PENALTY SAVED" if crop.shape[1] == 256 else other], 0.99)
+    )
+    reader.watch_score(9)
+    for t in (9.1667, 9.8333):
+        reader.step(image, t, (0, 125, 320, 165), pressure=1)
+        assert reader.shot_caption == "hold"
+    assert not reader.events and not reader.captures
+
+
+def test_weak_qualifier_cannot_be_dropped_to_make_a_positive_verdict():
+    box = [[0, 0], [40, 0], [40, 10], [0, 10]]
+    words = [(box, "PENALTY SAVED", 0.99), (box, "REPLAY", 0.52)]
+    lines, conf = captions.read_lines(lambda *args, **kwargs: (words, None), None)
+    reader = captions.ScoreReader()
+    reader.read_caption(lines, conf, "board", 1)
+    assert reader.shot_caption == "hold"

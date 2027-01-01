@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createCanvas } from '@napi-rs/canvas'
-import { empty, validate, sample, goalTrace } from '../web/match.mjs'
+import { empty, validate, sample, goalTrace, playerCSV, events, tally } from '../web/match.mjs'
 import { finishReader, finishAt } from '../web/finish.mjs'
 import { soccerReader } from '../web/commentary.mjs'
 import { drawPitch, watchPitch } from '../web/pitch.mjs'
@@ -154,4 +154,91 @@ test('작은 방송 화면의 클릭 위치는 리사이즈·탐색 후 재현�
   for (const f of r.frames) delete f.posts
   assert.equal(finishAt(r, ed, 13.3).end, undefined)
   assert.deepEqual(draw(13.3, 218), draw(13.3, 218, true))
+})
+
+test('MS-91 에버턴 9초 슈팅에 합성 자막을 순차 수신하고 저장본에서도 같은 시각에만 표시한다', () => {
+  for (const [kind, label] of [
+    ['miss', '페널티킥 실축'],
+    ['save', '선방'],
+    ['disallowed', '골 무효']
+  ]) {
+    const r = load(),
+      ed = empty(),
+      read = finishReader(),
+      describe = soccerReader()
+    const frames = r.frames.filter((f) => f.t <= 10.5)
+    r.frames = frames.filter((f) => f.t <= 9)
+    r.events = [r.events[0]]
+    const totals = tally(events(r, ed))
+    const players = playerCSV({ ...r, frames }, ed)
+    for (const f of frames.filter((f) => f.t > 9)) {
+      if ([9.1667, 9.8333, 10.5].includes(f.t)) f.shotCaption = kind
+      r.frames.push(f)
+      const active = f.t >= 9.8333
+      assert.equal(read(r, ed, f.t)?.kind, active ? kind : 'pending')
+      const call = describe(r, ed, f.t)
+      assert.equal(call.phase === label, active)
+      if (active) {
+        assert.equal(call.at, 9.8333)
+        assert.equal(call.source, '중계 자막')
+        assert.equal(watchPitch(c(), r, ed, 'real', { t: f.t }), label)
+      }
+    }
+    const saved = validate(JSON.parse(JSON.stringify({ ...r, edits: ed })))
+    assert.equal(read(saved, ed, 9.8333).kind, kind)
+    assert.equal(read(saved, ed, 9.833299).kind, 'pending')
+    assert.notEqual(describe(saved, ed, 9.833299).phase, label)
+    assert.deepEqual(tally(events(saved, ed)), totals)
+    assert.equal(playerCSV(saved, ed), players)
+  }
+})
+
+test('MS-91 자막 충돌, 장면 단절, 다른 동작, 수동 검토는 자동 결과보다 우선한다', () => {
+  const r = load(),
+    shot = r.events[0]
+  const frame = (t) => r.frames.find((f) => f.t === t)
+  frame(9.1667).shotCaption = frame(9.8333).shotCaption = 'save'
+  const get = (ed = empty(), t = 10) => finishAt(r, ed, t)?.kind
+  assert.equal(get(), 'save')
+  for (const patch of [
+    { state: 'close' },
+    { state: 'gap' },
+    { state: 'skip' },
+    { scene: 2 },
+    { map: false },
+    { broadcastWipe: true },
+    { shotCaption: 'miss' },
+    { shotCaption: 'hold' }
+  ]) {
+    const i = r.frames.indexOf(frame(9.5)),
+      old = r.frames[i]
+    r.frames[i] = { ...old, ...patch }
+    assert.notEqual(get(), 'save')
+    r.frames[i] = old
+  }
+  for (const t of [8, 9]) {
+    frame(t).shotCaption = 'save'
+    assert.notEqual(get(), 'save')
+    delete frame(t).shotCaption
+  }
+  const measured = frame(9).b
+  frame(9).b = []
+  assert.notEqual(get(), 'save')
+  frame(9).b = measured
+  frame(10).shotCaption = 'hold'
+  assert.notEqual(get(), 'save')
+  assert.equal(get(empty(), 9.9), 'save')
+  delete frame(10).shotCaption
+  for (const edit of [
+    { hidden: [shot.id] },
+    { skip: [[9.2, 9.3]] },
+    { balls: { 9.5: [0, 0] } },
+    { patches: [{ ...shot, reviewed: true }] },
+    { patches: [{ ...shot, id: 'other', t: 9.3, known: 9.5 }] },
+    { patches: [{ id: 'score', type: 'score', side: '?', source: 'manual', t: 9.3, score: [1, 0] }] }
+  ])
+    assert.notEqual(get({ ...empty(), ...edit }), 'save')
+  assert.equal(get({ ...empty(), patches: [{ ...shot, type: 'block', reviewed: true }] }), 'block')
+  r.events = []
+  assert.equal(get(), undefined)
 })

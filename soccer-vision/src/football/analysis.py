@@ -347,6 +347,8 @@ class Pipeline:
             frame["corner"] = self.camera.corner.coordinates()
         if self.read.step(img, t, band, pressure=self.pressure):
             frame.setdefault("limited", []).append("banner")
+        if self.read.shot_caption:
+            frame["shotCaption"] = self.read.shot_caption
         if self.read.latest_clock and t - self.read.latest_clock[0] < 4:
             frame["clockAt"], frame["clock"], frame["period"] = self.read.latest_clock
         for p in players:

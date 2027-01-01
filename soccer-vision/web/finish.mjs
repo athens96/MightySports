@@ -23,6 +23,45 @@ export function scoreFrame(record, at, t) {
   return next && next.t <= t && Math.round(next.t * 1000) / 1000 === at ? i + 1 : i
 }
 
+// Keep caption votes on their original frames. Resolving them at playback
+// keeps the event log, player totals and already streamed frames immutable.
+function captionFinish(r, ed, list, shot, start, index, t, base) {
+  if (shot.source !== 'motion' || shot.reviewed || shot.known == null || shot.scene == null) return
+  if (r.frames[start].t !== shot.t || shot.known <= shot.t) return
+  let measured = 0
+  let kind, first, at
+  for (let i = start; i <= index; i++) {
+    const q = r.frames[i]
+    if (!q.map || q.scene !== shot.scene) return
+    if (q.t <= shot.known && q.b?.[2] >= 0.2 && !['flow', 'manual'].includes(q.b[3])) measured++
+    if (!q.shotCaption) continue
+    if (q.t <= shot.known || !['miss', 'save', 'disallowed'].includes(q.shotCaption)) return
+    if (kind && kind !== q.shotCaption) return
+    kind = q.shotCaption
+    first ??= q.t
+    if (q.t - first >= 0.4) at ??= q.t
+  }
+  if (measured < 3 || at == null || at - shot.known > 2.2 || at - first > 1.5) return
+  const release = r.frames[frameIndex(r.frames, shot.known)]
+  if (release?.t !== shot.known || !release.b?.length || ['manual', 'flow'].includes(release.b[3])) return
+  // A graphic already visible before the shot cannot identify this attempt.
+  for (let i = start - 1; i >= 0 && shot.t - r.frames[i].t <= 2; i--) if (r.frames[i].shotCaption) return
+  if (ed.patches.some((p) => p.id === shot.id && known(p) <= t)) return
+  if (list.some((e) => e !== shot && known(e) >= shot.t && e.type !== 'note')) return
+  if (Object.keys(ed.balls || {}).some((s) => +s >= shot.t && +s <= t)) return
+  if (previousShot(r, ed, { t: at, side: shot.side }, list) !== shot) return
+  return {
+    ...base,
+    at,
+    age: t - at,
+    kind,
+    id: shot.id + '/' + kind,
+    label: kind === 'miss' ? '페널티킥 실축' : types[kind],
+    line: kind === 'miss' ? '페널티킥을 실축했습니다.' : calls[kind],
+    source: '중계 자막'
+  }
+}
+
 // A caption can arrive several seconds after the ball disappears. Animate
 // the result at confirmation, never extend the ball track to meet it.
 export function finishAt(r, ed, t, rows) {
@@ -85,6 +124,8 @@ export function finishAt(r, ed, t, rows) {
   if (e === correction || e.type === 'check' || (e === result && change?.conflict))
     return { ...base, kind: 'review', label: e === correction ? '점수 변경' : '점수 재확인' }
   if (e.type === 'shot') {
+    const confirmed = captionFinish(r, ed, list, e, start, index, t, base)
+    if (confirmed) return confirmed
     if (age > 2.2 || (e.source !== 'motion' && !trusted(e))) return
     return {
       ...base,
