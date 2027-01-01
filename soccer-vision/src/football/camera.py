@@ -6,6 +6,7 @@ import cv2 as cv
 import numpy as np
 
 from .captions import banner_box
+from .endview import end_view
 from .fieldlines import locate
 from .pitch import calibrate, project
 from .posts import Corner, align, find_goal, image_goal
@@ -54,6 +55,8 @@ def scattered_motion(delta):
 class Camera:
     def __init__(self):
         self.prev = None
+        self.end_time = -100
+        self.end_view = None
         self.matrix = None
         self.pose = None
         self.refined = -100
@@ -77,6 +80,8 @@ class Camera:
         now = cv.resize(gray, (640, round(height * scale)))
         old, self.prev = self.prev, now
         self.motion = np.eye(3)
+        if self.end_view is not None and (self.end_time != self.last_t or t - self.last_t > 0.4):
+            self.end_view = None
         elapsed, self.last_t = t - self.last_t, t
         if old is None:
             self.still = 0.0
@@ -130,6 +135,7 @@ class Camera:
         return cut
 
     def reset(self):
+        self.end_view = None
         self.matrix = None
         self.pose = None
         self.refined = -100
@@ -177,7 +183,8 @@ class Camera:
         if h <= 540 and self.penalty and self.posts is None:
             # A pan may show a single post for less than one normal field update.
             interval = min(interval, 0.30)
-        if t - self.checked >= interval - 1e-5:
+        measure = t - self.checked >= interval - 1e-5
+        if measure:
             score, key = net.landmarks(image)
             nominal = calibrate(score, key, image.shape)
             obs = nominal
@@ -261,4 +268,11 @@ class Camera:
         if t - self.measured > ttl:
             self.matrix = None
             self.pose = None
+        # Never feed an oblique ground map back into broadcast tracking or goal detection.
+        if self.matrix is not None or self.posts is not None or self.corner is not None or players is None:
+            self.end_view = None
+        elif self.end_view is not None or (measure and self.penalty):
+            self.end_time = t
+            self.end_view, fallback = end_view(image, players, self.end_view, self.motion, measure)
+            return fallback
         return self.matrix
