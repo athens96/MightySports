@@ -275,3 +275,69 @@ def test_fast_camera_relock_still_splits_on_graphics_zoom_and_long_gap():
     assert final.status == "play"
     assert final.scene != returned.scene
     assert final.step is None
+
+
+def _painted_backcourt():
+    _, pixel, pan = shot()
+    # Keep trackable texture even when all the paint is obscured.
+    background = (pan(0) * 0.7 - 80).astype(np.uint8)
+    frame = background.copy()
+
+    def line(a, b):
+        cv.line(
+            frame, tuple(np.int32(pixel(*a))), tuple(np.int32(pixel(*b))), (255,) * 3, 4
+        )
+
+    for y in (0, 1.37, 9.6, 10.97):
+        line((0, y), (10, y))
+    line((5.485, 5.485), (10, 5.485))
+    line((0, 0), (0, 10.97))
+    line((5.485, 1.37), (5.485, 9.6))
+    return frame, background
+
+
+def test_auto_pan_preserves_screen_detection_until_paint_returns():
+    from courts.session import Session
+
+    class Observations:
+        def predict(self, name, image):
+            if name == "rtmo":
+                return [Box("person", (90, 155, 132, 275), 0.96, "rtmo")]
+            return []
+
+    cfg = Settings.from_dict({"sport": "tennis", "autoCourt": True, "mode": "fast"})
+    session = Session(cfg, Observations())
+    frame, background = _painted_backcourt()
+    first = session.step(frame, 0)
+    assert first["reason"] == "auto-leftBack"
+    assert first["players"][0]["x"] < 0 and first["ball"] is None
+    brief = session.step(background, 0.04)
+    assert brief["scene"] == first["scene"] and brief["status"] == "play"
+    for t in (0.32, 0.64):
+        lost = session.step(background, t)
+        assert lost["status"] == "unmapped" and lost["scene"] != first["scene"]
+        person = lost["players"][0]
+        assert person["x"] is None and person["y"] is None
+        assert (person["u"], person["v"]) == pytest.approx((0.111, 0.4583))
+    recovered = session.step(frame, 0.96)
+    assert recovered["scene"] != lost["scene"]
+    assert recovered["players"][0]["x"] == pytest.approx(first["players"][0]["x"])
+
+
+@pytest.mark.parametrize("right", [False, True])
+def test_auto_pan_leaving_the_court_drops_mapping_immediately(monkeypatch, right):
+    from courts.pan import Lens
+
+    frame, _ = _painted_backcourt()
+    if right:
+        frame = cv.flip(frame, 1)
+    cam = CourtCamera(Settings.from_dict({"sport": "tennis", "autoCourt": True}))
+    first = cam.update(frame, 0)
+    assert first.reason == ("auto-rightBack" if right else "auto-leftBack")
+    # Simulate a reliable background match turning past the baseline, even
+    # with bright unrelated strokes in the new picture.
+    rotation = cv.Rodrigues(np.array([0.0, -1.1 if right else 1.1, 0.0]))[0]
+    monkeypatch.setattr(Lens, "align", lambda *args: rotation)
+    lost = cam.update(frame, 0.04)
+    assert lost.status == "unmapped" and lost.scene != first.scene
+    assert lost.plane is None and cam.side_cfg is None

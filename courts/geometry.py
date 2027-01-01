@@ -436,6 +436,36 @@ def _blank(frame, gray):
     )
 
 
+@lru_cache(maxsize=1)
+def _tennis_marks():
+    """Sample baselines, sidelines and service markings in court metres."""
+    lines = [((x, 0), (x, 10.97)) for x in (0, 23.77)]
+    lines += [((0, y), (23.77, y)) for y in (0, 1.37, 9.6, 10.97)]
+    lines += [((x, 1.37), (x, 9.6)) for x in (5.485, 18.285)]
+    lines.append(((5.485, 5.485), (18.285, 5.485)))
+    start, end = np.array(lines).transpose(1, 0, 2)
+    points = np.linspace(start, end, 32, axis=1).reshape(-1, 2)
+    return np.column_stack((points, np.ones(len(points))))
+
+
+def _side_support(plane, gray):
+    """Best fraction of a painted line still visible, or None off screen."""
+    h, w = gray.shape
+    rays = _tennis_marks() @ plane.matrix.T
+    front = rays[:, 2] > 0.01
+    uv = plane.lens.model.project(rays[front, :2] / rays[front, 2:])
+    x, y = np.rint(uv * w + (w / 2, h / 2)).astype(int).T
+    inside = (x >= 0) & (x < w) & (y >= 0) & (y < h)
+    if not inside.any():
+        return None
+    paint = cv.morphologyEx(gray, cv.MORPH_TOPHAT, np.ones((9, 9), np.uint8))
+    bright = (paint > 15) & (gray > 102)
+    near = cv.dilate(bright.astype(np.uint8), np.ones((13, 13), np.uint8))
+    hits = np.zeros(len(rays), bool)
+    hits[np.flatnonzero(front)[inside]] = near[y[inside], x[inside]]
+    return hits.reshape(-1, 32).mean(axis=1).max()
+
+
 class CourtCamera:
     """Hold a reference for relocking. Gaps invalidate continuity even after relock."""
 
@@ -448,6 +478,7 @@ class CourtCamera:
         self.warp = None
         self.size = None
         self.last_lock = -1.0
+        self.last_marks = -1.0
         self.pan = None
         self.side_cfg = None
         self.auto = AutoCourt(cfg.sport) if cfg.autoCourt else None
@@ -485,6 +516,7 @@ class CourtCamera:
         except ValueError:
             return False
         self.side_cfg = cfg
+        self.last_marks = t
         self.reference, self.last_lock = gray, t
         return True
 
@@ -493,7 +525,7 @@ class CourtCamera:
         self.side_cfg = self.pan = self.warp = None
 
     def reject_auto_fit(self):
-        """Keep the picture when a line fit disagrees with all detected feet."""
+        """Keep the picture when the court mapping loses support."""
         self._drop_auto()
         self.scene += 1
         return Shot("unmapped", self.scene, None, reason="anchors")
@@ -619,6 +651,15 @@ class CourtCamera:
                 if not transition:
                     shot = self._pan_view(gray, t, w, h, S, step, quality, spin, False)
                     if shot.plane is not None:
+                        # Background motion stays rigid even past the baseline.
+                        # Allow brief occlusion only while marks project in frame.
+                        support = _side_support(shot.plane, gray)
+                        if support is None:
+                            return self.reject_auto_fit()
+                        if support >= 0.25:
+                            self.last_marks = t
+                        elif t - self.last_marks > 0.25:
+                            return self.reject_auto_fit()
                         return shot
                 # A cut or an expired reference must be solved from new lines.
                 self._drop_auto()
