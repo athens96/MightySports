@@ -48,7 +48,19 @@ for (const [sport, dir, stageSelector] of desks) {
     const labels = selector => [...doc.querySelectorAll(selector)].map(button => button.textContent.trim())
     assert.deepEqual(labels('.top .results button'), ['전술 계획판', '경기 리포트', '결과 저장'])
     assert.deepEqual(labels('#coachBar [data-coach]').slice(0, 4), ['현재 전술', '작전 설계', '선수별 특징', '장면 리뷰'])
-    assert.deepEqual(labels('#reviewColumns .parkViews button'), ['2D', '3D', '근접'])
+    const views = doc.querySelector('#reviewColumns .parkViews')
+    assert.equal(views.getAttribute('role'), 'group')
+    assert.match(views.getAttribute('aria-label'), /시점$/)
+    assert.deepEqual(labels('#reviewColumns .parkViews button'), ['2D', '3D', '근접', '리얼 3D'])
+    const cameras = [...views.querySelectorAll('button')]
+    assert.deepEqual(cameras.map(button => button.id), ['flat', 'tilt', 'follow', 'real'])
+    const initial = sport === 'baseball' ? 'follow' : 'tilt'
+    for (const button of cameras) {
+      assert.equal(button.tabIndex, 0)
+      button.focus()
+      assert.equal(doc.activeElement, button)
+      assert.equal(button.getAttribute('aria-pressed'), String(button.id === initial))
+    }
     const player = doc.querySelector('#reviewColumns .player')
     const stage = player.querySelector(stageSelector)
     const watch = createWatch({ player, stage, doc, sport })

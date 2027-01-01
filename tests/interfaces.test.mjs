@@ -6,12 +6,13 @@ import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { bb, foot, web, read } from './fixtures.mjs'
 
-function screen(t, dir, width) {
+function screen(t, dir, width, studio = false) {
   const { window } = new JSDOM(read(dir, dir === web ? 'court.html' : 'index.html'))
   t.after(() => window.close())
   const doc = window.document
   const css = doc.createElement('style')
   css.textContent = read(dir, dir === web ? 'court.css' : 'style.css')
+  if (studio) css.textContent += '\n' + read(web, 'watch.css')
   doc.head.append(css)
   const declarations = Array.from(css.sheet.cssRules, (rule) => {
     if (rule.type === window.CSSRule.STYLE_RULE) return rule.cssText
@@ -138,6 +139,23 @@ for (const width of [1280, 880, 720, 390]) {
 }
 
 for (const width of [1280, 880, 720, 390]) {
+  test(`일반 화면의 시점 네 개는 한 줄로 같은 간격을 유지한다 (${width}px)`, (t) => {
+    for (const dir of [bb, foot, web]) {
+      const style = screen(t, dir, width, true)
+      const group = '#reviewColumns .parkViews'
+      assert.equal(style(group, 'display'), 'inline-flex')
+      assert.equal(style(group, 'width'), 'auto')
+      assert.equal(style(group, 'flex-wrap'), 'nowrap')
+      assert.equal(style(group, 'gap'), '2px')
+      for (const id of ['flat', 'tilt', 'follow', 'real']) {
+        const button = group + ' button#' + id
+        assert.equal(style(button, 'padding'), '0px10px')
+        assert.equal(style(button, 'min-width'), '40px')
+        assert.equal(style(button, 'height'), '28px')
+      }
+    }
+  })
+
   test('네 종목이 같은 순서로 시점, 계획, 선수, 리뷰와 리포트로 이어진다 (' + width + 'px)', (t) => {
     const base = screen(t, foot, width)
     for (const dir of [bb, web]) {
@@ -157,7 +175,7 @@ for (const width of [1280, 880, 720, 390]) {
       assert.deepEqual(labels('.top .results button'), ['전술 계획판', '경기 리포트', '결과 저장'])
       assert.deepEqual(labels('#coachBar [data-coach]'), ['현재 전술', '작전 설계', '선수별 특징', '장면 리뷰'])
       assert.deepEqual(labels('#coachBar .coachViews button'), ['전술도', '3D 경기장'])
-      assert.deepEqual(labels('#reviewColumns .parkViews button'), ['2D', '3D', '근접'])
+      assert.deepEqual(labels('#reviewColumns .parkViews button'), ['2D', '3D', '근접', '리얼 3D'])
       assert.deepEqual(labels('#reportNow, #reportAll'), ['현재 시각까지', '전체 기록'])
       assert.deepEqual(labels('#matchReport .reportSave button'), [
         '시간표 CSV',

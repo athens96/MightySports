@@ -2439,7 +2439,7 @@ dialog:has(.sv-watching) {overflow:hidden;}
   align-items:center;
   justify-content:space-between;
   min-height:var(--sv-head);
-  flex-wrap:nowrap;
+  flex-wrap:wrap;
   padding:7px 13px 7px 16px;
   margin:0;
   gap:6px;
@@ -2455,6 +2455,9 @@ dialog:has(.sv-watching) {overflow:hidden;}
 .sv-studio #livePark .bar:first-child [data-layout] {white-space:nowrap;}
 .sv-studio #reviewColumns .parkViews {
   display:inline-flex;
+  width:auto;
+  flex-wrap:nowrap;
+  white-space:nowrap;
   flex:none;
   align-items:center;
   gap:2px;
