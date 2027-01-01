@@ -90,9 +90,13 @@ test('a running link plays the measured first-base shot, filters related field v
   assert.equal(get('simTime').value, '43233')
   assert.match(layout.textContent, /1루 확대/)
   assert.match(get('simParkField').getAttribute('aria-label'), /선수.*공 표시.*주루선 접근 추정/)
-  for (const v of ['infield', 'all', 'follow']) {
+  for (const v of ['infield', 'all', 'real', 'follow']) {
     park.querySelector('[data-viewpoint="' + v + '"]').click()
     assert.equal(layout.textContent.includes('1루 확대'), v === 'follow')
+    if (v === 'real') {
+      assert.match(get('simParkField').getAttribute('aria-label'), /^리얼 3D.*공 표시.*주루선 접근 추정/)
+      assert.equal(get('simTime').value, '43233')
+    }
   }
   cues.children[1].click()
   // Frame 1315 (43.833s at 30 fps) is where the lead foot overlaps

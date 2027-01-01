@@ -2,6 +2,7 @@ import {
   parkView,
   camera,
   paintPark,
+  paintRealPark,
   paintPlay,
   paintOccupancy,
   paintDiamond,
@@ -80,7 +81,7 @@ export function createPark(root, parkAt) {
   const selectView = parkView()
   let project,
     lines = true,
-    scene = empty,
+    current = empty,
     drag,
     lastCaption = '',
     view = root.querySelector('[data-viewpoint][aria-pressed="true"]')?.dataset.viewpoint || 'follow',
@@ -94,7 +95,6 @@ export function createPark(root, parkAt) {
   adjust?.(view, yaw, tilt, zoom)
   root.dataset.camera = view
   function render(frame, changed = false) {
-    const blank = !(frame.people.length || frame.ball.length)
     const caption = frame === empty ? undefined : parkAt?.(frame.ms)
     const text = caption ? '전광판  ' + caption.text : ''
     const same = text === lastCaption
@@ -103,22 +103,31 @@ export function createPark(root, parkAt) {
       ribbon.classList.toggle('occupied', Boolean(caption?.bases))
       lastCaption = text
     }
-    const wasBlank = !(scene.people.length || scene.ball.length)
-    scene = frame
+    const wasBlank = !(current.people.length || current.ball.length)
+    current = frame
     const flat = view === 'flat'
-    const { next, bag, detail, plate, outgoing } = selectView(frame, view, changed, yaw, tilt, zoom)
-    if (next !== project) {
-      project = next
-      const paintGround = flat ? paintDiamond : paintPark
-      paintGround(background.getContext('2d'), project)
-    } else if (same && blank && wasBlank) return
-    ctx.drawImage(background, 0, 0)
-    if (scheme) paintScheme(ctx, project, scheme)
-    if (alignment) paintFormation(ctx, project, alignment)
-    paintOccupancy(ctx, project, caption?.bases)
-    const names = actorNames(scene, () => caption?.names)
-    const draw = flat ? paintDiamondPlay : paintPlay
-    if (!blank) draw(ctx, project, scene, names, { lines })
+    const real = view === 'real'
+    const names = actorNames(frame, () => caption?.names)
+    const scene = real
+      ? paintRealPark(canvas, frame, { orbit: { yaw, tilt, zoom }, changed, lines, names, bases: caption?.bases })
+      : frame
+    const lens = real ? null : selectView(scene, view, changed, yaw, tilt, zoom)
+    if (lens) {
+      const blank = !(scene.people.length || scene.ball.length)
+      if (lens.next !== project) {
+        project = lens.next
+        const paintGround = flat ? paintDiamond : paintPark
+        paintGround(background.getContext('2d'), project)
+      } else if (same && blank && wasBlank) return
+      ctx.drawImage(background, 0, 0)
+      if (scheme) paintScheme(ctx, project, scheme)
+      if (alignment) paintFormation(ctx, project, alignment)
+      paintOccupancy(ctx, project, caption?.bases)
+      const draw = flat ? paintDiamondPlay : paintPlay
+      if (!blank) draw(ctx, project, scene, names, { lines })
+    }
+    const { bag, detail, plate } = lens ?? {}
+    const outgoing = scene.ball.at(-1)?.layout === 'contact'
     const placement = scene.ball.at(-1)?.layout ?? scene.people.find((p) => p.layout)?.layout
     const runner = scene.people.some((p) => p.fromBatter)
     const approaching = scene.people.some((p) => p.approaching)
@@ -165,7 +174,7 @@ export function createPark(root, parkAt) {
                             : ''
     if (layout.textContent !== name) layout.textContent = name
     const label =
-      (flat ? '2D 야구장 바닥 위치 · ' : '3D 야구장 추정 위치 · ') +
+      (flat ? '2D 야구장 바닥 위치 · ' : real ? '리얼 3D 야구장 추정 위치 · ' : '3D 야구장 추정 위치 · ') +
       (first ? '인물 ' : '선수 ') +
       scene.people.length +
       '명 · ' +
@@ -186,7 +195,7 @@ export function createPark(root, parkAt) {
     tilt = clamp(y, 25, 73)
     zoom = clamp(scale, 0.75, 1.8)
     adjust?.(view, yaw, tilt, zoom)
-    render(scene, true)
+    render(current, true)
   }
   for (const b of controls)
     b.onclick = () => {
@@ -194,7 +203,7 @@ export function createPark(root, parkAt) {
       view = b.dataset.viewpoint
       root.dataset.camera = view
       const flat = view === 'flat'
-      if (title) title.textContent = flat ? '2D 야구장' : '3D 야구장'
+      if (title) title.textContent = flat ? '2D 야구장' : view === 'real' ? '리얼 3D 야구장' : '3D 야구장'
       for (const button of controls)
         button.setAttribute(
           'aria-pressed',
@@ -238,11 +247,11 @@ export function createPark(root, parkAt) {
       if (scheme === kind && alignment === field) return
       scheme = kind
       alignment = field
-      render(scene, true)
+      render(current, true)
     },
     lines(show) {
       lines = show
-      render(scene, true)
+      render(current, true)
     }
   }
 }

@@ -63,7 +63,7 @@ h2 { font-size: 18px; letter-spacing: -.035em }
 .measuredView > b { display: flex; align-items: center; min-height: 50px }
 .park h2 { font-size: 17px }
 .park [data-layout] { margin-left: 4px; color: #9fdec6; font-size: 12px; font-weight: 550 }
-.parkViews { display: inline-flex; border-radius: 8px; padding: 2px; background: #ffffff12 }
+.parkViews { display: inline-flex; flex-wrap: wrap; max-width: 100%; border-radius: 8px; padding: 2px; background: #ffffff12 }
 .park button { background: transparent; border: 0; color: #c4dfd7; padding: 5px 11px; font-size: 12px; border-radius: 6px }
 .park button[aria-pressed=true] { background: #cff3e2; color: #07372f }
 .park button:not(:disabled):hover { background: #c5ecdd; color: #07372f }
@@ -71,6 +71,8 @@ h2 { font-size: 18px; letter-spacing: -.035em }
 .parkRibbon { display: block; align-self: stretch; padding: 7px 10px; min-height: 32px; background: #103e3e; color: #ddfff5; text-align: center; font: 650 12px/1.5 system-ui,sans-serif; font-variant-numeric: tabular-nums; white-space: pre-wrap; overflow-wrap: anywhere }
 .park { container-type: inline-size }
 @container (max-width: 367px) {
+  .parkViews { width: 100% }
+  .park .parkViews button { flex: 1 0 auto; padding-inline: 5px; white-space: nowrap }
   .parkRibbon { padding: 4px 8px; min-height: 44px; text-wrap: balance }
 }
 .parkRibbon.occupied::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; border: 2px solid #ffdf76; vertical-align: -1px }

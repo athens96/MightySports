@@ -125,7 +125,7 @@ export function createDugout({ analysis, inspect, example }) {
   function updateGuide() {
     const flat = canvas.dataset.camera === 'flat'
     const route = selected('coachArrows') && (tab === 'edit' ? get('planKind').value : currentPlan()?.kind)
-    const zoomed = ['follow', 'pitch'].includes(canvas.dataset.camera)
+    const zoomed = ['follow', 'pitch', 'real'].includes(canvas.dataset.camera)
     const ready = !zoomed && route && route !== 'stop'
     park?.scheme(ready ? route : null, ready ? (tab === 'edit' ? defense : currentPlan()?.field) : null)
     put(
@@ -142,7 +142,7 @@ export function createDugout({ analysis, inspect, example }) {
     press(get('coach3dMode'), !flat)
   }
   function camera(key) {
-    const value = key === 'tilt' ? 'all' : key === 'follow' ? 'follow' : 'flat'
+    const value = key === 'tilt' ? 'all' : ['follow', 'real'].includes(key) ? key : 'flat'
     canvas.querySelector('[data-viewpoint="' + value + '"]').click()
   }
   function pitchFrame() {

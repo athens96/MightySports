@@ -799,8 +799,12 @@ function watchLens(mode, scene, actors, side, relative, plate) {
 
 // Account for elevated balls and edge-of-frame runners. Quantise the
 // correction to avoid a small zoom on every sample of the same flight.
-function framedLens(mode, scene, actors, side, relative, plate) {
+function framedLens(mode, scene, actors, side, relative, plate, orbit) {
   const lens = watchLens(mode, scene, actors, side, relative, plate)
+  if (orbit) {
+    lens.angle += orbit.yaw * tau / 360
+    lens.elev *= orbit.tilt / 46
+  }
   const project = perspective(lens)
   let fit = 1
   for (const p of actors) {
@@ -813,6 +817,7 @@ function framedLens(mode, scene, actors, side, relative, plate) {
     )
   }
   if (fit < 1) lens.scale *= Math.max(0.1, Math.floor(fit * 10) / 10)
+  if (orbit) lens.scale *= orbit.zoom
   return lens
 }
 
@@ -940,7 +945,7 @@ function relativeBox(project, field, mode, local) {
   return best
 }
 
-function relativeWindow(c, project, field, local, mode, pointed) {
+function relativeWindow(c, project, field, local, mode, pointed, lines) {
   const box = relativeBox(project, field, mode, local)
   const { x, y, w, h } = box
   const points = [...local.people, ...local.ball]
@@ -983,7 +988,7 @@ function relativeWindow(c, project, field, local, mode, pointed) {
   c.stroke()
   c.restore()
   ringRole(c, view, local.people, pointed)
-  paintPlay(c, view, local, undefined, { watch: mode })
+  paintPlay(c, view, local, undefined, { watch: mode, lines })
   c.restore()
   return box
 }
@@ -1019,7 +1024,20 @@ export function watchParkAt(canvas, mode, reader, view, sequence) {
 }
 
 export function watchPark(canvas, mode, frame, pointed, options = {}) {
-  const scene = watchSample(frame)
+  return drawWatchPark(canvas, mode, frame, watchSample(frame), pointed, options)
+}
+
+// Share the spectator camera and visibility rules with the interactive park.
+// Return the visible sample so the accessibility label matches the drawing.
+export function paintRealPark(canvas, frame, options) {
+  // The normal panel stays open between shots. Draw an empty field with
+  // no inherited tracks, camera interpolation or suggested play.
+  const scene = watchSample(frame) ?? { ms: frame.ms, people: [], ball: [] }
+  drawWatchPark(canvas, 'real', frame, scene, null, options)
+  return scene
+}
+
+function drawWatchPark(canvas, mode, frame, scene, pointed, options) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
   if (!scene || !canvas.width || !canvas.height) {
@@ -1044,7 +1062,7 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
   const isLocal = (p) => p.layout === 'relative'
   const samples = [...scene.people, ...scene.ball.slice(-1)]
   const relative = samples.some(isLocal)
-  const uncalibrated = !flat && samples.every(isLocal)
+  const uncalibrated = !flat && relative && samples.every(isLocal)
   const mixed = !flat && relative && !uncalibrated
   const group = (local) => ({
     people: scene.people.filter((p) => isLocal(p) === local),
@@ -1056,6 +1074,7 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
   const smooth = !flat && (options.playing !== false || options.hold) && (options.smooth ?? scene.smooth)
   const elapsed = scene.ms - park.ms
   const continuing =
+    !options.changed &&
     smooth &&
     park.smooth &&
     park.playback?.source === options.playback?.source &&
@@ -1069,7 +1088,7 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
   // The hitter still uses the current observation for stance and motion.
   const side = uncalibrated ? 1 : reference?.side ?? 0
   const plate = !flat && atPlate(actors)
-  const lens = flat ? null : framedLens(mode, field, actors, side, uncalibrated, plate)
+  const lens = flat ? null : framedLens(mode, field, actors, side, uncalibrated, plate, options.orbit)
   const sameLens = (other) => other && Object.keys(lens).every((k) => lens[k] === other[k])
   // During a hold the observed framing can differ from the retained target.
   const move = continuing && side === park.side && (elapsed > 0 || sameLens(park.request))
@@ -1105,6 +1124,7 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
     playback: options.playback
   })
   ctx.drawImage(park.floor, 0, 0)
+  if (!relative && options.bases) paintOccupancy(ctx, next, options.bases)
   let tactics
   if (!flat && !relative && typeof options.drawTactics === 'function') {
     const ground = (x, z) => (Number.isFinite(x) && Number.isFinite(z) ? next(x, 0, z).slice(0, 2) : null)
@@ -1126,9 +1146,9 @@ export function watchPark(canvas, mode, frame, pointed, options = {}) {
     }
     const role = roles[pointed?.role]
     const focus = mixed && role && scene.people.filter(role).length !== 1 ? null : pointed
-    const inset = mixed && relativeWindow(ctx, next, field, group(true), mode, focus)
+    const inset = mixed && relativeWindow(ctx, next, field, group(true), mode, focus, options.lines)
     ringRole(ctx, next, field.people, focus)
-    paintPlay(ctx, next, field, undefined, { watch: mode, inset, tactics })
+    paintPlay(ctx, next, field, options.names, { watch: mode, inset, tactics, lines: options.lines })
   }
   const basis = relative ? '상대 위치 추정' : '선수·심판'
   return [basis + ' ' + scene.people.length + '명', scene.ball.length ? '공 표시' : '공 미확인'].join(' · ')

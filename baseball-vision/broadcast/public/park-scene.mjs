@@ -703,7 +703,9 @@ export function replayScene(events, ms, { smooth = false } = {}) {
     const boundary = e.shotStart ?? (e.kind === 'inplay' && e.signals?.includes('cutToField') ? e.ms : 0)
     if (boundary <= ms) start = Math.max(start, boundary)
   }
-  const observed = events.filter((e) => e.startMs >= start && e.startMs <= ms)
+  // A discarded detection can still mark a camera cut. Keep the boundary,
+  // but don't reconstruct its player, ball or plate-side evidence.
+  const observed = events.filter((e) => e.review !== 'reject' && e.startMs >= start && e.startMs <= ms)
   const visible = observed.filter((e) => motionEnd(e) + 450 >= ms)
   // In the same plate view all runners share the direction and scale of
   // the shot. A subsequent pan or cut uses its own frame of reference.
@@ -718,14 +720,13 @@ export function replayScene(events, ms, { smooth = false } = {}) {
   const plateSide = (e, points, at = smooth ? ms : undefined) => {
     if (at == null) return
     const pitch =
-      e.related != null && events.find((a) => a.id === e.related && a.startMs >= start && a.startMs <= at)
+      e.related != null && observed.find((a) => a.id === e.related && a.startMs <= at)
     const source = pitch || e
     const earlier =
       source.id != null &&
-      events.find(
+      observed.find(
         (q) =>
           q.related === source.id &&
-          q.startMs >= start &&
           q.startMs <= at &&
           roleOf(q) === 'batter' &&
           q.player.length

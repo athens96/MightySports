@@ -1846,7 +1846,7 @@ if (window.parent !== window && params.get('studio') === '1') {
       if (!['new', 'screen'].includes(view)) {
         const at = Number.isFinite(t) ? Math.round(t * 1000) : undefined
         if (coach) desk.open({ at, camera, tab, team })
-        else if (['flat', 'tilt', 'follow'].includes(camera)) {
+        else if (['flat', 'tilt', 'follow', 'real'].includes(camera)) {
           const key = camera === 'tilt' ? 'all' : camera
           for (const box of ['livePark', 'simPark', 'collectPark'])
             get(box)
