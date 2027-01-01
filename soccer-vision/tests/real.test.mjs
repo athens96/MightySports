@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createCanvas } from '@napi-rs/canvas'
 import { JSDOM } from 'jsdom'
 import { empty } from '../web/match.mjs'
+import { fieldMotion } from '../web/motion.mjs'
 import { broadcastCamera } from '../web/real.mjs'
 import { drawPitch, watchPitch } from '../web/pitch.mjs'
 import { soccerReader } from '../web/commentary.mjs'
@@ -397,5 +398,85 @@ test('갑자기 먼 전술 지점이 들어와도 카메라는 서서히 이동�
     ])
     const [x, y] = camera(...ball)
     assert.ok(x >= 12 && x <= 330 && y >= 12 && y <= 210)
+  }
+})
+
+test('에버턴 6.45초부터 30fps로 긴 공과 추격 선수를 담고 공 소실·재관측에도 구도가 이어진다', () => {
+  const r = JSON.parse(readFileSync(new URL('../web/demo.json', import.meta.url)))
+  const e = empty(),
+    c = canvas()
+  let prior, start
+  for (let i = 0; i <= 120; i++) {
+    const t = 6.45 + i / 30
+    let project
+    watchPitch(c, r, e, 'real', {
+      t,
+      receivedAt: t,
+      playing: true,
+      smooth: true,
+      drawTactics(ctx, p) {
+        project = p
+      }
+    })
+    const inside = (point) => {
+      const [x, y] = project(...point)
+      return x > 10 && x < 332 && y > 10 && y < 212
+    }
+    const motion = fieldMotion(r, e, t)
+    const visible = [...motion.bodies.values()].filter(
+      ({ brief, bridged, point }) =>
+        !brief && !bridged && point[2] !== 'ref' && inside(point.slice(7)) && inside([...point.slice(7), 1.9])
+    )
+    assert.ok(visible.length >= 2, t + 's')
+    if (motion.ball) assert.ok(inside(motion.ball.point), t + 's')
+    const { x, y, span } = project.framing
+    if (prior) {
+      assert.ok(Math.hypot(x - prior.x, y - prior.y) <= (prior.span * 0.85) / 30 + 1e-8)
+      assert.ok(Math.abs(Math.log(span / prior.span)) <= 0.9 / 30 + 1e-8)
+    } else start = x
+    prior = project.framing
+  }
+  assert.ok(prior.x > start + 12)
+})
+
+test('넓은 화면에서도 골키퍼와 추격자를 담고 한 프레임의 먼 오검출에 급회전하지 않는다', () => {
+  const players = [
+    [1, 'H', 'keeper', 0, 0, 0, 0, 101, 32],
+    [2, 'A', 'player', 0, 0, 0, 0, 80, 40],
+    [3, '?', 'ref', 0, 0, 0, 0, 91, 14]
+  ]
+  const aim = (ball, prior) => broadcastCamera(1280, 540, { ball, players }, prior?.framing, 1 / 30)
+  const first = aim([91, 14])
+  for (const q of [
+    [91, 14],
+    [101, 32],
+    [80, 40],
+    [80, 40, 1.9]
+  ]) {
+    const [x, y] = first(...q)
+    assert.ok(x > 40 && x < 1240 && y > 20 && y < 520)
+  }
+  let camera = first
+  for (const ball of [null, [6, 60], [91, 14]]) {
+    const prior = camera.framing
+    camera = aim(ball, camera)
+    const { x, y, span } = camera.framing
+    assert.ok(Math.hypot(x - prior.x, y - prior.y) <= (prior.span * 0.85) / 30 + 1e-8)
+    assert.ok(Math.abs(Math.log(span / prior.span)) <= 0.9 / 30 + 1e-8)
+  }
+  for (let i = 0; i < 60; i++) camera = aim([80, 40], camera)
+  assert.ok(camera.framing.span < first.framing.span * 0.8)
+})
+
+test('초속 30m로 멀어지는 공을 따라 줌을 넓히며 마지막 추격자도 놓치지 않는다', () => {
+  const players = [20, 21, 22].map((x) => [x, 'A', 'player', 0, 0, 0, 0, x, 34])
+  let camera
+  for (let i = 0; i <= 60; i++) {
+    const ball = [20 + i, 34]
+    camera = broadcastCamera(342, 222, { players, ball }, camera?.framing, 1 / 30)
+    for (const q of [ball, [22, 34]]) {
+      const [x, y] = camera(...q)
+      assert.ok(x >= 12 && x <= 330 && y >= 12 && y <= 210, i + 'f ' + q)
+    }
   }
 })

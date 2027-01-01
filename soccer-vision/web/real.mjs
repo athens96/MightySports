@@ -48,6 +48,26 @@ export function broadcastCamera(w, h, { ball, players, pointed, owner, liveFeed 
     if (target) anchors.push(target)
     if (setup) anchors.push((retained || current).slice(7))
   }
+  // A loose ball can be farther from play than half a close-up. Frame
+  // the chase using current tracks only, including the keeper near goal.
+  const action = ball ?? (goal != null ? [goal, 34] : null)
+  let separation
+  if (action && rows.length) {
+    const distance = (p) => Math.hypot(p[7] - action[0], p[8] - action[1])
+    const nearest = rows.sort((a, b) => distance(a) - distance(b))
+    const keeper = nearest.find(
+      (p) => p[2] === 'keeper' && distance(p) < 25 && Math.min(p[7], 105 - p[7]) < 17 && Math.abs(p[8] - 34) < 16
+    )
+    const radius = distance(nearest[0])
+    if (ball) separation = radius
+    if (radius > 9 || keeper || goal != null) {
+      const chase = nearest.filter((p) => p[2] !== 'keeper' && distance(p) <= Math.max(22, radius + 8))
+      anchors = [...(anchors ?? []), action, ...chase.slice(0, 3).map((p) => p.slice(7))]
+      if (keeper || !chase.length) anchors.push((keeper ?? nearest[0]).slice(7))
+    }
+  }
+  // Convert the vertical margin to field depth for wider viewports.
+  const depthInset = Math.min(0.46, (0.38 * h) / (0.475 * w))
   if (anchors) {
     const xs = anchors.map((a) => a[0]),
       ys = anchors.map((a) => a[1])
@@ -62,8 +82,21 @@ export function broadcastCamera(w, h, { ball, players, pointed, owner, liveFeed 
     for (const [u, v] of anchors) {
       const right = (u - x) * Math.cos(yaw) + (v - y) * Math.sin(yaw)
       const depth = (v - y) * Math.cos(yaw) - (u - x) * Math.sin(yaw)
-      span = Math.max(span, (Math.max(Math.abs(right) / 0.4, Math.abs(depth) / 0.46) * 84) / (84 - 0.88 * depth))
+      span = Math.max(span, (Math.max(Math.abs(right) / 0.4, Math.abs(depth) / depthInset) * 84) / (84 - 0.88 * depth))
     }
+  }
+  // Compensate for zoom lag as the ball runs away from the nearest player.
+  // Ignore discontinuous detections and changes of shot.
+  if (separation > 6 && previous?.separation != null && dt > 0) {
+    const speed = (separation - previous.separation) / dt
+    if (speed > 0 && speed <= 38) span = Math.max(span, (separation + speed * 0.4) / 0.8)
+  }
+  // Hold the lens through a brief loss without drawing a stale ball.
+  const gap = ball ? 0 : (previous?.gap ?? Infinity) + dt
+  if (!target && !anchors && gap < 0.46) {
+    x = previous.x
+    y = previous.y
+    span = previous.span
   }
   const travel = previous ? previous.span * 0.85 * dt : 0
   if (previous) {
@@ -83,7 +116,7 @@ export function broadcastCamera(w, h, { ball, players, pointed, owner, liveFeed 
       dy = ball[1] - y
     const side = dx * Math.cos(yaw) + dy * Math.sin(yaw)
     const depth = dy * Math.cos(yaw) - dx * Math.sin(yaw)
-    const limit = Math.max(Math.abs(side) / 0.41, Math.abs(depth) / 0.47) / span + (0.88 * depth) / 84
+    const limit = Math.max(Math.abs(side) / 0.41, Math.abs(depth) / (depthInset + 0.01)) / span + (0.88 * depth) / 84
     if (limit <= 1) break
     x = ball[0] - dx / limit
     y = ball[1] - dy / limit
@@ -93,7 +126,8 @@ export function broadcastCamera(w, h, { ball, players, pointed, owner, liveFeed 
   // if the next frames confirm the new location. Continuous kicks retain
   // the usual inset. Use the same jump threshold as the ball track.
   let catchingUp = false
-  if (ball && liveFeed?.growing && previous?.liveFeed === liveFeed) {
+  const live = liveFeed?.growing && previous?.liveFeed === liveFeed
+  if (ball && previous && (live || rows.some((p) => p !== key))) {
     const last = previous.ball
     if (previous.catchingUp || !last || Math.hypot(ball[0] - last[0], ball[1] - last[1]) > 0.68 + 38 * dt) {
       const distance = Math.hypot(x - previous.x, y - previous.y)
@@ -124,8 +158,7 @@ export function broadcastCamera(w, h, { ball, players, pointed, owner, liveFeed 
     headings.set(id, angle)
     return angle
   }
-  project.framing = { x, y, span, headings, setup }
-  if (liveFeed) Object.assign(project.framing, { liveFeed, ball, catchingUp })
+  project.framing = { x, y, span, headings, setup, gap, separation, liveFeed, ball, catchingUp }
   return project
 }
 
