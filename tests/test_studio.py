@@ -211,6 +211,7 @@ def test_workspace_local_documents_and_import_graph(request_local, path):
     if path.startswith("/baseball/"):
         assert "/baseball/analysis-ui.mjs" in seen and "/baseball/live.mjs" in seen
         assert {
+            "/baseball/mound-motion.mjs",
             "/baseball/park-motion.mjs",
             "/baseball/park-pose.mjs",
             "/baseball/park-uniform.mjs",
@@ -262,6 +263,9 @@ def test_without_movies_serve_four_desks_and_their_records(request_local, tmp_pa
 def test_only_same_origin_application_files(request_local):
     for url in (
         "/baseball/../engine/ball.onnx",
+        "/baseball/engine/wide-mound.mjs",
+        "/baseball/wide-mound.mjs",
+        "/engine/wide-mound.mjs",
         "/studio/../studio.py",
         "/baseball/%2E%2E/out/",
         "/kbo/games/../../data.json",

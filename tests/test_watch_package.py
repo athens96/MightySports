@@ -8,13 +8,15 @@ import pytest
 
 import package
 
-
 WATCH_MODULES = {
+    "soccer-vision/src/football/endview.py",
     "soccer-vision/web/finish.mjs",
     "web/court-result.mjs",
     "web/watch-plays.mjs",
     "web/court-poses.mjs",
     "web/court-tennis-display.mjs",
+    "baseball-vision/broadcast/engine/wide-mound.mjs",
+    "baseball-vision/broadcast/public/mound-motion.mjs",
     "baseball-vision/broadcast/public/park-pose.mjs",
     "baseball-vision/broadcast/public/park-uniform.mjs",
 }
