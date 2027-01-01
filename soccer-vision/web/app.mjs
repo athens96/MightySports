@@ -433,7 +433,14 @@ function loadMovie(url, file = null) {
   }
   sizeVideo()
 }
+let videoFitFrame = null
+let fittedWidth, fittedHeight
+function cancelVideoFit() {
+  if (videoFitFrame !== null) cancelAnimationFrame(videoFitFrame)
+  videoFitFrame = null
+}
 function sizeVideo() {
+  cancelVideoFit()
   if (!record) return
   fitVideo(directScreen())
   paint(true)
@@ -448,8 +455,13 @@ function fitVideo(direct) {
   const maxHeight = $('player').classList.contains('sv-watching') || document.fullscreenElement ? $('monitor').clientHeight : innerHeight * 0.65
   const width = Math.min($('monitor').clientWidth, maxHeight * aspect)
   if (width <= 0) return
+  const height = width / aspect
+  if (width === fittedWidth && height === fittedHeight) return
   el.style.width = width + 'px'
-  el.style.height = width / aspect + 'px'
+  el.style.height = height + 'px'
+  fittedWidth = width
+  fittedHeight = height
+  return true
 }
 video.addEventListener('loadedmetadata', () => {
   if (movie && record) {
@@ -466,7 +478,14 @@ video.addEventListener('error', () => {
 })
 window.addEventListener('resize', sizeVideo)
 if (window.ResizeObserver) {
-  new ResizeObserver(sizeVideo).observe($('monitor'))
+  // Fitting the image can change the observed monitor's own height.
+  new ResizeObserver(() => {
+    if (!record || videoFitFrame !== null) return
+    videoFitFrame = requestAnimationFrame(() => {
+      videoFitFrame = null
+      if (record && fitVideo(directScreen())) paint(true)
+    })
+  }).observe($('monitor'))
   new ResizeObserver(() => {
     if (record && !watch.active) paint(true)
   }).observe($('pitch'))
@@ -2854,6 +2873,7 @@ function endShare() {
   show('liveFrame', false)
 }
 window.addEventListener('pagehide', () => {
+  cancelVideoFit()
   pendingShare?.release()
   if (sharing?.alive && job?.id === sharing.id) {
     const address = sharing.url + 'stop'

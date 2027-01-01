@@ -15,7 +15,7 @@ const js = await build({
   platform: 'browser'
 })
 const source = js.outputFiles[0].text
-const render = async (custom = null, api = null, hash = '') => {
+const render = async (custom = null, api = null, hash = '', setup = null) => {
   const dom = new JSDOM(read('index.html'), {
     url: (api ? 'https://pitchlog.test/' : 'file:///MightySports-Soccer.html') + hash,
     runScripts: 'outside-only',
@@ -81,6 +81,7 @@ const render = async (custom = null, api = null, hash = '') => {
     win.URL.revokeObjectURL = () => {}
   }
   if (win.location.search === '?studio=1') Object.defineProperty(win, 'parent', { value: {} })
+  setup?.(win)
   win.eval(source)
   await new Promise((resolve) => setTimeout(resolve, 0))
   const $ = (id) => win.document.getElementById(id)
@@ -97,6 +98,66 @@ const render = async (custom = null, api = null, hash = '') => {
   assert.ok(!$('notice').textContent, $('notice').textContent)
   return { dom, win, $, click, event, submit, done, draws }
 }
+
+test('영상 영역 변경은 다음 프레임에 한 번만 맞추고 창 변경은 즉시 반영한다', async (t) => {
+  let notify
+  const { win, $, event, draws, done } = await render(null, null, '#demo?t=9.16', (win) => {
+    win.ResizeObserver = class {
+      constructor(callback) {
+        this.observe = (el) => {
+          if (el.id === 'monitor') notify = () => callback([{ target: el }], this)
+        }
+      }
+    }
+  })
+  t.after(done)
+  const frames = new Map()
+  let id = 0
+  win.requestAnimationFrame = (fn) => {
+    frames.set(++id, fn)
+    return id
+  }
+  win.cancelAnimationFrame = (key) => frames.delete(key)
+  const flush = () => {
+    const pending = [...frames.values()]
+    frames.clear()
+    for (const fn of pending) fn()
+  }
+  const image = $('image').style
+  let width = 700
+  Object.defineProperty($('monitor'), 'clientWidth', { get: () => width })
+  notify()
+  width = 663
+  notify()
+  assert.equal(image.width, '800px')
+  assert.equal(frames.size, 1)
+  flush()
+  assert.equal(image.width, '663px')
+  assert.equal(Math.round(parseFloat(image.height)), 373)
+
+  // A height notification caused by fitting the image must settle without repainting.
+  const painted = draws.length
+  notify()
+  flush()
+  assert.equal(draws.length, painted)
+  assert.equal(frames.size, 0)
+
+  width = 600
+  notify()
+  win.dispatchEvent(event('resize'))
+  assert.equal(image.width, '600px')
+  assert.equal(frames.size, 0)
+
+  $('player').classList.add('sv-watching')
+  Object.defineProperty($('monitor'), 'clientHeight', { value: 270 })
+  notify()
+  flush()
+  assert.equal(image.width, '480px')
+  assert.equal(image.height, '270px')
+  notify()
+  win.dispatchEvent(event('pagehide'))
+  assert.equal(frames.size, 0)
+})
 
 test('offline studio paints two views, replays collection and filters the real game', async () => {
   const { $, click, event, done, draws } = await render()
