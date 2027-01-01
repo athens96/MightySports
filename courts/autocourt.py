@@ -20,12 +20,15 @@ class Fit:
     kind: str
 
 
-def _family(segments, weights, span, horizontal):
+_MIN_RISE = 0.38
+
+
+def _family(segments, weights, span, horizontal, cap, min_rise=_MIN_RISE):
     # Slope/intercept of y(x) or x(y). Join fragments split by players and
     # ignore parallel duplicates on the opposite edge of a painted stripe.
     x, y, u, v = (segments if horizontal else segments[:, [1, 0, 3, 2]]).T
     dx, dy = u - x, v - y
-    keep = np.abs(dx) > np.abs(dy) * (2.65 if horizontal else 0.38)
+    keep = np.abs(dx) > np.abs(dy) * (2.65 if horizontal else min_rise)
     if not keep.any():
         return np.zeros((0, 5))
     x, y, u, v = x[keep], y[keep], u[keep], v[keep]
@@ -52,7 +55,6 @@ def _family(segments, weights, span, horizontal):
         output.append((slope[i], value[i], lower, upper, votes))
     if not output:
         return np.zeros((0, 5))
-    cap = 22 if horizontal else 20
     return np.array(sorted(output, key=lambda row: -row[-1])[:cap])
 
 
@@ -70,9 +72,18 @@ def _segments(img, sport):
     good = length >= max(12, w * 0.028)
     if good.sum() < 4:
         return None
-    horizontal, vertical = (
-        _family(seg[good], length[good], w, a) for a in [True, False]
-    )
+    seg, length = seg[good], length[good]
+    # In basketball the far lane edge competes with many longer sidelines,
+    # hoardings and overlays. Keep a bounded reserve for these short strokes.
+    horizontal = _family(seg, length, w, True, 32 if sport == "basketball" else 22)
+    vertical = _family(seg, length, w, False, 20)
+    # In oblique views a baseline can be as shallow as a sideline. Keep
+    # both interpretations without displacing the regular verticals.
+    if sport == "basketball":
+        rise, run = np.abs(seg[:, 1] - seg[:, 3]), np.abs(seg[:, 0] - seg[:, 2])
+        oblique = rise <= _MIN_RISE * run
+        extra = _family(seg[oblique], length[oblique], w, False, 6, min_rise=0.22)
+        vertical = np.concatenate((vertical, extra))
     if min(len(horizontal), len(vertical)) < 2:
         return None
     return horizontal, vertical
@@ -452,6 +463,9 @@ def _baseline(lines, w, h, lane):
     # towards one horizon. Intersect a baseline with two of those lines
     # and try plausible horizons, in case a player hides the free-throw line.
     hs, vs = lines
+    # Shallow lines may belong to both families. Only use those in
+    # four-edge proposals, never to infer a missing free-throw line.
+    vs = vs[np.abs(vs[:, 0]) < 1 / _MIN_RISE]
     vs = vs[(np.abs(vs[:, 0]) > 0.52) & (vs[:, 4] > 0.117 * w) & (vs[:, 3] > 0.44 * h)][
         :3
     ]
@@ -527,8 +541,15 @@ def _paint(q, field, lines):
             & (near > 0.52 * w)
             & (near < 2.9 * w)
             & (near > far * 0.97)
+            & (near < far * 3.0)
         )
-        valid &= (height.min(axis=1) > 0.32 * h) & (height.max(axis=1) < 1.9 * h)
+        # A foreshortened baseline still needs a long horizontal span.
+        # Reject extreme perspective that stretches a logo into a lane.
+        shallow = height.min(axis=1) <= 0.32 * h
+        baseline_run = np.abs(x[:, 0] - x[:, 3])
+        oblique = baseline_run * _MIN_RISE >= height[:, 1]
+        valid &= (height.min(axis=1) > 0.20 * h) & (height.max(axis=1) < 1.9 * h)
+        valid &= ~shallow | (baseline_run > 0.36 * w)
         valid &= (y[:, :2].min(axis=1) > 0.06 * h) & (y[:, :2].max(axis=1) < 0.66 * h)
         valid &= (y[:, 2:].min(axis=1) > 0.56 * h) & (
             np.abs(y[:, 1] - y[:, 0]) < 0.27 * h
@@ -557,6 +578,22 @@ def _paint(q, field, lines):
                 & (arc.max(axis=1) > 0.4)
                 & (circle > 0.32)
             )
+            # Require extra evidence from independent curves in shallow views.
+            ok &= ~(shallow | oblique)[valid] | (
+                (key > 0.54)
+                & (three > 0.35)
+                & (circle > 0.48)
+                & (
+                    (support[:, 8:10].min(axis=1) > 0.32)
+                    | (support[:, :4].min(axis=1) > 0.425)
+                )
+            )
+            # Other sports' rectangles can mimic a narrow lane. Verify a
+            # sideline and either the restricted area or two arc sections.
+            if lane < 4:
+                ok &= (support[:, 6:8].max(axis=1) > 0.3) & (
+                    (support[:, 9] > 0.32) | ((arc > 0.32).sum(axis=1) >= 2)
+                )
             score[~ok] = 0
             i = int(np.argmax(score))
             if score[i] < 0.535 or best and score[i] <= best.quality:

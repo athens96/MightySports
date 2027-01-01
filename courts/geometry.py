@@ -459,7 +459,18 @@ class CourtCamera:
         if any(p is None for p in corners):
             return False
         points = np.array(corners) / gray.shape[::-1]
-        if not ((points >= 0) & (points <= 1)).all():
+        # A short crop can hide the near baseline corner. Require the other
+        # three intersections and strong line evidence including the T.
+        cropped = (points[:, 0] < 0) | (points[:, 0] > 1)
+        if not ((points[:, 1] >= 0) & (points[:, 1] <= 1)).all():
+            return False
+        if cropped.any() and (
+            fit.quality < 0.9
+            or cropped.sum() != 1
+            or not cropped[3 if fit.kind == "leftBack" else 2]
+            or points[:, 0].min() < -0.05
+            or points[:, 0].max() > 1.05
+        ):
             return False
         cfg = replace(cfg, anchors=tuple(map(tuple, points)))
         try:

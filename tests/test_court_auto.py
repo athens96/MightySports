@@ -334,3 +334,96 @@ def test_contradictory_auto_fit_does_not_hide_detected_players(monkeypatch):
     assert player["x"] is None and player["y"] is None
     assert player["u"] == pytest.approx(278 / 800, abs=0.001)
     assert s.camera.auto.fit is None
+
+
+@pytest.mark.parametrize("right", [False, True])
+def test_oblique_baseline_on_small_screen_keeps_the_correct_basket(right):
+    image, world, pixels = basketball()
+    # The baseline rises only one pixel for three pixels of horizontal run.
+    target = np.float32([(299, 118), (187, 141), (253, 179), (375, 143)])
+    frame = cv.warpPerspective(
+        image,
+        cv.getPerspectiveTransform(pixels, target),
+        (480, 270),
+        borderValue=(151, 195, 222),
+    )
+    if right:
+        world = [(28 - x, y) for x, y in world]
+    else:
+        frame = cv.flip(frame, 1)
+        target[:, 0] = 479 - target[:, 0]
+    shot = automatic("basketball").update(frame, 0)
+    verify(shot, world, target, 0.35)
+
+
+@pytest.mark.parametrize("right", [False, True])
+def test_only_a_short_crop_of_one_tennis_baseline_corner_is_supported(right):
+    image, world, pixels = sideline(right)
+
+    def crop(frame, amount):
+        return frame[:, :-amount] if right else frame[:, amount:]
+
+    if not right:
+        pixels[:, 0] -= 180
+    camera = automatic("tennis")
+    first = camera.update(crop(image, 180), 0)
+    verify(first, world, pixels, 0.4)
+    assert first.plane.lens is not None
+    # Seek past the reference. The missing T cannot be filled from history.
+    lost = camera.update(crop(sideline(right, False)[0], 180), 4)
+    assert lost.scene != first.scene and lost.plane is None
+    assert camera.update(crop(image, 225), 8).plane is None
+
+
+def broadcast_frame(name, second):
+    import os
+
+    folder = os.getenv("COURT_QA_MEDIA")
+    if not folder:
+        pytest.skip("공개 중계 표본 폴더 COURT_QA_MEDIA 필요")
+    reader = cv.VideoCapture(str(Path(folder) / (name + ".webm")))
+    try:
+        assert reader.set(cv.CAP_PROP_POS_MSEC, 1000 * second)
+        ok, frame = reader.read()
+        assert ok
+        return frame
+    finally:
+        reader.release()
+
+
+def test_oblique_broadcast_seek_reidentifies_end_and_drops_crowd():
+    camera = automatic("basketball")
+    image = broadcast_frame("bb_3i890", 0)
+    first = camera.update(image, 0)
+    # Independently read paint intersections on a 480 x 270 preview.
+    verify(
+        first,
+        [(28, 5.05), (22.2, 5.05), (22.2, 9.95), (28, 9.95)],
+        np.array([(299, 118), (187, 141), (253, 179), (375, 143)])
+        * image.shape[1::-1]
+        / [480, 270],
+        0.55,
+    )
+    other = camera.update(broadcast_frame("bb_3i890", 12), 12)
+    assert other.scene != first.scene and other.reason == "auto-left"
+    crowd = camera.update(broadcast_frame("bb_4i600", 3), 12.1)
+    assert crowd.scene != other.scene and crowd.plane is None
+    # Multi-sport lines at this end can suggest a shifted narrow lane
+    # or even the opposite basket. None satisfies the independent probes.
+    for time in (5.6, 9.6, 11):
+        assert camera.update(broadcast_frame("bb_5i980", time), 20 + time).plane is None
+    # A second observation must not promote a displaced paint rectangle.
+    suspect = broadcast_frame("bb_8i720", 13)
+    assert camera.update(suspect, 33).plane is None
+    assert camera.update(suspect, 33.3).plane is None
+    assert camera.update(broadcast_frame("bb_6", 14), 35).reason == "auto-right"
+    assert camera.update(broadcast_frame("bb_6", 30), 35.1).plane is None
+
+
+def test_side_broadcast_seek_and_interview_have_independent_evidence():
+    camera = automatic("tennis")
+    for second in (7, 17):
+        shot = camera.update(broadcast_frame("tn_44", second), second)
+        assert shot.reason == "auto-leftBack" and shot.plane.lens is not None
+    for second, name in enumerate(("tt_1", "ten_6"), 18):
+        assert camera.update(broadcast_frame(name, 0), second).plane is None
