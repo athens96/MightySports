@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 import { createWatch } from '../web/watch.mjs'
 import { separate, fieldLimit } from '../web/watch-layout.mjs'
 
-function room(t, { sport = 'soccer', store, blocked = false, image } = {}) {
+const watchCSS = readFileSync(new URL('../web/watch.css', import.meta.url), 'utf8')
+
+function room(t, { sport = 'soccer', store, blocked = false, image, styled = false } = {}) {
   const dom = new JSDOM('<main><article><section></section></article></main>', {
     pretendToBeVisual: true,
     url: 'https://test.invalid'
@@ -12,6 +15,7 @@ function room(t, { sport = 'soccer', store, blocked = false, image } = {}) {
   const win = dom.window,
     doc = win.document
   t.after(() => win.close())
+  if (styled) doc.head.appendChild(doc.createElement('style')).textContent = watchCSS
   const $ = (id) => doc.getElementById('watch' + id)
   if (blocked)
     Object.defineProperty(win, 'localStorage', {
@@ -771,4 +775,102 @@ test('MS-80 · 축구 데모에서 필드 근거가 끊기고 다른 장면을 �
   assert.ok(!$('Map').hidden)
   assert.equal(lower.style.getPropertyValue('--sv-mini-font'), '1.15')
   assert.equal(lower.style.getPropertyValue('--sv-text-font'), '1.3')
+})
+
+test('MS-80 · 축구 리얼 3D에서 위치만 바꾸거나 끌어도 자동 배치의 지도 폭을 유지한다', async (t) => {
+  const { read, foot, moduleAt } = await import('./fixtures.mjs')
+  const record = JSON.parse(read(foot, 'demo.json'))
+  const reader = (await moduleAt(foot, 'commentary.mjs')).soccerReader()
+  const edits = (await moduleAt(foot, 'match.mjs')).empty()
+  const { $, win, doc, lower, area, watch, anchor, choose, adjust, pointer } = room(t, { styled: true })
+  area.width = 1376
+  area.height = 700
+  const step = () => watch.update(19.8, (at) => reader(record, edits, at, ''), { force: true, playing: true })
+  step()
+  $('Views').querySelector('[data-watch-view=real]').click()
+  assert.equal($('Mini').dataset.camera, 'real')
+  assert.ok(!$('Mini').hidden)
+  const pitch = () => parseFloat(lower.style.getPropertyValue('--sv-pitch'))
+  const width = () => win.getComputedStyle($('Mini')).width
+  assert.equal(pitch(), 303)
+  assert.match(width(), /--sv-pitch/)
+  $('LayoutQuick').click()
+  choose('text')
+  anchor(0, 0).click()
+  assert.match(width(), /--sv-pitch/)
+  assert.match(width(), /--sv-field-max/)
+  assert.equal(pitch(), 303)
+  choose('mini')
+  anchor(1, 0).click()
+  assert.equal(pitch(), 303)
+  adjust('Size', 135)
+  assert.equal(pitch(), 409)
+  $('LayoutReset').click()
+  $('LayoutDone').click()
+  const box = $('Mini').getBoundingClientRect()
+  pointer($('Mini'), 'down', box.left + 12, box.top + 12)
+  pointer(doc, 'move', 650, 200)
+  pointer(doc, 'up', 650, 200)
+  assert.ok(lower.classList.contains('sv-placed'))
+  assert.equal(pitch(), 303)
+  assert.match(width(), /--sv-pitch/)
+  area.width = 1200
+  step()
+  assert.equal(pitch(), 264)
+  $('Clean').click()
+  assert.ok($('Mini').hidden && $('Conversation').hidden)
+  assert.ok(!lower.classList.contains('sv-soccer-style'))
+  $('Clean').click()
+  step()
+  assert.equal(pitch(), 264)
+})
+
+test('MS-80 · 작은 축구 화면에서 최대 크기 해설과 작전의 스크롤을 키보드로 이용한다', (t) => {
+  for (const [width, height] of [[568, 320], [320, 568]]) {
+    const { $, area, doc, lower, win, choose, adjust, anchor } = room(t, { styled: true })
+    area.width = width - 40
+    area.height = height - 110
+    for (const el of [$('Conversation'), $('Mini')]) {
+      Object.defineProperties(el, { scrollHeight: { value: 560 }, clientHeight: { value: 150 } })
+    }
+    $('Layout').click()
+    for (const key of ['text', 'mini']) {
+      choose(key)
+      adjust('Size', 160)
+      adjust('Font', 150)
+    }
+    for (const fixed of [false, true]) {
+      if (fixed) anchor(1, 1).click()
+      for (const el of [$('Conversation'), $('Mini')]) {
+        assert.equal(el.tabIndex, 0)
+        el.focus()
+        assert.equal(doc.activeElement, el)
+        assert.equal(win.getComputedStyle(el).overflow, 'auto')
+      }
+      const pitch = parseFloat(lower.style.getPropertyValue('--sv-pitch'))
+      assert.ok(pitch > 0 && pitch <= area.width)
+      if (fixed) {
+        const limit = parseFloat(lower.style.getPropertyValue('--sv-pitch-height'))
+        assert.ok(limit > 0 && limit <= area.height)
+        if (width === 320) assert.ok(limit <= area.height - 140)
+      }
+    }
+  }
+})
+
+test('MS-80 · 야구·농구·테니스의 고정 지도에는 축구 폭 대신 기존 작전 공간 한도를 적용한다', (t) => {
+  for (const sport of ['baseball', 'basketball', 'tennis']) {
+    const { $, area, lower, choose, adjust, anchor, win } = room(t, { sport, styled: true })
+    area.width = 528
+    area.height = 210
+    $('Layout').click()
+    choose('mini')
+    anchor(1, 0).click()
+    adjust('Size', 160)
+    const width = win.getComputedStyle($('Mini')).width
+    assert.match(width, /--sv-field-max/)
+    assert.doesNotMatch(width, /--sv-pitch/)
+    assert.equal(lower.style.getPropertyValue('--sv-pitch'), '')
+    assert.equal(parseFloat(lower.style.getPropertyValue('--sv-field-max')), fieldLimit(528, 210, 54, true, 180))
+  }
 })

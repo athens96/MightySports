@@ -3315,6 +3315,10 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   border-color:#ffffff30;
   color:#e3f2ef;
 }
+#watchBroadcast .sv-soccer-style.sv-placed #watchMini {
+  width:min(var(--sv-pitch),var(--sv-field-max));
+  max-height:var(--sv-pitch-height,100%);
+}
 #watchBroadcast .sv-soccer-dock #watchMini {
   grid-area:1/2;
   justify-self:end;
@@ -3328,9 +3332,9 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   box-shadow:0 2px 10px #0003;
   border-radius:10px;
 }
-#watchBroadcast .sv-soccer-style #watchMini[tabindex],
+#watchBroadcast .sv-soccer-style :is(#watchMini,#watchConversation)[tabindex],
 #watchBroadcast #watchMini:has(.sv-play-panel[tabindex]) {touch-action:pan-y;}
-#watchBroadcast .sv-hud-bottom[data-editing] :is(#watchConversation,#watchMini,#watchWrapup) {touch-action:none;}
+#watchBroadcast .sv-hud-bottom[data-editing] :is(#watchConversation,#watchMini,#watchWrapup):not([tabindex]) {touch-action:none;}
 #watchLayoutPanel:has(input[type=range]:active) {background:#081b2499;}
 #watchBroadcast .sv-soccer-dock.sv-below-picture {padding-top:var(--sv-picture-space);}
 #watchBroadcast .sv-soccer-dock.sv-compact-pitch #watchMini {padding:3px;}
@@ -3343,6 +3347,7 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 #watchBroadcast .sv-soccer-dock.sv-stacked #watchConversation {grid-area:2/1;}
 #watchBroadcast .sv-soccer-dock.sv-stacked #watchMini {grid-area:1/1;}
 .sv-soccer-style #watchMap:not([hidden]) {display:flex;flex-direction:column;box-shadow:none;}
+.sv-soccer-style #watchMap > * {flex:none;}
 .sv-soccer-style #watchTactic {
   order:1;
   padding:5px 3px;

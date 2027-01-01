@@ -356,12 +356,12 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
   }
   // Reserve the same column through camera cuts, even with no field.
   // Use the actual space between the top tools and the transport.
-  function soccerDock(active) {
-    lower.classList.toggle('sv-soccer-dock', active)
+  function soccerDock(active, placed, inset) {
+    const docked = active && !placed
+    lower.classList.toggle('sv-soccer-style', active)
+    lower.classList.toggle('sv-soccer-dock', docked)
     let lift = 0
     if (active) {
-      const inset = upper.offsetTop + upper.offsetHeight + 6
-      setStyle(lower, '--sv-inset', inset + 'px')
       const width = lower.offsetWidth,
         height = lower.offsetHeight
       const narrow = width < 620
@@ -380,6 +380,8 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
         }
       }
       setStyle(lower, '--sv-picture-space', reserved + 'px')
+      // Compute the same pitch width for presets and drags, including the
+      // first render of a saved position. Only the grid moves the video.
       const room = height - reserved
       const stack = narrow && room >= 360
       const compact = reserved > 0 && room < 190
@@ -390,11 +392,11 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
           : Math.min(320, Math.max(128, width * 0.22), Math.max(108, height * 0.65), width * 0.38)
       const maxPitch = stack ? width : Math.max(108, width - 170 - gap)
       setStyle(lower, '--sv-pitch', Math.round(clamp(pitch * state.mini.size / 100, 108, maxPitch)) + 'px')
-      lower.classList.toggle('sv-stacked', stack)
-      lower.classList.toggle('sv-below-picture', reserved > 0)
-      lower.classList.toggle('sv-compact-pitch', compact)
+      lower.classList.toggle('sv-stacked', docked && stack)
+      lower.classList.toggle('sv-below-picture', docked && reserved > 0)
+      lower.classList.toggle('sv-compact-pitch', docked && compact)
     } else lower.classList.remove('sv-stacked', 'sv-below-picture', 'sv-compact-pitch')
-    if (picture) setStyle(picture, '--sv-picture-shift', lift ? -lift + 'px' : '')
+    if (picture) setStyle(picture, '--sv-picture-shift', docked && lift ? -lift + 'px' : '')
   }
   function scrollTarget(el, active) {
     const scroll = active && !el.hidden && el.scrollHeight > el.clientHeight
@@ -423,9 +425,12 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
     const visible = available && !hidden()
     const placed = visible && (custom() || compact)
     if (!placed) suspend()
+    else if (!lower.classList.contains('sv-placed')) lower.classList.add('sv-placed')
+    const soccerStyle = soccer && visible && texts[1].hidden
+    const inset = upper.offsetTop + upper.offsetHeight + (soccerStyle ? 6 : compact ? 4 : 10)
+    if (placed || soccerStyle) setStyle(lower, '--sv-inset', inset + 'px')
     if (soccer) {
-      lower.classList.toggle('sv-soccer-style', visible && texts[1].hidden)
-      soccerDock(visible && !placed && texts[1].hidden)
+      soccerDock(soccerStyle, placed, inset)
       if (!placed) {
         scrollTarget(texts[0], visible)
         scrollTarget(mini, visible)
@@ -452,9 +457,6 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
       return false
     }
     const speech = textCard()
-    const inset = upper.offsetTop + upper.offsetHeight + (compact ? 4 : 10)
-    setStyle(lower, '--sv-inset', inset + 'px')
-    if (!lower.classList.contains('sv-placed')) lower.classList.add('sv-placed')
     const width = lower.offsetWidth,
       height = lower.offsetHeight
     if (!width || !height) return true
@@ -463,6 +465,12 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
     const stackRoom = observed ? playRoom + shortComment : minCommentHeight
     const maxField = fieldLimit(width, height, extras, !!speech || observed, stackRoom)
     setStyle(lower, '--sv-field-max', maxField + 'px')
+    if (soccerStyle) {
+      // A tall tactic may overflow the pitch. Keep room for commentary
+      // above it when the two cards cannot fit side by side.
+      const stack = speech && field && field.offsetWidth + 170 + gap > width
+      setStyle(lower, '--sv-pitch-height', (stack ? Math.max(1, height - minCommentHeight - gap) : height) + 'px')
+    }
     const fieldBox = position(field, state.mini.anchor || [1, 1], width, height)
     // When even a short replay would cross the top controls, share the
     // commentary column instead. Choose the column before measuring the
@@ -543,7 +551,7 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
     if (!el || el.hidden || !lower.contains(el)) return
     if (
       e.pointerType === 'touch' &&
-      !panelOpen() &&
+      (!panelOpen() || soccer) &&
       (el !== mini || mini.hasAttribute('tabindex')) &&
       el.scrollHeight > el.clientHeight &&
       !e.target.closest('.sv-kicker,.sv-row')
