@@ -471,3 +471,54 @@ def test_partial_tennis_backcourt_needs_an_alley_and_a_one_sided_t(view, mirror)
     verify(shot, world, pixels, 0.5)
     for missing in ("alley", "stem", "cross"):
         assert automatic("tennis").update(picture(missing), 0).plane is None
+
+
+def painted_lane(trapezoid, missing=None):
+    image = np.full((480, 800, 3), (115, 155, 182), np.uint8)
+    base, end, radius = (6, 3.6, 6.25) if trapezoid else (3.66, 3.66, 6.02)
+    matrix = np.array(
+        [[37.0, -48.0, 618.0], [-1.0, -1.7, 255.0], [-0.025, -0.043, 1.42]]
+    )
+    box = [
+        (0, 7.5 - base / 2),
+        (5.8, 7.5 - end / 2),
+        (5.8, 7.5 + end / 2),
+        (0, 7.5 + base / 2),
+    ]
+    pixels = cv.perspectiveTransform(np.float32([box]), matrix)[0]
+    paint = (84, 124, 151) if missing == "color" else (112, 65, 109)
+    cv.fillConvexPoly(image, np.round(pixels).astype(np.int32), paint)
+    for line in [[(0, 15), (0, 0), (14, 0)], box[1:3]]:
+        stroke(image, matrix, line, 2, (215, 220, 225))
+    for name, x, r in [("three", 1.575, radius), ("circle", 5.8, 1.8)]:
+        if missing != name:
+            arc = [
+                (x + r * np.cos(t), 7.5 + r * np.sin(t))
+                for t in np.linspace(-1.56, 1.56, 90)
+            ]
+            stroke(image, matrix, arc, 1, (215, 220, 225))
+    # Check the basket and wings as well as the fitted intersections.
+    probes = box + [(1.575, 7.5), (6, 12), (7, 3)]
+    return image, probes, cv.perspectiveTransform(np.float32([probes]), matrix)[0]
+
+
+@pytest.mark.parametrize("trapezoid", [False, True])
+@pytest.mark.parametrize("right", [False, True])
+def test_painted_lane_needs_confirmation_and_keeps_basket(trapezoid, right):
+    image, probes, pixels = painted_lane(trapezoid)
+    if right:
+        image = cv.flip(image, 1)
+        pixels[:, 0] = image.shape[1] - 1 - pixels[:, 0]
+        probes = [(28 - x, y) for x, y in probes]
+    camera = automatic("basketball")
+    assert camera.update(image, 0).plane is None
+    verify(camera.update(image, 0.3), probes, pixels, 0.45)
+    assert camera.update(cv.flip(image, 1), 0.6).plane is None
+
+
+@pytest.mark.parametrize("missing", ["three", "circle", "color"])
+def test_painted_lane_rejects_missing_evidence(missing):
+    image, _, _ = painted_lane(False, missing)
+    camera = automatic("basketball")
+    for t in (0, 0.3):
+        assert camera.update(image, t).plane is None

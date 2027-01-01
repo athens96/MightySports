@@ -822,6 +822,165 @@ def _basketball(q, field, lines):
     return _half(q[half], field)
 
 
+def _lane_intersections(hs, w, h, sign):
+    # In a low sideline view even the baseline and free throw line can
+    # be in the horizontal family. Keep the original families intact.
+    middle = hs[:, 0] * (hs[:, 2] + hs[:, 3]) / 2 + hs[:, 1]
+    hs = hs[(middle > 0.18 * h) & (middle < 0.76 * h)]
+    slope = hs[:, 0] * sign
+    base = hs[(slope < -0.14) & (hs[:, 4] > w * 0.20)][:5]
+    throw = hs[(slope < -0.18) & (hs[:, 4] > w * 0.065)][:10]
+    side = hs[(slope > 0.005) & (slope < 0.18) & (hs[:, 4] > w * 0.20)][:8]
+    lane = hs[(slope > -0.04) & (slope < 0.23) & (hs[:, 4] > w * 0.105)][:12]
+    i, j, k, edge = np.indices((len(base), len(throw), len(side), len(lane))).reshape(
+        4, -1
+    )
+    b, f, s, e = base[i], throw[j], side[k], lane[edge]
+
+    def cross(a, b):
+        x = (b[:, 1] - a[:, 1]) / (a[:, 0] - b[:, 0])
+        return x, a[:, 0] * x + a[:, 1]
+
+    x, y = cross(b, s)
+    u, v = cross(b, e)
+    r, t = cross(f, e)
+    span = (r - u) * sign
+    ok = (y > 0.21 * h) & (y < 0.60 * h) & (v - y > 0.085 * h) & (v - y < 0.28 * h)
+    ok &= (span > 0.21 * w) & (span < 0.65 * w) & ((u - w / 2) * sign < -0.12 * w)
+    ok &= (u > 0) & (u < w) & (r > 0) & (r < w) & (t < 0.85 * h)
+    ok &= (x > 0) & (x < w) & (x > s[:, 2] - 0.11 * w) & (x < s[:, 3] + 0.11 * w)
+    ok &= (u > b[:, 2] - 0.09 * w) & (u < b[:, 3] + 0.09 * w)
+    ok &= (r > f[:, 2] - 0.06 * w) & (r < f[:, 3] + 0.06 * w)
+    ok &= (np.minimum(u, r) < e[:, 3] - 0.06 * w) & (
+        np.maximum(u, r) > e[:, 2] + 0.06 * w
+    )
+    return np.stack([x, y, u, v, r, t], axis=1)[ok].reshape(-1, 3, 2)
+
+
+@lru_cache
+def _lane_template(base, width, radius):
+    marks = _key_marks(width, radius).copy()
+    for i in range(2):
+        marks[i] = _stripe((0, 7.5 + (i - 0.5) * base), (5.8, 7.5 + (i - 0.5) * width))
+    corners = [[0, 0, 1], [0, 7.5 + base / 2, 1], [5.8, 7.5 + width / 2, 1]]
+    return marks, np.linalg.inv(corners)
+
+
+def _paint_contrast(image, matrix, edges):
+    # Both long edges must separate the same paint from the floor.
+    # Medians tolerate players crossing the sampled strips.
+    offset = np.array([[[0, 0.45]], [[0, -0.45]]])
+    probes = np.stack((edges + offset, edges - offset))
+    x, y = np.rint(_project(matrix[None], probes)[0]).astype(int)
+    h, w = image.shape[:2]
+    if x.min() < 0 or x.max() >= w or y.min() < 0 or y.max() >= h:
+        return False
+    inside, outside = np.median(image[y, x].reshape(*probes.shape[:-1], 3), axis=2)
+    delta = inside - outside
+    # Remove neutral illumination changes, such as shadows.
+    delta -= delta.mean(axis=1, keepdims=True)
+    strength = np.linalg.norm(delta, axis=1)
+    return strength.min() > 16 and delta[0] @ delta[1] > 0.8 * strength.prod()
+
+
+def _low_lane(lines, field, image):
+    hs, vs = lines
+    vs = vs[(np.abs(vs[:, 0]) > 1.25) & (np.abs(vs[:, 0]) < 1 / _MIN_RISE)]
+    n, b, lo, hi, s = vs.T
+    x, y = n * lo + b, n * hi + b
+    hs = np.vstack(
+        (hs, np.column_stack((1 / n, -b / n, np.minimum(x, y), np.maximum(x, y), s)))
+    )
+    h, w = image.shape[:2]
+    best = None
+    for sign in (1, -1):
+        points = _lane_intersections(hs, w, h, sign)
+        if not len(points):
+            continue
+        # With an upright camera the depth at each intersection is
+        # inversely proportional to its distance below the horizon.
+        y = points[:, :, 1]
+        horizon = h * np.array(
+            [
+                -0.9,
+                -0.65,
+                -0.5,
+                -0.4,
+                -0.3,
+                -0.2,
+                -0.12,
+                -0.06,
+                0,
+                0.04,
+                0.08,
+                0.12,
+                0.16,
+            ]
+        )
+        depth = (y[:, None, 1:2] - horizon[:, None]) / (
+            y[:, None, :] - horizon[:, None]
+        )
+        anchors = np.concatenate((points, np.ones_like(points[:, :, :1])), axis=2)
+        anchors = (anchors[:, None] * depth[:, :, :, None]).reshape(-1, 3, 3)
+        # Narrow rectangular keys and the older trapezoidal key have
+        # different free throw corners and different three point arcs.
+        for layout in ((3.66, 3.66, 6.02), (6.0, 3.6, 6.25)):
+            marks, inverse = _lane_template(*layout)
+            ms = (inverse @ anchors).transpose(0, 2, 1)
+            x, y = _project(ms, [(0, 0), (14, 0), (14, 15), (0, 15)]).transpose(1, 0, 2)
+            far = sign * (x[:, 1] - x[:, 0])
+            near = sign * (x[:, 2] - x[:, 3])
+            valid = (
+                (far > 0.35 * w) & (far < 1.45 * w) & (near > far) & (near < 2.6 * w)
+            )
+            valid &= (y[:, 2:].min(axis=1) > 0.59 * h) & (
+                y[:, 2:].max(axis=1) < 1.65 * h
+            )
+            valid &= (np.abs(y[:, 1] - y[:, 0]) < 0.26 * h) & (
+                y[:, 2] - y[:, 1] > 0.18 * h
+            )
+            ms = ms[valid]
+            if not len(ms):
+                continue
+            support = _supports(ms, marks, field)
+            key = support[:, :4]
+            outside = support[:, 6:8].max(axis=1)
+            circle = support[:, 8]
+            arc = support[:, 10:]
+            ok = (key.min(axis=1) > 0.31) & (key.mean(axis=1) > 0.55) & (outside > 0.43)
+            ok &= (
+                (circle > 0.53)
+                & (arc.mean(axis=1) > 0.45)
+                & ((arc > 0.42).sum(axis=1) >= 2)
+            )
+            score = (
+                0.34 * key.mean(axis=1)
+                + 0.17 * outside
+                + 0.17 * circle
+                + 0.32 * arc.mean(axis=1)
+            )
+            # The tips of the two arcs nearly touch on narrow courts.
+            # Demand a separate wing, away from the free throw circle.
+            ok &= (score > 0.63) & (arc[:, [0, 2]].max(axis=1) > 0.55)
+            for i in np.argsort(-score * ok)[:8]:
+                if not ok[i]:
+                    break
+                if not _paint_contrast(image, ms[i], marks[:2]):
+                    continue
+                # Competing baskets or lane widths imply incompatible
+                # ground coordinates. Never choose between them by score.
+                if best is not None:
+                    return None
+                # Require a second agreeing observation before first lock.
+                best = Fit(
+                    ms[i] if sign == 1 else ms[i] @ _FLIP,
+                    0.59,
+                    "left" if sign == 1 else "right",
+                )
+                break
+    return best
+
+
 def detect(image, sport):
     """Locate court markings. Unreliable views return no plane."""
     h, w = image.shape[:2]
@@ -832,7 +991,7 @@ def detect(image, sport):
     field = _evidence(image, sport == "tennis")
     if sport == "tennis":
         return _tennis(q, field) or _tennis_side(lines, field, image)
-    fit = _basketball(q, field, lines)
+    fit = _basketball(q, field, lines) or _low_lane(lines, field, image)
     if fit:
         # A net, service boxes and singles alleys can mimic the lane.
         # Reject this explanation if both complete sets of tennis markings
