@@ -352,7 +352,7 @@ export function focusPoint(frame, selected) {
 const cameras = new WeakMap()
 function projection(canvas, r, ed, frame, t, w, h, opts, layer, focus, recent) {
   const old = cameras.get(canvas)
-  const key = [w, h, opts.tilt, opts.follow, opts.real, opts.fit, opts.yaw, opts.elevation, opts.zoomFactor].join('/')
+  const key = [w, h, opts.tilt, opts.follow, opts.real, opts.fit, opts.yaw, opts.elevation, opts.zoomFactor, !!opts.watchTilt].join('/')
   const dt = old ? t - old.t : 0
   const moving =
     opts.smooth &&
@@ -386,6 +386,20 @@ function projection(canvas, r, ed, frame, t, w, h, opts, layer, focus, recent) {
   const observed = opts.route?.length >= 2
   const routeAt = observed ? t : moving ? old.routeAt : -Infinity
   const route = observed ? opts.route : moving && t - routeAt < 0.46 ? old.route : null
+  const half = route ? null : opts.half
+  let previous = moving ? old.destination.framing : null
+  // A newly observed distant target may already be outside the old crop.
+  // In that case return to the field immediately instead of losing it
+  // while the spring catches up.
+  if (moving && old.cropped && !half && !route && opts.watchTilt) {
+    const outside = (x, y) => {
+      const [u] = old.visible(x, y)
+      return u < 10 || u > w - 10
+    }
+    const { b, p } = opts.watchTilt
+    if ((b.length === 6 && outside(b[4], b[5])) || p.some(q => q.length === 9 && outside(q[7], q[8])))
+      previous = null
+  }
   const destination =
     opts.real
       ? broadcastCamera(w, h, focus, moving ? old.destination.framing : null, dt, route)
@@ -393,11 +407,11 @@ function projection(canvas, r, ed, frame, t, w, h, opts, layer, focus, recent) {
       ? stadiumCamera(
           w,
           h,
-          opts.fit === false ? [] : route ?? layer?.highlights,
+          opts.fit === false ? [] : route ?? layer?.highlights ?? half ?? [],
           opts.yaw,
           opts.elevation,
           opts.zoomFactor,
-          moving ? old.destination.framing : null,
+          previous,
           dt
         )
       : transform(w, h, opts.tilt, focus)
@@ -421,6 +435,7 @@ function projection(canvas, r, ed, frame, t, w, h, opts, layer, focus, recent) {
     lock,
     routeAt,
     route,
+    cropped: !!half || (moving && old.cropped && !route && !destination.framing?.steady),
     destination,
     visible: blend ? camera : destination,
     start,
@@ -619,6 +634,46 @@ const watchRuns = new WeakMap()
 
 const watchFinishes = new WeakMap()
 
+// Keep both touchlines and leave room to run out of the box. Three votes
+// in four consecutive samples tolerate a single thin detection. A player
+// or ball beyond the buffer vetoes the crop even in a thin sample.
+const leftHalf = [[0, 0], [52.5, 68]]
+const rightHalf = [[52.5, 0], [105, 68]]
+function crowdedHalf(r, ed, t) {
+  const i = frameIndex(r.frames, t)
+  const current = r.frames[i]
+  let left = 0, right = 0, min = Infinity, max = -Infinity
+  for (let j = i; j >= 0 && j > i - 4; j--) {
+    const f = r.frames[j]
+    const end = j === i ? t : r.frames[j + 1].t
+    if (!f.map || f.state !== 'play' || f.broadcastWipe || f.scene !== current.scene ||
+        f.period !== current.period || f.calibrated !== current.calibrated ||
+        end - f.t > 1.38 / r.fps || motionBreak(ed, r.settings, f.t, end)) break
+    const { b, p } = reviewedFrame(f, ed)
+    if (b.length === 6 && b[3] !== 'air') {
+      min = Math.min(min, b[4])
+      max = Math.max(max, b[4])
+    }
+    let nearLeft = 0, nearRight = 0
+    for (const q of p) {
+      if (q.length !== 9) continue
+      const x = q[7], y = q[8]
+      min = Math.min(min, x)
+      max = Math.max(max, x)
+      // Penalty area plus the arc, excluding officials.
+      if (q[2] === 'ref' || Math.abs(y - 34) > 21) continue
+      if (x >= 0 && x <= 26) nearLeft++
+      if (x <= 105 && x >= 79) nearRight++
+    }
+    if (max > 45 && min < 60) break
+    if (nearLeft >= 6) left++
+    if (nearRight >= 6) right++
+    if (left >= 3 && max <= 45) return leftHalf
+    if (right >= 3 && min >= 60) return rightHalf
+  }
+  return null
+}
+
 // Fullscreen owns a second camera. Never drive the analysis camera or seek the video.
 export function watchPitch(canvas, record, edits, mode, {
   t, receivedAt, verified, checking, smooth, cue, pointed, drawTactics, replay, playing, reduced
@@ -679,6 +734,9 @@ export function watchPitch(canvas, record, edits, mode, {
     ball: true,
     pose: true,
     tilt: mode !== 'flat',
+    watchTilt: mode === 'tilt' ? current : null,
+    half: mode === 'tilt' && !cue?.board?.screen && !checking && !drawTactics?.anchors && view.mode === 'field'
+      ? crowdedHalf(record, ed, t) : null,
     follow: mode === 'follow',
     real: mode === 'real',
     route: live && (mode === 'tilt' || mode === 'real')
