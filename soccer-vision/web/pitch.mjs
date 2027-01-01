@@ -543,7 +543,7 @@ function screenBoard(ctx, w, h, r, ed, t, f, opts) {
 
 // A sparse picture can fail the two-team test for commentary and still
 // contain useful detections. Keep them in image space, without possession.
-function sparsePicture(record, ed, frame) {
+export function sparsePicture(record, ed, frame) {
   const { sampleWidth: w, sampleHeight: h } = record.info
   if (!(w >= 96 && h >= 96) || record.projection?.method === 'coordinates') return
   const k = 16 / w
@@ -563,7 +563,29 @@ function sparsePicture(record, ed, frame) {
   return { time: frame.t, screen: true, size: [16, h * k], aspect: w / h, players, ball }
 }
 
+// Only move a box observed at both ends of this exact interval. Keep the
+// ball and the history at their measured samples, with no inferred touches.
+function sparseMotion(record, ed, t, frame, board, until) {
+  const next = record.frames[frameIndex(record.frames, t) + 1]
+  if (!(t > frame.t && next?.t <= until && next.t > t)) return board
+  const target = sparsePicture(record, ed, next)
+  if (!target) return board
+  const dt = next.t - frame.t, u = (t - frame.t) / dt
+  const players = board.players.map(player => {
+    const { id } = player
+    if (id == null) return player
+    const a = frame.p.filter(p => p[0] === id), b = next.p.filter(p => p[0] === id)
+    const q = target.players.find(p => p.id === id)
+    if (!q || q.side !== player.side || a.length !== 1 || b.length !== 1 || a[0][2] !== b[0][2] ||
+        !compatibleBoxes(a[0], b[0], dt, record.info.sampleWidth)) return player
+    return { ...player, xy: player.xy.map((v, i) => v + (q.xy[i] - v) * u) }
+  })
+  return { ...board, players }
+}
+
 function sparseMap(canvas, record, ed, t, frame, cue) {
+  // Animation timestamps can round just below an exact observation.
+  if (cue?.sparseUntil && frame.t > t && frame.t - t < 1e-9) t = frame.t
   if (cue?.board || cue?.obscured || cue?.wait !== '경기장 기준점 부족' ||
       frame.scene !== cue.scene || frame.period !== cue.period || frame.t > t ||
       motionBreak(ed, record.settings, frame.t, t)) return null
@@ -585,7 +607,8 @@ function sparseMap(canvas, record, ed, t, frame, cue) {
   if (!ctx) return null
   ctx.save()
   ctx.setTransform(1,0,0,1,0,0)
-  drawWatchMap(canvas, {...cue,board}, {flow})
+  const shown = cue.sparseUntil > t ? sparseMotion(record, ed, t, frame, board, cue.sparseUntil) : board
+  drawWatchMap(canvas, {sport:cue.sport, sides:cue.sides, t, board:shown}, {flow})
   ctx.restore()
   if (canvas.dataset) canvas.dataset.imageSpace = 'true'
   return '화면 위치 · 2D · 거리 미측정'

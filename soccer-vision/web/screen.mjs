@@ -551,7 +551,7 @@ export function screenHealth() {
 
 // The commentary reader is stateful. Reading older samples on it would reset
 // the match token and interrupt the current call.
-export function liveMiniSamples(soccerReader, liveSoccerMap) {
+export function liveMiniSamples(soccerReader, liveSoccerMap, sparsePicture) {
   const read = soccerReader()
   return (record, edits, focus, from, to) => {
     const { frames, settings, fps } = record
@@ -570,6 +570,7 @@ export function liveMiniSamples(soccerReader, liveSoccerMap) {
     )
       return null
     const first = frames[start]
+    const sparse = !from.board && !to.board
     const samples = []
     for (let i = start; i <= end; i++) {
       const f = frames[i]
@@ -582,6 +583,26 @@ export function liveMiniSamples(soccerReader, liveSoccerMap) {
         (i > start && !(f.t > frames[i - 1].t && f.t - frames[i - 1].t <= 1.38 / fps))
       )
         return null
+      if (sparse) {
+        // Keep these observations private to the image-space renderer.
+        // A sparse picture is never evidence for the commentary board.
+        const cue = i === start ? from : i === end ? to : read(record, edits, f.t, focus)
+        if (
+          (i > start && f.t - frames[i - 1].t > 0.26) ||
+          f.map ||
+          cue.wait !== '경기장 기준점 부족' ||
+          cue.obscured ||
+          cue.gapped ||
+          cue.delayed ||
+          cue.leadIn ||
+          cue.scene !== f.scene ||
+          cue.period !== f.period ||
+          (cue.board && !cue.board.screen) ||
+          !sparsePicture(record, atPlayhead(edits, f.t), f)?.players.length
+        )
+          return null
+        continue
+      }
       if (i === start || i === end) continue
       const cue = read(record, edits, f.t, focus)
       const board = liveSoccerMap(record, atPlayhead(edits, f.t), f.t, cue)

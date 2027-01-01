@@ -53,7 +53,7 @@ import {
   reportStyle,
   resultHTML
 } from './match.mjs'
-import { interpolate, drawPitch, drawVideo, liveSoccerMap, watchPitch } from './pitch.mjs'
+import { interpolate, drawPitch, drawVideo, liveSoccerMap, sparsePicture, watchPitch } from './pitch.mjs'
 import { pitchView } from './motion.mjs'
 import { createTacticsBoard, createCoach } from './tactics-board.mjs'
 import { lens, modelName, touchLabel, poseCounts } from './pose.mjs'
@@ -465,7 +465,7 @@ video.addEventListener('error', () => {
 window.addEventListener('resize', sizeVideo)
 if (window.ResizeObserver) new ResizeObserver(sizeVideo).observe($('monitor'))
 let describeMatch = soccerReader()
-let miniSamples = liveMiniSamples(soccerReader, liveSoccerMap)
+let miniSamples = liveMiniSamples(soccerReader, liveSoccerMap, sparsePicture)
 const shareProgress=screenHealth()
 function liveHealth(){
   const current=sharing?.alive && !sharing.paused && follow && job?.started &&
@@ -2819,7 +2819,7 @@ show('shareScreen', !offline)
 on('shareScreen', () => shareScreen())
 function endShare() {
   if (sharing) {
-    miniSamples = liveMiniSamples(soccerReader, liveSoccerMap)
+    miniSamples = liveMiniSamples(soccerReader, liveSoccerMap, sparsePicture)
     sharing.video.removeEventListener('resize', sizeVideo)
     if (record) fitVideo(false)
     watch.audio.endLive()

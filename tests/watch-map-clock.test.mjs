@@ -940,26 +940,57 @@ test('MS-64 · 조작·가림·원본 변경·투구 대기는 장식보다 우�
   assert.ok(!pitch.get('MiniWait').hidden)
 })
 
-async function directSoccer(t, mode) {
+async function directSoccer(t, mode, sparse = false) {
   const { transitionDemo } = await moduleAt(foot, 'transition-demo.mjs')
   const { empty } = await moduleAt(foot, 'match.mjs')
   const { soccerReader } = await moduleAt(foot, 'commentary.mjs')
-  const { liveSoccerMap, watchPitch } = await moduleAt(foot, 'pitch.mjs')
+  const { liveSoccerMap, sparsePicture, watchPitch } = await moduleAt(foot, 'pitch.mjs')
   const { liveMiniSamples } = await moduleAt(foot, 'screen.mjs')
   const record = transitionDemo(),
     edits = empty(),
     read = soccerReader(),
-    samples = liveMiniSamples(soccerReader, liveSoccerMap)
+    samples = liveMiniSamples(soccerReader, liveSoccerMap, sparsePicture)
   record.info.source = 'screen'
   record.fps = 6
   record.events = []
   const frames = record.frames.slice(10, 35).map((f, i) => ({ ...f, t: i / 6 }))
+  if (sparse) {
+    delete record.projection
+    delete record.exercise
+    record.info.sampleWidth = 960
+    record.info.sampleHeight = 540
+    for (const [i, f] of frames.entries()) {
+      const x = 180 + (i % 2) * 30
+      Object.assign(f, {
+        map: false,
+        calibrated: false,
+        owner: 1,
+        p: [[1, 'H', 'player', x - 10, 120, x + 10, 180]],
+        b: i ? [] : [360, 300, 0.8, 'expert']
+      })
+    }
+  }
   record.frames = []
-  let shown,
+  let view,
+    circles,
+    shown,
     reads = 0
   const ui = mount(t, 'soccer', (canvas, mode, state) => {
     shown = state.t
-    return watchPitch(canvas, record, edits, mode, state)
+    if (!sparse) return watchPitch(canvas, record, edits, mode, state)
+    view = state
+    circles = []
+    const ctx = canvas.getContext('2d'),
+      arc = ctx.arc
+    ctx.arc = (x, y, ...args) => {
+      circles.push([x, y])
+      arc.call(ctx, x, y, ...args)
+    }
+    try {
+      return watchPitch(canvas, record, edits, mode, state)
+    } finally {
+      ctx.arc = arc
+    }
   })
   function send(index, options = {}) {
     record.frames.push(...frames.slice(record.frames.length, index + 1))
@@ -985,7 +1016,16 @@ async function directSoccer(t, mode) {
   }
   send(0)
   if (mode !== 'flat') ui.mode(mode)
-  return { ...ui, frames, edits, send, shown: () => shown, calls: () => reads }
+  return {
+    ...ui,
+    frames,
+    edits,
+    send,
+    view: () => view,
+    circles: () => circles,
+    shown: () => shown,
+    calls: () => reads
+  }
 }
 
 for (const mode of ['flat', 'tilt', 'follow', 'real']) {
@@ -1065,3 +1105,89 @@ for (const mode of ['flat', 'real']) {
     assert.equal(ui.pending.size, 0)
   })
 }
+
+for (const mode of ['tilt', 'flat']) {
+  test('MS-74 · ' + mode + ' 기준점 부족은 관측한 선수만 왕복하고 공과 해설을 추정하지 않는다', async (t) => {
+    const ui = await directSoccer(t, mode, true)
+    ui.tick(320)
+    ui.send(2)
+    const calls = ui.calls()
+    ui.tick(320 + 1000 / 12)
+    const { cue, pointed, drawTactics } = ui.view()
+    assert.equal(cue.wait, '경기장 기준점 부족')
+    assert.ok(!cue.board && !pointed && !drawTactics)
+    assert.match(ui.doc.getElementById('watchMapCaption').textContent, /화면 위치.*거리 미측정/)
+    assert.deepEqual(ui.circles(), [
+      [3.25, 3],
+      [6, 5]
+    ])
+    ui.tick(320 + 1000 / 6)
+    assert.deepEqual(ui.circles(), [[3.5, 3]])
+    ui.tick(570)
+    assert.deepEqual(ui.circles(), [[3.25, 3]])
+    assert.equal(ui.calls(), calls)
+    ui.send(2)
+    assert.deepEqual(ui.circles(), [[3.25, 3]])
+    ui.reduce()
+    ui.send(2)
+    assert.equal(ui.pending.size, 0)
+    assert.deepEqual(ui.circles(), [[3, 3]])
+  })
+}
+
+test('MS-74 · 화면 추적 불연속과 가려진 중간 표본은 이어 그리지 않는다', async (t) => {
+  const ui = await directSoccer(t, 'flat', true)
+  let i = 0
+  for (const patch of [{ scene: 2 }, { state: 'close' }, { map: true }, { p: [] }]) {
+    Object.assign(ui.frames[i + 1], patch)
+    i += 2
+    ui.tick(i * 170)
+    ui.send(i)
+    assert.equal(ui.pending.size, 0)
+    assert.equal(ui.shown(), i / 6)
+  }
+  for (const patch of [
+    [2, 'H', 'player', 200, 120, 220, 180],
+    [1, 'H', 'player', 700, 120, 720, 180],
+    [1, 'A', 'player', 200, 120, 220, 180],
+    [1, 'H', 'keeper', 200, 120, 220, 180]
+  ]) {
+    ui.frames[i + 1].p = [patch]
+    i += 2
+    ui.tick(i * 170)
+    ui.send(i)
+    ui.tick(i * 170 + 80)
+    assert.deepEqual(ui.circles(), [[3, 3]])
+  }
+  ui.edits.skip = [[2.7, 2.75]]
+  ui.tick(3060)
+  ui.send(18)
+  assert.equal(ui.pending.size, 0)
+  ui.tick(3400)
+  ui.send(20, { miniSamples: null })
+  assert.equal(ui.pending.size, 0)
+})
+
+test('MS-74 · 기준점 복귀와 재소실 시 이전 화면 예약을 취소한다', async (t) => {
+  const ui = await directSoccer(t, 'tilt', true)
+  ui.tick(320)
+  ui.send(2)
+  ui.tick(390)
+  assert.equal(ui.pending.size, 1)
+  const { transitionDemo } = await moduleAt(foot, 'transition-demo.mjs')
+  const field = transitionDemo().frames[10]
+  ui.frames[3] = { ...field, t: 0.5 }
+  ui.send(3)
+  assert.ok(ui.view().cue.board && !ui.view().cue.board.screen)
+  assert.equal(ui.pending.size, 0)
+  ui.tick(640)
+  ui.send(4)
+  assert.equal(ui.shown(), 4 / 6)
+  assert.equal(ui.pending.size, 0)
+  assert.equal(ui.view().cue.wait, '경기장 기준점 부족')
+  ui.tick(970)
+  ui.send(6)
+  assert.equal(ui.pending.size, 1)
+  await ui.watch.leave()
+  assert.equal(ui.pending.size, 0)
+})

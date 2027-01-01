@@ -989,6 +989,27 @@ export function watchScene(win,canvas,miniature,pointing) {
       if (last) reset()
       return draw(t)
     }
+    // Only the direct soccer feed can verify image-space samples without a
+    // commentary board. Keep the waiting cue and all annotations separate.
+    const sparse = smooth && view.samples && cue.sport==='soccer' && !cue.board &&
+      cue.wait==='경기장 기준점 부족' && cue.scene!=null && !cue.obscured && !cue.gapped &&
+      !cue.delayed && !cue.leadIn && cue.t===t
+    if (sparse) {
+      const same = last?.sparse && last.mode===mode && last.cue.scene===cue.scene &&
+        last.cue.period===cue.period && last.cue.matchToken===cue.matchToken && last.cue.revision===cue.revision
+      if (same && t===last.t) return last.sparse(displayed)
+      const delta = same && t>last.t && view.samples(last.cue,cue,view.focus) ? t-last.t : 0
+      const displayCue = delta ? {...cue,sparseUntil:t} : cue
+      const picture = time => {
+        displayed=time
+        return miniature(canvas,mode,{...view,t:time,receivedAt:t,pointed:null,drawTactics:null,
+          cue:displayCue})
+      }
+      last={cue,t,mode,sparse:picture}
+      const caption=clock.present(t,delta,f=>picture(t-delta*(1-f)),!!delta)
+      if (!caption) reset()
+      return caption
+    }
     // Baseball receives a separate delayed stream from LiveScene, including
     // new frames while the scoreboard clock stands still.
     if(!smooth || cue.sport==='baseball' || !cue.board || cue.obscured || cue.gapped || changed ||
