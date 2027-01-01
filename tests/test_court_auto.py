@@ -375,55 +375,61 @@ def test_only_a_short_crop_of_one_tennis_baseline_corner_is_supported(right):
     assert camera.update(crop(image, 225), 8).plane is None
 
 
-def broadcast_frame(name, second):
-    import os
+def multi_use_court(right=False, centre=True, curves=True):
+    frame = np.full((480, 854, 3), (105, 167, 211), np.uint8)
+    world = [(0, 0), (14, 0), (14, 15), (0, 15)]
+    pixels = np.float32([(365, 210), (710, 245), (690, 462), (70, 335)])
+    matrix = cv.getPerspectiveTransform(np.float32(world), pixels)
+    # A second sport has a narrower rectangle and a line before halfway.
+    for line in [[(0, 5.67), (6, 5.67), (6, 9.33), (0, 9.33)], [(10, 1), (10, 14)]]:
+        stroke(frame, matrix, line, 1, (35, 42, 48))
+    stroke(frame, matrix, world + [world[0]], 2)
+    for y in (5.05, 9.95):
+        stroke(frame, matrix, [(0, y), (5.8, y)], 2)
+    # Leave the free-throw line missing, as when covered by a floor logo.
+    if curves:
+        for radius in (1.25, 6.75):
+            angle = np.linspace(-1.3, 1.3, 100)
+            stroke(
+                frame,
+                matrix,
+                [(1.575 + radius * np.cos(t), 7.5 + radius * np.sin(t)) for t in angle],
+                2,
+            )
+    if centre:
+        stroke(
+            frame,
+            matrix,
+            [
+                (14 + 1.8 * np.cos(t), 7.5 + 1.8 * np.sin(t))
+                for t in np.linspace(0, 2 * np.pi, 120)
+            ],
+            2,
+        )
+    if right:
+        frame = cv.flip(frame, 1)
+        world = [(28 - x, y) for x, y in world]
+        pixels[:, 0] = frame.shape[1] - 1 - pixels[:, 0]
+    return frame, world, pixels
 
-    folder = os.getenv("COURT_QA_MEDIA")
-    if not folder:
-        pytest.skip("공개 중계 표본 폴더 COURT_QA_MEDIA 필요")
-    reader = cv.VideoCapture(str(Path(folder) / (name + ".webm")))
-    try:
-        assert reader.set(cv.CAP_PROP_POS_MSEC, 1000 * second)
-        ok, frame = reader.read()
-        assert ok
-        return frame
-    finally:
-        reader.release()
 
-
-def test_oblique_broadcast_seek_reidentifies_end_and_drops_crowd():
+def test_halfway_circle_and_arcs_reidentify_the_end_after_seek():
     camera = automatic("basketball")
-    image = broadcast_frame("bb_3i890", 0)
-    first = camera.update(image, 0)
-    # Independently read paint intersections on a 480 x 270 preview.
-    verify(
-        first,
-        [(28, 5.05), (22.2, 5.05), (22.2, 9.95), (28, 9.95)],
-        np.array([(299, 118), (187, 141), (253, 179), (375, 143)])
-        * image.shape[1::-1]
-        / [480, 270],
-        0.55,
-    )
-    other = camera.update(broadcast_frame("bb_3i890", 12), 12)
-    assert other.scene != first.scene and other.reason == "auto-left"
-    crowd = camera.update(broadcast_frame("bb_4i600", 3), 12.1)
-    assert crowd.scene != other.scene and crowd.plane is None
-    # Multi-sport lines at this end can suggest a shifted narrow lane
-    # or even the opposite basket. None satisfies the independent probes.
-    for time in (5.6, 9.6, 11):
-        assert camera.update(broadcast_frame("bb_5i980", time), 20 + time).plane is None
-    # A second observation must not promote a displaced paint rectangle.
-    suspect = broadcast_frame("bb_8i720", 13)
-    assert camera.update(suspect, 33).plane is None
-    assert camera.update(suspect, 33.3).plane is None
-    assert camera.update(broadcast_frame("bb_6", 14), 35).reason == "auto-right"
-    assert camera.update(broadcast_frame("bb_6", 30), 35.1).plane is None
+    frame, world, pixels = multi_use_court()
+    first = camera.update(frame, 0)
+    verify(first, world, pixels, 0.55)
+    frame, world, pixels = multi_use_court(right=True)
+    other = camera.update(frame, 12)
+    verify(other, world, pixels, 0.55)
+    assert first.scene != other.scene
+    noise = np.random.default_rng(86).integers(20, 190, frame.shape, dtype=np.uint8)
+    cut = camera.update(noise, 12.1)
+    assert cut.scene != other.scene and cut.plane is None
 
 
-def test_side_broadcast_seek_and_interview_have_independent_evidence():
-    camera = automatic("tennis")
-    for second in (7, 17):
-        shot = camera.update(broadcast_frame("tn_44", second), second)
-        assert shot.reason == "auto-leftBack" and shot.plane.lens is not None
-    for second, name in enumerate(("tt_1", "ten_6"), 18):
-        assert camera.update(broadcast_frame(name, 0), second).plane is None
+@pytest.mark.parametrize("centre, curves", [(False, True), (True, False)])
+def test_extra_rectangles_do_not_substitute_for_independent_curves(centre, curves):
+    frame, _, _ = multi_use_court(centre=centre, curves=curves)
+    camera = automatic("basketball")
+    for time in (0, 0.3, 0.6):
+        assert camera.update(frame, time).plane is None

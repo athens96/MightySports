@@ -608,6 +608,45 @@ def _paint(q, field, lines):
     return best
 
 
+@lru_cache
+def _half_marks():
+    return np.concatenate((_key_marks(4.9, 6.75), _full_marks()[4:6]))
+
+
+def _half(q, field):
+    """Use a visible halfway line when a logo or a player hides the free throw."""
+    if not len(q):
+        return None
+    # Both ends must be tested. The centre circle identifies which end is
+    # midcourt, while the paint and arcs independently identify the basket.
+    corners = np.concatenate((q, q[:, [1, 0, 3, 2]]))
+    ms = _matrices(corners, np.diag([1 / 14, 1 / 15, 1]))
+    support = _supports(ms, _half_marks(), field)
+    bounds = support[:, [4, 5, 6, 7, 13]]
+    lane = support[:, :2]
+    circle = support[:, 14]
+    three = support[:, 10:13].mean(axis=1)
+    valid = (
+        (bounds.min(axis=1) > 0.25)
+        & (bounds.mean(axis=1) > 0.55)
+        & (lane.min(axis=1) > 0.50)
+        & (circle > 0.50)
+        & (support[:, 8:10].max(axis=1) > 0.45)
+        & (three > 0.45)
+    )
+    score = support.mean(axis=1)
+    score[~valid] = 0
+    i = int(np.argmax(score))
+    # Competing strong explanations at opposite ends cannot establish
+    # which basket to show, even if one scores slightly higher.
+    left, right = (score >= 0.63).reshape(2, -1).any(axis=1)
+    if left == right:
+        return None
+    if right:
+        return Fit(ms[i] @ _FLIP, float(score[i]), "right")
+    return Fit(ms[i], float(score[i]), "left")
+
+
 def _basketball(q, field, lines):
     h, w = field.shape[-2:]
     far = q[:, 1, 0] - q[:, 0, 0]
@@ -631,7 +670,17 @@ def _basketball(q, field, lines):
         & (height < 0.48 * h)
     )
     key &= (far > height * 0.96) & (far < height * 4.55)
-    return _paint(q[key], field, lines)
+    fit = _paint(q[key], field, lines)
+    if fit:
+        return fit
+    half = (
+        (far > 0.30 * w)
+        & (near > 0.48 * w)
+        & (height > 0.25 * h)
+        & (q[:, :2, 1].mean(axis=1) < 0.60 * h)
+        & (q[:, 2:, 1].mean(axis=1) > 0.55 * h)
+    )
+    return _half(q[half], field)
 
 
 def detect(image, sport):
