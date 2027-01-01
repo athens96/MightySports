@@ -5,6 +5,7 @@ from __future__ import annotations
 import cv2 as cv
 import numpy as np
 
+from .captions import banner_box
 from .fieldlines import locate
 from .pitch import calibrate, project
 from .posts import Corner, align, find_goal, image_goal
@@ -18,6 +19,16 @@ def consistent(matrix, posts):
         np.max(np.abs(ground[:, 0] - side)) < 8
         and abs(ground[:, 1].mean() - 34) < 10
         and 3.9 < abs(ground[0, 1] - ground[1, 1]) < 11.3
+    )
+
+
+def same_goal(previous, measured):
+    base, height, side = previous
+    points, high, end = measured
+    return (
+        end == side
+        and 0.8 * height < high < 1.25 * height
+        and np.max(np.linalg.norm(points - base, axis=1)) < 0.4 * height
     )
 
 
@@ -76,7 +87,14 @@ class Camera:
             self.still = 0.0 if scattered_motion(delta) else self.still + elapsed
             return False
         self.still = 0.0
-        src = cv.goodFeaturesToTrack(old, 220, 0.01, 9, blockSize=5)
+        # Fixed scorer text can outvote the moving stands and goal during a pan.
+        mask = None
+        if self.posts is not None and self.pose is not None:
+            band = banner_box(image)
+            if band is not None:
+                mask = np.full_like(old, 255)
+                mask[round(band[1] * scale) - 5 : round(band[3] * scale) + 6] = 0
+        src = cv.goodFeaturesToTrack(old, 220, 0.01, 9, blockSize=5, mask=mask)
         motion = None
         n = 0
         if src is not None and len(src) >= 10:
@@ -121,6 +139,38 @@ class Camera:
         self.corner_time = -100
         self.checked = self.measured = self.post_time = -100
 
+    def _check_fallback(self, image, players, t, score, key, nominal, posts):
+        """Only challenge a goal-pinned fallback with fresh evidence from this shot."""
+        if (
+            self.pose is None
+            or self.matrix is None
+            or self.posts is None
+            or self.posts[2] != posts[2]
+            or self.corner is not None
+            or t - self.measured > 2.1
+            or t - self.post_time > 2.6
+            or players is None
+            or len(players) < 6
+            or score < 0.8
+        ):
+            return None
+        # Agreement at the posts alone can hide severe distortion further away.
+        feet = [p.foot for p in players]
+        tracked = project(self.matrix, feet)
+        delta = np.linalg.norm(project(align(nominal, posts), feet) - tracked, axis=1)
+        if not np.isfinite(delta).all() or np.median(delta) <= 4:
+            return None
+        retry = locate(image, players, (score, key), self.pose, self.matrix, goal=posts[2])
+        if retry is None:
+            return None
+        measured = find_goal(image, retry.matrix)
+        if measured is None or not same_goal(self.posts, measured):
+            return None
+        current = project(align(retry.matrix, measured), feet)
+        if np.percentile(np.linalg.norm(current - tracked, axis=1), 80) < 3:
+            return retry, measured
+        return None
+
     def register(self, net, image, t, players=None):
         h, w = image.shape[:2]
         interval = 0.55 if self.matrix is None or self.corner is not None else net.interval
@@ -144,6 +194,10 @@ class Camera:
             posts = find_goal(image, probe) if strength >= 0.4 else None
             if posts is not None and obs is None and consistent(probe, posts):
                 obs = probe
+                retry = self._check_fallback(image, players, t, score, key, obs, posts)
+                if retry is not None:
+                    estimate, posts = retry
+                    obs = estimate.matrix
             if posts is None and h <= 540 and self.penalty:
                 posts = image_goal(image, key)
                 if isinstance(posts, Corner):

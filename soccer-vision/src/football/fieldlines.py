@@ -275,7 +275,23 @@ def midfield(start, landmarks, small, boxes, people, ratio, size):
     return None
 
 
-def locate(image, players, observations=None, previous=None, matrix=None):
+def penalty_area(goal, pan, landmarks, small, boxes, people, ratio, size):
+    """Verify the goal line and perpendicular box edges outside player silhouettes."""
+    maps = paint(small, floodlit=True)
+    candidate = refine(pan, landmarks, maps, people, ratio, size, following=True)
+    if candidate is None:
+        return None
+    clean = (ridges(maps, boxes), *maps[1:])
+    wt, _, _, ids, _ = match(candidate[0], clean, 1.5)
+    votes = np.bincount(ids, wt, minlength=len(GROUPS))
+    offset = 0 if goal == 0 else 8
+    line, front, left, right = votes[offset : offset + 4]
+    if min(line, front) >= 6 and max(left, right) >= 3:
+        return candidate
+    return None
+
+
+def locate(image, players, observations=None, previous=None, matrix=None, *, goal=None):
     """Estimate a ground map from this frame. Only reuse a pose within one shot."""
     h, w = image.shape[:2]
     if w < 400 or not 0.38 < h / w < 0.85 or len(players) < 2:
@@ -300,13 +316,16 @@ def locate(image, players, observations=None, previous=None, matrix=None):
     resize = np.diag(np.r_[factor, 1])
     best = None
     try:
-        if tracking:
-            pan = follow(previous, matrix @ np.linalg.inv(resize), size)
-            if pan is not None:
-                best = refine(pan, landmarks, maps, people, ratio, size, True)
-                if best is None and observations is None:
-                    best = midfield(pan, None, small, boxes, people, ratio, size)
-        if landmarks is not None and (best is None or best[1] < 1.65):
+        pan = follow(previous, matrix @ np.linalg.inv(resize), size) if tracking else None
+        if goal is not None:
+            if pan is None or landmarks is None or people is None or key[8 if goal == 0 else 21, 2] < 0.75:
+                return None
+            best = penalty_area(goal, pan, landmarks, small, boxes, people, ratio, size)
+        elif pan is not None:
+            best = refine(pan, landmarks, maps, people, ratio, size, True)
+            if best is None and observations is None:
+                best = midfield(pan, None, small, boxes, people, ratio, size)
+        if goal is None and landmarks is not None and (best is None or best[1] < 1.65):
             start = fit(*landmarks, size)
             candidate = refine(start, landmarks, maps, people, ratio, size)
             if candidate and (best is None or candidate[1] > best[1]):
