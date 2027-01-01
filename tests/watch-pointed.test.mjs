@@ -11,6 +11,7 @@ import { build } from 'esbuild'
 import { IDBFactory } from 'fake-indexeddb'
 import { JSDOM } from 'jsdom'
 import { web, foot, bb, read, moduleAt, snapshot } from './fixtures.mjs'
+import { displayClock } from './offline-view.mjs'
 import { foot as soccerAssets } from '../tools/sources.mjs'
 import { createWatch } from '../web/watch.mjs'
 import { pointColor } from '../web/watch-map.mjs'
@@ -598,7 +599,7 @@ test('축구 기본 2D는 팀 구분 대기 한 장 동안 구도만 유지하�
   const record = json(foot, 'demo.json'),
     edits = empty(),
     reader = soccerReader()
-  const { $, watch } = mounted(t, 'soccer', {
+  const { $, watch, window } = mounted(t, 'soccer', {
     miniature: (canvas, mode, state) => watchPitch(canvas, record, edits, mode, state)
   })
   const canvas = $('watchCanvas'),
@@ -629,11 +630,19 @@ test('축구 기본 2D는 팀 구분 대기 한 장 동안 구도만 유지하�
     if (ctx.fillStyle === '#5c54b5' || ctx.fillStyle === '#fff267') players++
     fill()
   }
+  // Deliver 12 updates per second and let the radar animate between them.
+  // A synchronous loop otherwise measures CPU load and starves animation frames.
+  const clock = displayClock(window)
+  const updatesPerSecond = 12
+  const displayHz = 60
+  let now = 0
+  window.performance.now = () => now
   const frames = []
   let changes = 0,
     before
-  for (let i = 0; i < record.info.duration * 12; i++) {
-    const time = i / 12
+  for (let i = 0; i < record.info.duration * updatesPerSecond; i++) {
+    const time = i / updatesPerSecond
+    now = time * 1000
     const cue = reader(record, edits, time, '')
     ball = tail = grass = false
     players = 0
@@ -643,6 +652,11 @@ test('축구 기본 2D는 팀 구분 대기 한 장 동안 구도만 유지하�
       liveMap: (c) => liveSoccerMap(record, edits, time, c)
     })
     if (!watch.active) await watch.enter(false)
+    const initialZoom = zoom
+    for (let tick = 1; tick < displayHz / updatesPerSecond && clock.size(); tick++) {
+      now = time * 1000 + (tick * 1000) / displayHz
+      clock.frame(now)
+    }
     const mode = $('watchMap').hidden ? 'off' : canvas.hidden ? 'native' : zoom > 1.01 ? 'crop' : 'wide'
     if (before && mode !== before) changes++
     before = mode
@@ -650,6 +664,7 @@ test('축구 기본 2D는 팀 구분 대기 한 장 동안 구도만 유지하�
       frames.push({
         time,
         mode,
+        initialZoom,
         zoom,
         ball,
         tail,
@@ -665,6 +680,7 @@ test('축구 기본 2D는 팀 구분 대기 한 장 동안 구도만 유지하�
   assert.equal(frames.length, 18)
   assert.equal(frames.filter((f) => f.waiting).length, 3)
   for (const [i, f] of frames.entries()) {
+    assert.ok(f.initialZoom > 1.01, String(f.time))
     assert.equal(f.mode, 'crop', String(f.time))
     assert.equal(f.recent, f.waiting)
     assert.ok(f.grass && f.players > 0)
