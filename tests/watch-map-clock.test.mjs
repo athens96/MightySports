@@ -1553,3 +1553,45 @@ test('MS-78 · 진단 표시를 끄면 예약된 화면 좌표 보간도 즉시 
   assert.equal(ui.pending.size, 0)
   assert.ok($('Mini').hidden && $('Map').hidden && $('MiniWait').hidden)
 })
+
+test('MS-99 · 테니스 선수 한 명만 보이는 코트는 관중석을 지나면 선택한 시점으로 복귀한다', async t => {
+  const { frame, record, person } = await import('./court-helpers.mjs')
+  const player = person('B1', 18, 4)
+  const history = new CourtHistory(record([
+    frame(6.5, [player], null, null, { scene: 2 }),
+    frame(12.49, [{ ...player, x: null, y: null, u: .3, v: .6 }], null, null,
+      { scene: 3, status: 'unmapped', reason: 'anchors', align: 0 }),
+    frame(22.2, [player], null, null, { scene: 4 }),
+    frame(22.3, [], null, null, { scene: 4 })
+  ], 'tennis'))
+  let visual
+  const options = { playing: true, smooth: true, playback: true }
+  const ui = mount(t, 'tennis', (canvas, camera, state) => {
+    const settings = courtMiniOptions(history, state.t, visual, { ...options, camera })
+    if (!settings) return null
+    assert.equal(settings.view.frame.players.length, 1)
+    assert.equal(settings.view.frame.ball, null)
+    return '현재 선수 배치'
+  })
+  const get = id => ui.doc.getElementById('watch' + id)
+  function seek(time) {
+    visual = viewAt(history, time, options)
+    const cue = courtWatch(history, time, '')
+    if (time === 12.5) assert.ok(cue.board.screen)
+    else assert.ok(cue.courtMapped && cue.wait && !cue.soft && !cue.board)
+    ui.watch.update(time, () => cue, { ...options, courtFrame: visual.frame })
+    if (!ui.watch.active) ui.watch.enter(false)
+  }
+  for (const camera of ['tilt', 'real', 'follow']) {
+    seek(6.5)
+    ui.mode(camera)
+    assert.equal(get('Mini').dataset.rendering, camera)
+    seek(12.5)
+    assert.ok(get('Mini').hidden && get('Scene').hidden && get('Brief').hidden)
+    seek(22.2)
+    assert.ok(!get('Mini').hidden && !get('Scene').hidden && get('Speech').hidden)
+    assert.equal(get('Mini').dataset.rendering, camera)
+    seek(22.3)
+    assert.ok(get('Mini').hidden && get('Scene').hidden)
+  }
+})

@@ -3024,7 +3024,11 @@ export function createWatch({
     const soccerField = source?.options.soccerField
     const teamCheck = cue.soft && cue.wait === '팀 구분 확인 중'
     const court = courtSport(sport)
-    const hasCourt = cue.board && (!cue.wait || cue.soft || cue.board.screen) && !cue.obscured && !cue.gapped
+    // A mapped frame can still show a player when the commentator cannot
+    // identify the team. Let the camera verify that frame without a 2D board.
+    const mappedScene = court && cue.courtMapped && !cue.board && mini.camera !== 'flat'
+    const hasCourt = !cue.obscured && !cue.gapped &&
+      (mappedScene || (cue.board && (!cue.wait || cue.soft || cue.board.screen)))
     const canHold = cue.soft && !current?.board && !lastMap?.board?.screen
     const visible = enabled && (!court || !current || hasCourt || canHold || cue.reviewBreak) && (!fieldOnly || (
       soccerField !== false && !cue.board?.screen && !cue.obscured && !cue.gapped &&
@@ -3104,7 +3108,7 @@ export function createWatch({
     let sceneCaption =
       visible &&
       !suspended &&
-      (!court || (hasCourt && (!cue.board.screen || mode === 'follow'))) &&
+      (!court || (hasCourt && (!cue.board?.screen || mode === 'follow'))) &&
       !anchor &&
       !keepPitch &&
       miniature &&
@@ -3133,7 +3137,7 @@ export function createWatch({
     const cropped = !sceneCaption && mode === 'follow' && !!shownBoard?.screen
     const fallback = !sceneCaption && !cropped && mode !== 'flat'
     const showing = !!(sceneCaption || shownBoard)
-    mini.display(visible && (!fieldOnly || showing), showing, cue.wait, sceneCaption ? mode : '', cropped, placement.status,
+    mini.display(visible && (!(fieldOnly || mappedScene) || showing), showing, cue.wait, sceneCaption ? mode : '', cropped, placement.status,
       (emptyFrame || cue.tracked?.length) && parkSample)
     if (prior && !$('MiniWait').hidden) {
       const training = (sport === 'basketball' || sport === 'tennis') && cue.wait === '훈련 휴식' && cue.reviewBreak?.startsWith('rest/')
