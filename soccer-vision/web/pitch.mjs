@@ -694,6 +694,57 @@ export function watchPitch(canvas, record, edits, mode, {
   return finish?.label ?? (view.mode === 'recent' ? '직전 선수 위치' : '선수·공 위치 추정')
 }
 
+// A short run entirely behind the advertising boards can still have a stable
+// ID. Look for contact with play on either side of the current media time.
+function pitchAlpha(r, ed, t, frame, p, opts) {
+  const [id, , role, , , , , x, y] = p
+  const end = Math.max(-x, x - 105)
+  const side = Math.max(-y, y - 68)
+  if (Math.max(end, side) <= 1.5 || id === opts.selected || id === opts.pointed ||
+      id === frame.owner || role === 'keeper' || (role === 'ref' && Math.min(end, side) <= 0) ||
+      (end > 0 && end <= 2.5 && Math.abs(y - 34) <= 4.5)) return 1
+
+  const nearBall = (f, q) => f.b?.length === 6 && f.b[3] !== 'air' &&
+    Math.hypot(f.b[4] - q[7], f.b[5] - q[8]) <= 3
+  if (nearBall(frame, p)) return 1
+  const index = frameIndex(r.frames, t)
+  const dt = 1 / (r.fps || 10)
+  let alpha = 0
+  for (const direction of [-1, 1]) {
+    let last = p, seen = t, sightings = 0
+    for (let i = index; r.frames[i]; i += direction) {
+      const f = r.frames[i]
+      const age = Math.abs(f.t - t)
+      const gap = Math.abs(f.t - seen)
+      if (age > 1.6 || gap > Math.max(0.55, 1.2 * dt) || !f.map || f.state !== 'play' ||
+          f.scene !== frame.scene || f.period !== frame.period) break
+      if (i !== index) {
+        const prev = r.frames[i - direction].t
+        if (Math.abs(f.t - prev) > 1.38 * dt ||
+            motionBreak(ed, r.settings, Math.min(prev, f.t), Math.max(prev, f.t))) break
+      }
+      const q = f.p.find(row => row[0] === id && row.length === 9)
+      if (!q) continue
+      if (Math.hypot(last[7] - q[7], last[8] - q[8]) > 1.65 + 12 * gap ||
+          (last[1] !== q[1] && last[1] !== '?' && q[1] !== '?')) break
+      last = q
+      seen = f.t
+      // A runner can cover several metres along the touchline without
+      // crossing it, even while the ball is out of shot.
+      sightings++
+      if ((sightings >= 3 && Math.hypot(x - q[7], y - q[8]) >= 3) ||
+          f.owner === id || nearBall(f, q) || q[2] === 'keeper' ||
+          Math.max(-q[7], q[7] - 105, -q[8], q[8] - 68) <= 1.5) {
+        // Fade a departing track over the last 300 ms of support.
+        alpha = Math.max(alpha, Math.min(1, (1.6 - age) / 0.3))
+        if (alpha === 1) return 1
+        break
+      }
+    }
+  }
+  return alpha
+}
+
 export function drawPitch(canvas, r, ed, t, frame, opts) {
   const [ctx, w, h] = context(canvas, opts.viewport)
   if (!ctx || w < 10 || h < 10) return []
@@ -742,10 +793,22 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     : frame?.b?.length === 6 && frame.b[3] !== 'air'
       ? frame.b.slice(4, 6)
       : null
+  const opacity = new Map()
+  const rows = (motion ? Array.from(motion.bodies.values(), b => b.point) : frame?.p ?? [])
+    .filter(p => {
+      if (p.length !== 9) return false
+      if (!opts.tilt || !frame.map) return true
+      const alpha = pitchAlpha(r, ed, t, frame, p, opts)
+      if (alpha < 1) opacity.set(p[0], alpha)
+      return alpha > 0
+    })
   const focus = opts.real ? {
     liveFeed: opts.runs?.lens,
     ball: recent ? null : location,
-    players: motion ? [...motion.bodies.values()].filter(b => !b.brief && !b.bridged).map(b => b.point) : frame?.p ?? [],
+    players: rows.filter(p => {
+      const body = motion?.bodies.get(p[0])
+      return !body?.brief && !body?.bridged && !opacity.has(p[0])
+    }),
     pointed: opts.pointed ?? opts.selected,
     owner: frame?.owner
   } : follow()
@@ -786,14 +849,8 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     labels = [],
     obstacles = []
   const depth = (p) => project(p[7], p[8])[3] ?? p[8]
-  const points =
-    opts.people === false
-      ? []
-      : motion
-        ? Array.from(motion.bodies.values())
-            .filter((b) => !b.brief || b.point[0] === opts.selected || layer?.people?.includes(b.point[0]))
-            .map((b) => b.point)
-        : frame.p.filter((p) => p.length === 9)
+  const points = opts.people === false ? [] : rows.filter(([id]) =>
+    !motion?.bodies.get(id)?.brief || id === opts.selected || layer?.people?.includes(id))
   points.sort((a, b) => depth(a) - depth(b))
   markTactics(ctx, project, layer, opts.ball, opts.people !== false)
   if (opts.coaching && opts.lines !== false && opts.people !== false) {
@@ -849,9 +906,10 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
       cy = y,
       top,
       rad
-    if (body) {
+    const alpha = (body?.alpha ?? 1) * (opacity.get(idx) ?? 1)
+    if (body || alpha < 1) {
       ctx.save()
-      ctx.globalAlpha = body.alpha
+      ctx.globalAlpha = alpha
     }
     if (opts.tilt) {
       const pose = opts.pose === false ? null : frame.joints?.find((q) => q[0] === idx)
@@ -868,8 +926,8 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
       dot(ctx, x, y, rad, color, '#edf7f3', 0.95)
       top = cy - rad
     }
-    if (body) ctx.restore()
-    if (body && body.alpha < 0.42) continue
+    if (body || alpha < 1) ctx.restore()
+    if (alpha < 0.42) continue
     const onScreen = cx >= 0 && cx < w && cy >= 0 && cy < h
     if (!onScreen) continue
     const hit = opts.real ? { x0: cx - rad, x1: cx + rad, y0: top, y1: y } : {}
@@ -885,7 +943,7 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
         text: label.no ? '#' + label.no : label.name || 'T' + idx,
         color,
         priority,
-        alpha: body?.alpha
+        alpha
       })
     }
   }
