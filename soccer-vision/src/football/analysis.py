@@ -116,6 +116,51 @@ class Repeat:
         return self.agree >= 1
 
 
+class WideBallGround:
+    """Reject discontinuities on a foreshortened plane without changing the detector track."""
+
+    def __init__(self):
+        self.last = None
+        self.pending = False
+        self.candidate = None
+
+    def hold(self, frame):
+        t, ball = frame["t"], frame["b"]
+        if len(ball) < 6:
+            self.candidate = None
+            if ball and ball[3] == "air":
+                self.pending = True
+            return self.pending
+
+        point = ball[4:6]
+        direct = ball[3] not in ("flow", "air")
+        if self.last is not None:
+            at, previous = self.last
+            # Allow two metres of projection jitter on top of a fast ground
+            # delivery. A missed sample still counts towards elapsed time.
+            if 0 < t - at <= 1 and math.dist(previous, point) > 2 + 34 * (t - at):
+                self.pending = True
+
+        if self.pending:
+            # A single plausible location (even at a boot) could still be a
+            # ball in flight. Seek two fresh, slow observations, with either
+            # foot support or very little motion away from the players.
+            current = (t, point) if direct and ball[2] >= 0.20 else None
+            before, self.candidate = self.candidate, current
+            if before is None or current is None:
+                return True
+            dt = t - before[0]
+            speed = 9 if frame["owner"] is not None else 3
+            if not 0 < dt <= 0.28 or math.dist(point, before[1]) > 0.65 + speed * dt:
+                return True
+            self.pending = False
+            self.candidate = None
+
+        if direct:
+            self.last = t, point
+        return False
+
+
 class Pipeline:
     def __init__(self, cfg, vision, reader=None, tripod=None, marked=None):
         self.cfg = cfg
@@ -130,6 +175,7 @@ class Pipeline:
         self.marked = marked
         self.scene = 0
         self.game = PlayLog()
+        self.wide_ground = None
         self.pose = PoseReview(cfg["pose"]) if cfg.get("pose", "off") != "off" else None
         self.shirts = ShirtNumbers() if cfg.get("shirts") else None
         self.overhead = Overhead()
@@ -141,6 +187,7 @@ class Pipeline:
 
     def gap(self, t):
         if not self.in_gap:
+            self.wide_ground = None
             self.camera = Camera()
             self.overhead = Overhead()
             self.scene += 1
@@ -210,10 +257,13 @@ class Pipeline:
                 self.from_above(t, frame, *top)
             else:
                 self.on_field(t, img, frame)
+        held = self.hold_wide_ball(frame, cut)
         reduce = pressure and frame["state"] == "play" and not frame.get("overhead") and frame["p"]
         if self.pose and not frame.get("overhead"):
             ball = frame["b"]
-            if reduce and (pressure == 2 or not ball or ball[3] in {"air", "flow"}):
+            if held:
+                self.pose.reset()
+            elif reduce and (pressure == 2 or not ball or ball[3] in {"air", "flow"}):
                 frame.setdefault("limited", []).append("pose")
                 self.pose.reset()
             else:
@@ -275,6 +325,26 @@ class Pipeline:
             for event in self.game.events[before:]:
                 event.update(minute=frame["clock"], period=frame.get("period", ""), clockAt=frame["clockAt"])
         return frame
+
+    def hold_wide_ball(self, frame, cut):
+        # A missing plane cannot confirm a landing. Retain a pending check
+        # across that gap, but never carry it into another camera model.
+        view = self.camera.end_view
+        if cut or frame["state"] != "play" or frame.get("overhead"):
+            self.wide_ground = None
+        if view is not None and view[3] and frame["state"] == "play":
+            if self.wide_ground is None:
+                self.wide_ground = WideBallGround()
+        elif view is not None or frame["map"] or not (self.wide_ground and self.wide_ground.pending):
+            self.wide_ground = None
+
+        if self.wide_ground is None or not self.wide_ground.hold(frame):
+            return False
+        del frame["b"][4:]
+        frame["owner"] = None
+        # Never bridge a delivery through the rejected projection.
+        self.game.reset()
+        return True
 
     def from_above(self, t, frame, matrix, players):
         # The observed centre is more stable than an inferred foot for this view.
