@@ -945,11 +945,11 @@ async function directSoccer(t, mode) {
   const { empty } = await moduleAt(foot, 'match.mjs')
   const { soccerReader } = await moduleAt(foot, 'commentary.mjs')
   const { liveSoccerMap, watchPitch } = await moduleAt(foot, 'pitch.mjs')
-  const { liveMiniSamples } = await moduleAt(foot, 'live-mini.mjs')
+  const { liveMiniSamples } = await moduleAt(foot, 'screen.mjs')
   const record = transitionDemo(),
     edits = empty(),
     read = soccerReader(),
-    samples = liveMiniSamples()
+    samples = liveMiniSamples(soccerReader, liveSoccerMap)
   record.info.source = 'screen'
   record.fps = 6
   record.events = []

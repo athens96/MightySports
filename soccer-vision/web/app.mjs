@@ -1,7 +1,6 @@
 import { pictureClock } from '../../web/watch-motion.mjs'
 import { createWatch } from '../../web/watch.mjs'
 import { setupWords } from '../../web/watch-lines.mjs'
-import { liveMiniSamples } from './live-mini.mjs'
 import { soccerLight, soccerMotion, soccerReader, goalReviews } from './commentary.mjs'
 import {
   empty,
@@ -60,7 +59,7 @@ import { createTacticsBoard, createCoach } from './tactics-board.mjs'
 import { lens, modelName, touchLabel, poseCounts } from './pose.mjs'
 import { reviewBall, ballLabel } from './ball.mjs'
 import { processingRate } from './coverage.mjs'
-import { chooseShare, preview as sharePreview, screenHealth } from './screen.mjs'
+import { chooseShare, preview as sharePreview, screenHealth, liveMiniSamples } from './screen.mjs'
 import { lineupText, parseLineup, kickRoster, usesKickRoster, lineupName } from './lineup.mjs'
 import { calibration, fieldTools } from './landmarks.mjs'
 import { clipPlan, reelRequest } from './clips.mjs'
@@ -466,7 +465,7 @@ video.addEventListener('error', () => {
 window.addEventListener('resize', sizeVideo)
 if (window.ResizeObserver) new ResizeObserver(sizeVideo).observe($('monitor'))
 let describeMatch = soccerReader()
-let miniSamples = liveMiniSamples()
+let miniSamples = liveMiniSamples(soccerReader, liveSoccerMap)
 const shareProgress=screenHealth()
 function liveHealth(){
   const current=sharing?.alive && !sharing.paused && follow && job?.started &&
@@ -2820,7 +2819,7 @@ show('shareScreen', !offline)
 on('shareScreen', () => shareScreen())
 function endShare() {
   if (sharing) {
-    miniSamples = liveMiniSamples()
+    miniSamples = liveMiniSamples(soccerReader, liveSoccerMap)
     sharing.video.removeEventListener('resize', sizeVideo)
     if (record) fitVideo(false)
     watch.audio.endLive()
