@@ -3,7 +3,7 @@
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 const tau = 2 * Math.PI
 
-export function broadcastCamera(w, h, { ball, players, pointed, owner }, previous, dt, route) {
+export function broadcastCamera(w, h, { ball, players, pointed, owner, liveFeed }, previous, dt, route) {
   if (ball && !(ball[0] >= -4 && ball[0] <= 109 && ball[1] >= -4 && ball[1] <= 72)) ball = null
   const rows = players.filter((p) => p.length === 9 && p[2] !== 'ref')
   const key = rows.find((p) => p[0] === pointed) ?? rows.find((p) => p[0] === owner)
@@ -65,10 +65,11 @@ export function broadcastCamera(w, h, { ball, players, pointed, owner }, previou
       span = Math.max(span, (Math.max(Math.abs(right) / 0.4, Math.abs(depth) / 0.46) * 84) / (84 - 0.88 * depth))
     }
   }
+  const travel = previous ? previous.span * 0.85 * dt : 0
   if (previous) {
     // Bound travel and zoom in fractions of the visible width per second.
     const distance = Math.hypot(x - previous.x, y - previous.y)
-    const pan = Math.min(-Math.expm1(-dt / 0.19), (previous.span * 0.85 * dt) / Math.max(0.001, distance))
+    const pan = Math.min(-Math.expm1(-dt / 0.19), travel / Math.max(0.001, distance))
     x = previous.x + (x - previous.x) * pan
     y = previous.y + (y - previous.y) * pan
     const zoom = Math.log(span / previous.span) * -Math.expm1(-dt / 0.4)
@@ -86,6 +87,22 @@ export function broadcastCamera(w, h, { ball, players, pointed, owner }, previou
     if (limit <= 1) break
     x = ball[0] - dx / limit
     y = ball[1] - dy / limit
+  }
+  // A distant detection after a gap can pull the lens across the pitch
+  // in one tick. Keep limiting the final fit until it catches up, even
+  // if the next frames confirm the new location. Continuous kicks retain
+  // the usual inset. Use the same jump threshold as the ball track.
+  let catchingUp = false
+  if (ball && liveFeed?.growing && previous?.liveFeed === liveFeed) {
+    const last = previous.ball
+    if (previous.catchingUp || !last || Math.hypot(ball[0] - last[0], ball[1] - last[1]) > 0.68 + 38 * dt) {
+      const distance = Math.hypot(x - previous.x, y - previous.y)
+      if (distance > travel + 1e-9) {
+        x = previous.x + (x - previous.x) * (travel / distance)
+        y = previous.y + (y - previous.y) * (travel / distance)
+        catchingUp = true
+      }
+    }
   }
   const yaw = (52.5 - x) * 0.006
   const c = Math.cos(yaw),
@@ -108,6 +125,7 @@ export function broadcastCamera(w, h, { ball, players, pointed, owner }, previou
     return angle
   }
   project.framing = { x, y, span, headings, setup }
+  if (liveFeed) Object.assign(project.framing, { liveFeed, ball, catchingUp })
   return project
 }
 

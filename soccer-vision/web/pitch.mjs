@@ -614,8 +614,14 @@ function sparseMap(canvas, record, ed, t, frame, cue) {
   return '화면 위치 · 2D · 거리 미측정'
 }
 
+const watchRuns = new WeakMap()
+
 // Fullscreen owns a second camera. Never drive the analysis camera or seek the video.
-export function watchPitch(canvas, record, edits, mode, { t, receivedAt, smooth, cue, pointed, drawTactics }) {
+export function watchPitch(canvas, record, edits, mode, {
+  t, receivedAt, smooth, cue, pointed, drawTactics, replay, playing, reduced
+}) {
+  const prior = watchRuns.get(canvas)
+  watchRuns.delete(canvas)
   if (!record) return null
   const ed = atPlayhead(edits, t)
   if (canvas.dataset) delete canvas.dataset.imageSpace
@@ -636,7 +642,23 @@ export function watchPitch(canvas, record, edits, mode, { t, receivedAt, smooth,
   const live = !cue?.board?.screen && !cue?.obscured && !cue?.gapped && !cue?.delayed && !cue?.leadIn &&
     !((cue?.soft || cue?.wait) && !cue.board) &&
     (cue?.scene == null || (cue.scene === current.scene && cue.period === current.period))
+  // A stored partial match can also have complete=false. Only an append
+  // near the received playhead can start a correction in fieldMotion.
+  let runs
+  if (live && smooth && playing !== false && !reduced && !replay && view.mode === 'field' &&
+      (mode === 'tilt' || mode === 'follow' || mode === 'real') && record.complete === false &&
+      receivedAt >= t && receivedAt - t <= .6 && Math.abs(record.frames.at(-1).t - receivedAt) <= .6) {
+    runs = prior && prior.mode === mode && prior.record === record && prior.edits === edits &&
+      prior.token === cue?.matchToken && receivedAt >= prior.receivedAt && receivedAt - prior.receivedAt <= .6
+      ? prior : { mode, record, edits, token: cue?.matchToken, lens: {} }
+    // A saved partial record can reach the same playhead without ever growing.
+    if (runs.last && record.frames.length > runs.last.count && record.frames[runs.last.count - 1] === runs.last.tail)
+      runs.lens.growing = true
+    runs.receivedAt = receivedAt
+    watchRuns.set(canvas, runs)
+  }
   drawPitch(canvas, record, ed, t, frame, {
+    runs,
     measuredBall: live && (mode === 'real' || mode === 'tilt')
       ? watchBall(record, ed, current, cue?.board, t, receivedAt) : null,
     view,
@@ -674,7 +696,7 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     cameras.delete(canvas)
     return screenBoard(ctx, w, h, r, ed, t, frame, opts)
   }
-  const motion = opts.smooth && frame?.map && frame.state === 'play' ? fieldMotion(r, ed, t) : null
+  const motion = opts.smooth && frame?.map && frame.state === 'play' ? fieldMotion(r, ed, t, opts.runs) : null
   if (motion && opts.animate === false) {
     for (const [id, body] of motion.bodies) if (body.bridged) motion.bodies.delete(id)
     if (motion.ball?.bridged && !frame.b.length) motion.ball = null
@@ -700,6 +722,7 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
       ? frame.b.slice(4, 6)
       : null
   const focus = opts.real ? {
+    liveFeed: opts.runs?.lens,
     ball: recent ? null : location,
     players: motion ? [...motion.bodies.values()].filter(b => !b.brief && !b.bridged).map(b => b.point) : frame?.p ?? [],
     pointed: opts.pointed,

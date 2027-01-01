@@ -303,7 +303,49 @@ function poseAt(points, lo, hi, t, dt) {
   return pose
 }
 
-function player(points, view, t, dt) {
+// Only a growing watch feed supplies a history. Compare the revised fit at
+// the last displayed timestamp, then retire that difference in about a sample.
+// A steady run has no revision, so its feet stay in sync with the ball.
+function joinRun(body, point, points, lo, hi, t, dt, sigma, history) {
+  const { previous, changed, offsets } = history
+  const id = point[0]
+  const last = previous?.bodies.get(id)
+  if (!last || last.held || last.brief || last.bridged || previous.t < points[lo].t || last.point[1] !== point[1])
+    return
+  let offset = previous.offsets.get(id)
+  if (changed) {
+    const revised = fit(points, lo, hi, previous.t, sigma, dt)
+    offset = {
+      at: previous.t,
+      x: last.x - revised.x,
+      y: last.y - revised.y,
+      vx: last.vx - revised.vx,
+      vy: last.vy - revised.vy
+    }
+  }
+  if (!offset) return
+  const weight = Math.max(0, 1 - (t - offset.at) / clamp(1.1 * dt, 0.1, 0.18))
+  if (!weight) return
+  offsets.set(id, offset)
+  // Keep the displayed foot within a stride of the new evidence, and
+  // respect the same running speed ceiling as the underlying fit.
+  const distance = Math.hypot(offset.x, offset.y)
+  // Small changes settle sooner. Allow 4 m/s for corrections that fit inside the window.
+  const blend = Math.min(
+    weight,
+    Math.max(0, 1 - (t - offset.at) / Math.max(0.08, distance / 4)),
+    1.4 / Math.max(0.001, distance)
+  )
+  body.x += blend * offset.x
+  body.y += blend * offset.y
+  body.vx += weight * offset.vx
+  body.vy += weight * offset.vy
+  const limit = Math.min(1, 11 / Math.max(0.01, Math.hypot(body.vx, body.vy)))
+  body.vx *= limit
+  body.vy *= limit
+}
+
+function player(points, view, t, dt, history) {
   const n = points.findLastIndex((p) => p.t <= t + 0.00001)
   if (n < 0) return null
   const a = points[n]
@@ -326,7 +368,8 @@ function player(points, view, t, dt) {
   const alpha = inView * out
   if (alpha < 0.018) return null
   const stamp = Math.min(t, end.t)
-  const body = fit(points, lo, hi, stamp, clamp(1.2 * dt, 0.15, 0.205), dt)
+  const sigma = clamp(1.2 * dt, 0.15, 0.205)
+  const body = fit(points, lo, hi, stamp, sigma, dt)
   // At the live edge the final velocity decays over a fraction of a
   // stride. A disappearing runner must not keep sprinting off the pitch.
   let phaseTime = stamp
@@ -340,12 +383,14 @@ function player(points, view, t, dt) {
     phaseTime += travel
   }
   const point = [...a.p]
-  point[7] = body.x
-  point[8] = body.y
   // A single unclassified shirt between two matching observations should
   // not blink to the neutral kit. Never substitute a different team.
   if (point[1] === '?' && n > lo && n < hi && points[n - 1].p[1] === points[n + 1].p[1])
     point[1] = points[n - 1].p[1]
+  if (history && !brief && behind <= 0.0001 && a.i === view.index)
+    joinRun(body, point, points, lo, hi, t, dt, sigma, history)
+  point[7] = body.x
+  point[8] = body.y
   const pose = poseAt(points, lo, hi, stamp, dt)
   const speed = Math.hypot(body.vx, body.vy)
   const moving = ease((speed - 0.42) / 1.5)
@@ -526,7 +571,7 @@ function ballAt(r, ed, view, t, dt) {
   return { point, trace, alpha, supported, bridged: bridge, held: !b && t - a.t > 0.0001 }
 }
 
-export function fieldMotion(r, ed, t) {
+export function fieldMotion(r, ed, t, live) {
   const i = frameIndex(r.frames, t),
     f = r.frames[i]
   const dt = 1 / (r.fps || 10)
@@ -537,12 +582,32 @@ export function fieldMotion(r, ed, t) {
     t < f.t - 0.00001 ||
     t - f.t > 1.2 * dt ||
     motionBreak(ed, r.settings, f.t, t)
-  )
+  ) {
+    if (live) live.last = null
     return null
+  }
   const view = windowAt(r, ed, i, dt)
+  let history
+  if (live && r.complete === false) {
+    const prev = live.last
+    const continuous =
+      prev &&
+      prev.frames === r.frames &&
+      prev.edits === view.edits &&
+      t >= prev.t &&
+      t - prev.t < 0.26 &&
+      prev.index >= view.l &&
+      r.frames[prev.index] === prev.frame &&
+      r.frames[prev.count - 1] === prev.tail
+    history = {
+      previous: continuous ? prev : null,
+      changed: continuous && prev.tail !== view.tail,
+      offsets: new Map()
+    }
+  }
   const bodies = new Map()
   for (const [id, points] of view.people) {
-    const body = player(points, view, t, dt)
+    const body = player(points, view, t, dt, history)
     if (body) bodies.set(id, body)
   }
   // If two identities were seen together they can really cross one another.
@@ -589,6 +654,18 @@ export function fieldMotion(r, ed, t) {
       }
     }
   }
+  if (history)
+    live.last = {
+      t,
+      bodies,
+      offsets: history.offsets,
+      frames: r.frames,
+      index: i,
+      frame: f,
+      count: r.frames.length,
+      tail: view.tail,
+      edits: view.edits
+    }
   const ball = ballAt(r, ed, view, t, dt)
   return { bodies, ball, scene: f.scene }
 }
