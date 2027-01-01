@@ -2923,6 +2923,7 @@ async function poll() {
         const { frames, ...rest } = r
         record.frames.push(...frames)
         Object.assign(record, rest)
+        clock.max = record.settings.end
       }
       task.n = record.frames.length
       const { start, end } = record.settings
@@ -3044,7 +3045,19 @@ async function poll() {
       else toast(task.started ? '분석 기록을 저장했습니다.' : '분석을 중지했습니다.')
       return
     }
-    nextPoll = setTimeout(poll, sharing ? 320 : 1050)
+    // A poll can fall just before the next analysis update. Retry once
+    // between normal polls, then keep the usual cadence during a stall.
+    const direct = phase === 'running' && watch.active && directScreen() && !sharing.paused && !document.hidden
+    const now = performance.now()
+    // Count up to 40 ms of timer, request and paint cost toward the
+    // normal 320 ms interval. Never chase missed polls after a long wait.
+    const cost = Math.min(40, Math.max(0, now - (task.due ?? now)))
+    let delay = sharing ? 320 : 1050
+    if (direct && r.frames?.length) delay -= cost
+    else if (direct && !task.empty) delay = 140
+    task.empty = !r.frames?.length
+    task.due = direct ? now + delay : null
+    nextPoll = setTimeout(poll, delay)
   } catch (e) {
     const wasSharing = !!sharing
     if (sharing) endShare()

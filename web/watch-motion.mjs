@@ -251,10 +251,15 @@ export function miniClock(win, canvas) {
       return draw(1)
     }
     // Bound backlog even if a burst arrives while animation frames stall.
-    // Allow three 6 Hz intervals plus 50 ms of scheduling jitter.
-    // Play those seconds once, independent of network response spacing.
-    const start = Math.max(cursor, time - (realtime ? .55 : .32))
-    cadence = realtime ? (time - start) * 1000
+    // Keep one verified four-frame delivery plus scheduling jitter.
+    const start = Math.max(cursor, time - (realtime ? .75 : .32))
+    const span = time - start
+    // Recover time lost between the last paint and each new poll. Leave
+    // the last 80 ms of observations for a slower finish if a poll is late.
+    const budget = Math.min(.5, Math.max(1/3, delta)) + .02
+    const rate = 1 + Math.min(.35, Math.max(0, span - budget) * 1.5)
+    const tail = realtime && cadence > 0 && span >= .32 ? .08 : 0
+    cadence = realtime ? span * 1000 / rate
       : Math.min(760, delta * 4100, Math.max(elapsed, cadence * .9))
     segments.push({time, delta, draw})
     const key = generation
@@ -262,7 +267,9 @@ export function miniClock(win, canvas) {
       if (key !== generation) return
       request = null
       if (canvas.isConnected === false) return reset()
-      const fraction = win.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 1 : unit((stamp-now)/cadence)
+      let progress = (stamp-now)/cadence
+      if (tail) progress -= .6 * Math.max(0, progress - (1 - tail/span))
+      const fraction = win.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 1 : unit(progress)
       cursor = fraction === 1 ? time : mix(start,time,fraction)
       while (segments.length > 1 && cursor >= segments[0].time) segments.shift()
       const segment = segments[0]

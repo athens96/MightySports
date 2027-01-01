@@ -618,7 +618,7 @@ const watchRuns = new WeakMap()
 
 // Fullscreen owns a second camera. Never drive the analysis camera or seek the video.
 export function watchPitch(canvas, record, edits, mode, {
-  t, receivedAt, smooth, cue, pointed, drawTactics, replay, playing, reduced
+  t, receivedAt, verified, smooth, cue, pointed, drawTactics, replay, playing, reduced
 }) {
   const prior = watchRuns.get(canvas)
   watchRuns.delete(canvas)
@@ -644,12 +644,13 @@ export function watchPitch(canvas, record, edits, mode, {
     (cue?.scene == null || (cue.scene === current.scene && cue.period === current.period))
   // A stored partial match can also have complete=false. Only an append
   // near the received playhead can start a correction in fieldMotion.
+  const maxLag = verified ? .68 : .6
   let runs
   if (live && smooth && playing !== false && !reduced && !replay && view.mode === 'field' &&
       (mode === 'tilt' || mode === 'follow' || mode === 'real') && record.complete === false &&
-      receivedAt >= t && receivedAt - t <= .6 && Math.abs(record.frames.at(-1).t - receivedAt) <= .6) {
+      receivedAt >= t && receivedAt - t <= maxLag && Math.abs(record.frames.at(-1).t - receivedAt) <= maxLag) {
     runs = prior && prior.mode === mode && prior.record === record && prior.edits === edits &&
-      prior.token === cue?.matchToken && receivedAt >= prior.receivedAt && receivedAt - prior.receivedAt <= .6
+      prior.token === cue?.matchToken && receivedAt >= prior.receivedAt && receivedAt - prior.receivedAt <= maxLag
       ? prior : { mode, record, edits, token: cue?.matchToken, lens: {} }
     // A saved partial record can reach the same playhead without ever growing.
     if (runs.last && record.frames.length > runs.last.count && record.frames[runs.last.count - 1] === runs.last.tail)

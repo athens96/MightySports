@@ -969,7 +969,7 @@ export function watchScene(win,canvas,miniature,pointing) {
     const changed=courtFrame && (cue.board?.screen
       ? courtFrame.status!=='unmapped' || cue.scene!=='image/'+courtFrame.scene
       : courtFrame.status!=='play' || cue.scene!==courtFrame.scene)
-    let prior, marks
+    let prior, marks, verified = false
     const draw=time=>{
       displayed=time
       let drawTactics=view.drawTactics
@@ -980,7 +980,7 @@ export function watchScene(win,canvas,miniature,pointing) {
         drawTactics=marks?.findLast(mark=>mark.at<=time)?.drawTactics
       let pointed=view.replay || changed ? null : pointing()
       if(court && pointed && time<courtKnown(pointed.origin ?? cue)) pointed=null
-      const caption = miniature(canvas,mode,{...view,t:time,receivedAt:t,drawTactics,pointed})
+      const caption = miniature(canvas,mode,{...view,t:time,receivedAt:t,verified,drawTactics,pointed})
       if (caption) drawTactics?.presented?.()
       return caption
     }
@@ -1027,6 +1027,7 @@ export function watchScene(win,canvas,miniature,pointing) {
       (!court || (last.drawTactics===view.drawTactics && last.cue.key===cue.key && last.known===known))
     if(repeated && (view.samples || cue.sport!=='soccer' || continuing || (!last.cue.group && !cue.group))) {
       if (continuing) prior=last.prior
+      verified=last.verified
       marks=last.marks
       return draw(displayed)
     }
@@ -1047,7 +1048,8 @@ export function watchScene(win,canvas,miniature,pointing) {
       marks.push({at:last.known,drawTactics:last.drawTactics})
       while(marks.length>1 && marks[1].at<=t-.32) marks.shift()
     }
-    last={cue,t,mode,samples:!!view.samples,drawTactics:view.drawTactics,prior,marks,known,sampleAt,attack:courtFrame?.attack}
+    verified=!!path
+    last={cue,t,mode,verified,samples:!!view.samples,drawTactics:view.drawTactics,prior,marks,known,sampleAt,attack:courtFrame?.attack}
     const caption=court ? courtTime.present(t,delta,draw) : clock.present(t,delta,f=>draw(t-delta*(1-f)),!!path)
     if(!caption) {
       reset()

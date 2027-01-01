@@ -1191,3 +1191,94 @@ test('MS-74 · 기준점 복귀와 재소실 시 이전 화면 예약을 취소�
   await ui.watch.leave()
   assert.equal(ui.pending.size, 0)
 })
+
+for (const mode of ['flat', 'tilt', 'follow', 'real', 'screen']) {
+  test('MS-76 · ' + mode + ' 빈 응답 뒤 네 장을 순서대로 그리고 관측 끝에서 멈춘다', async (t) => {
+    const ui = await directSoccer(t, mode === 'screen' ? 'flat' : mode, mode === 'screen')
+    const id = mode === 'flat' ? 'watchCanvas' : 'watchScene'
+    ui.tick(330)
+    ui.send(2)
+    ui.tick(660)
+    ui.send(2)
+    ui.tick(820)
+    ui.send(6)
+    const calls = ui.calls()
+    const images = new Set()
+    let prior = 2 / 6
+    for (let ms = 840; ms <= 1600; ms += 20) {
+      ui.tick(ms)
+      if (ms % 80 === 0) images.add(ui.image(id))
+      if (mode !== 'flat') {
+        const at = ui.shown()
+        assert.ok(at >= prior - 1e-8 && at <= 1 && at - prior <= 0.03)
+        prior = at
+      }
+    }
+    assert.ok(images.size >= (mode === 'screen' ? 3 : 6))
+    assert.equal(ui.calls(), calls)
+    assert.equal(ui.pending.size, 0)
+    if (mode !== 'flat') assert.equal(ui.shown(), 1)
+    if (mode === 'screen') assert.ok(!ui.view().cue.board)
+  })
+}
+
+test('MS-76 · 네 장 중 어느 지점이든 전환이 있거나 다섯 장 이상이면 즉시 최신 화면으로 전환한다', async (t) => {
+  const ui = await directSoccer(t, 'tilt')
+  for (const [index, patch] of [
+    [1, { scene: 2 }],
+    [6, { period: 2 }],
+    [11, { state: 'gap' }]
+  ]) {
+    Object.assign(ui.frames[index], patch)
+    const end = Math.ceil(index / 4) * 4
+    ui.tick(end * 165)
+    ui.send(end)
+    assert.equal(ui.shown(), end / 6)
+    assert.equal(ui.pending.size, 0)
+  }
+  ui.tick(2800)
+  ui.send(17)
+  assert.equal(ui.shown(), 17 / 6)
+  assert.equal(ui.pending.size, 0)
+})
+
+test('MS-76 · 연속 수신에서 마지막 화면과 조회 사이의 시간이 누적되지 않는다', async () => {
+  const { miniClock } = await import('../web/watch-motion.mjs')
+  let now = 0,
+    pending,
+    shown = 0
+  const clock = miniClock(
+    {
+      performance: { now: () => now },
+      requestAnimationFrame(cb) {
+        pending = cb
+        return 1
+      },
+      cancelAnimationFrame() {
+        pending = null
+      }
+    },
+    {}
+  )
+  clock.present(0, 0, () => {}, false)
+  for (let n = 1; n <= 180; n++) {
+    now = (n * 1000) / 3
+    const head = n / 3
+    clock.present(
+      head,
+      1 / 3,
+      (f) => {
+        shown = (n - 1 + f) / 3
+      },
+      true
+    )
+    for (let i = 1; i <= 20; i++) {
+      const prior = shown
+      pending?.(now + (i * 1000) / 60 - 8)
+      assert.ok(shown >= prior && shown <= head && shown - prior < 0.025)
+    }
+    assert.ok(head - shown < 0.1)
+  }
+  pending?.(now + 1000)
+  assert.equal(shown, 60)
+})

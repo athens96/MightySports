@@ -44,7 +44,7 @@ test('빠른 연속 패스와 먼 전술 지점은 기존 구도와 같다', () 
 })
 
 test('리얼 관전에서 새 프레임을 받는 동안만 보정하고 저장 기록·복기·탐색·컷은 즉시 맞춘다', () => {
-  for (const mode of ['live', 'partial', 'complete', 'replay', 'seek', 'cut', 'reduced', 'paused']) {
+  for (const mode of ['live', 'batch', 'unverified', 'partial', 'complete', 'replay', 'seek', 'cut', 'reduced', 'paused']) {
     const row = (i) => ({
       t: i / 6,
       state: 'play',
@@ -69,6 +69,7 @@ test('리얼 관전에서 새 프레임을 받는 동안만 보정하고 저장 
       watchPitch(canvas, record, edits, 'real', {
         t,
         receivedAt: record.frames.at(-1).t,
+        verified: mode === 'batch',
         smooth: !['reduced', 'paused'].includes(mode),
         playing: mode !== 'paused',
         reduced: mode === 'reduced',
@@ -81,10 +82,11 @@ test('리얼 관전에서 새 프레임을 받는 동안만 보정하고 저장 
     }
     const before = paint(mode === 'seek' ? 0.6 : 5 / 6)
     if (mode !== 'partial') record.frames.push(row(6), row(7))
+    if (mode === 'batch' || mode === 'unverified') record.frames.push(row(8), row(9))
     const copy = structuredClone(record)
     const after = paint(1)
     assert.deepEqual(record, copy)
-    if (mode === 'live') assert.ok(movement(before, after) <= before.framing.span * 0.85 / 6 + 1e-8)
+    if (mode === 'live' || mode === 'batch') assert.ok(movement(before, after) <= before.framing.span * 0.85 / 6 + 1e-8)
     else {
       const [x, y] = after(80, 52)
       assert.ok(x > 12 && x < 330 && y > 12 && y < 210, mode)

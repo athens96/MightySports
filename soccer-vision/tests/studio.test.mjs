@@ -2384,7 +2384,8 @@ test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 
    if(path.includes('/frame/'))return {accepted:true,phase:'running'}
    if(path.includes('?after=')){
      const start=Number(path.split('=').pop())
-     const packet={id,phase,total:end,record:{...r,info:{...r.info,source:'screen'},events:[],stream:{gaps:0},complete:false,frames:r.frames.slice(start,end)}}
+     const settings={...r.settings,end:Math.max(.4,end/6)}
+     const packet={id,phase,total:end,record:{...r,settings,info:{...r.info,source:'screen'},events:[],stream:{gaps:0},complete:false,frames:r.frames.slice(start,end)}}
      return defer ? defer(packet) : packet
    }
    return structuredClone(r)
@@ -2399,13 +2400,13 @@ test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 
  for (const [k,value] of Object.entries({videoWidth:1280,videoHeight:720,readyState:3}))
    Object.defineProperty(win.HTMLVideoElement.prototype,k,{value})
  win.HTMLCanvasElement.prototype.toBlob=fn=>fn(new win.Blob(['f'],{type:'image/jpeg'}))
- let wall=0,token=0,fetchPage
+ let wall=0,token=0,fetchPage,delay
  const animation=new Map(),later=win.setTimeout.bind(win)
  win.performance.now=()=>wall
  win.requestAnimationFrame=f=>{animation.set(++token,f);return token}
  win.cancelAnimationFrame=k=>animation.delete(k)
  win.setTimeout=(fn,d,...rest)=>{
-   if(d===320){fetchPage=fn;return}
+   if(fn.name==='poll'){fetchPage=fn;delay=d;return}
    return later(fn,d,...rest)
  }
  if(auto) await win.pitchlog.open({view:'screen',watchWhenReady:true})
@@ -2429,6 +2430,14 @@ test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 
  assert.equal(!$('watchBroadcast').hidden,auto)
  if(mode==='manual')click('watchEnter')
  assert.equal($('watchBroadcast').hidden,mode==='desk')
+ assert.equal(+$('time').max,.4)
+ assert.equal(delay,320)
+ await fetchPage()
+ assert.equal(delay,mode==='desk'?320:140)
+ await fetchPage()
+ assert.equal(delay,320)
+ await fetchPage()
+ assert.equal(delay,320)
  const live=$('shareLive'), original=live.firstElementChild
  assert.equal(original.srcObject,stream)
  assert.equal(original.muted,true)
@@ -2443,9 +2452,10 @@ test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 
   for(let i=0;i<count;i++){
    const n=++tick
    wall=n*1000/60
-   if(n%18===0){
+   if(auto && n<=24 ? n===24 : n%18===0){
      end=Math.floor(wall/1000*6)+1
      await fetchPage()
+     if(auto && n===24) assert.equal(delay,280)
    }
    for(const [key,fn]of [...animation]){
      animation.delete(key)
@@ -2563,13 +2573,16 @@ test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 
  assertDirect()
  assert.ok($('shareMotion').hidden)
  assert.equal($('shareMotion').width,0)
- $('time').value=.1
+ assert.equal(+$('time').max,end/6)
+ $('time').value=1
  $('time').dispatchEvent(event('input'))
+ assert.equal(+$('time').value,1)
  assert.ok($('shareMotion').hidden)
  assert.equal($('shareMotion').width,0)
  assert.ok(live.hidden)
  assert.ok(!$('watchReturn').hidden)
  click('watchReturn')
+ assert.equal(+$('time').value,r.frames[end-1].t)
  assert.ok(!live.hidden)
  for(const [k,fn] of [...animation]){animation.delete(k);fn(wall+34)}
  click('watchSettings')
