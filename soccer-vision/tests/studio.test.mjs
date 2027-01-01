@@ -2370,8 +2370,12 @@ test('중계 관전은 전체창 안에서 현재까지의 전술만 해설하�
   assert.ok(!doc.getElementById('watchDesk').hidden)
 })
 
-for (const [mode, name] of [['desk', '분석 데스크'], ['auto', '홈 관전'], ['manual', '수동 관전']])
-test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 전환한다', async t => {
+for (const [mode, name, fps = 6] of [
+ ['desk', '분석 데스크'], ['auto', '홈 관전'], ['manual', '수동 관전'],
+ ['auto', '빠르게', 4], ['auto', '정밀', 10]
+])
+test(fps === 6 ? name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 전환한다'
+ : 'MS-77 · ' + name + ' 직접 관전은 연속 빈 응답의 재확인 횟수를 제한한다', async t => {
  const auto=mode==='auto'
  const r=JSON.parse(read('demo.json')),id='5'.repeat(20)
  let end=1, stopped=0, phase='running', defer
@@ -2380,12 +2384,12 @@ test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 
    if(path.endsWith('/resume'))return {phase:phase='running'}
    if(path.endsWith('/stop'))return {phase:phase='stopping'}
    if(path==='/api/catalog')return catalog()
-   if(path==='/api/screen')return {id,fps:6}
+   if(path==='/api/screen')return {id,fps}
    if(path.includes('/frame/'))return {accepted:true,phase:'running'}
    if(path.includes('?after=')){
      const start=Number(path.split('=').pop())
-     const settings={...r.settings,end:Math.max(.4,end/6)}
-     const packet={id,phase,total:end,record:{...r,settings,info:{...r.info,source:'screen'},events:[],stream:{gaps:0},complete:false,frames:r.frames.slice(start,end)}}
+     const settings={...r.settings,end:Math.max(.4,end/fps)}
+     const packet={id,phase,total:end,record:{...r,fps,settings,info:{...r.info,source:'screen'},events:[],stream:{gaps:0},complete:false,frames:r.frames.slice(start,end)}}
      return defer ? defer(packet) : packet
    }
    return structuredClone(r)
@@ -2435,9 +2439,23 @@ test(name + '에서 원본 중계, 동기화, 이전 장면 복기와 종료를 
  await fetchPage()
  assert.equal(delay,mode==='desk'?320:140)
  await fetchPage()
- assert.equal(delay,320)
+ assert.equal(delay,fps===4?140:320)
  await fetchPage()
  assert.equal(delay,320)
+ if(fps!==6){
+   end++
+   await fetchPage()
+   assert.equal(delay,320)
+   await fetchPage()
+   assert.equal(delay,140)
+   Object.defineProperty(win.document,'hidden',{value:true,configurable:true})
+   await fetchPage()
+   assert.equal(delay,320)
+   Object.defineProperty(win.document,'hidden',{value:false})
+   await fetchPage()
+   assert.equal(delay,320)
+   return
+ }
  const live=$('shareLive'), original=live.firstElementChild
  assert.equal(original.srcObject,stream)
  assert.equal(original.muted,true)
