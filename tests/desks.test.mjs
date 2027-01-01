@@ -151,8 +151,8 @@ const documentAt = (dir, url, errors, courts = false) => {
       }
     })
   }
-  // Loading the batting drill seeks to its calibration frame first.
-  if (dir === bb) {
+  // The batting drill seeks to its calibration frame and reused court videos seek back to zero.
+  if (dir === bb || dir === 'court') {
     const times = new WeakMap()
     Object.defineProperty(win.HTMLVideoElement.prototype, 'currentTime', {
       get() {
@@ -1386,6 +1386,54 @@ for (const route of ['soccer/demo?t=19.8', 'baseball/practice?t=6.35']) {
   test(route + ' · 영상 없는 관전은 해당 종목의 수집 타임라인에서 열린다', async t => {
     const { root, act, screens } = await studio(t, '#' + route + '&watch=1', true, noClips)
     await act(() => root.document.querySelector('.sv-watching'))
+    assert.equal(screens(), 0)
+  })
+}
+
+for (const [sport, route, time] of [
+  ['soccer', 'kick', 2.9],
+  ['baseball', 'practice', 3.98],
+  ['basketball', 'video', 14],
+  ['tennis', 'video', 7.3]
+]) {
+  test(sport + ' · 리얼 3D 바로가기에서 좁은 전체창의 다른 시점을 독립적으로 유지한다', async (t) => {
+    const hash = '#' + sport + '/' + route + '?camera=real&t=' + time
+    const { root, documents, act, get, screens } = await studio(t, hash, true)
+    const field = (id) => documents[0]?.document.getElementById(id)
+    await act(() => field('real') && !get('keep').disabled)
+    const win = documents[0]
+    const selected = () => assert.equal(field('real').getAttribute('aria-pressed'), 'true')
+    selected()
+    const video = field('video')
+    assert.ok(Math.abs(video.currentTime - time) < 0.1)
+    Object.defineProperty(field('watchBroadcast'), 'clientWidth', { value: 360 })
+    win.dispatchEvent(new win.Event('resize'))
+    const expand = field('full') || field('watchExpand')
+    expand.click()
+    await act(() => !field('watchBroadcast').hidden)
+    field('watchViews').querySelector('[data-watch-view="flat"]').click()
+    field('watchLeave').click()
+    await act(() => field('watchBroadcast').hidden)
+    selected()
+    expand.click()
+    await act(() => !field('watchBroadcast').hidden)
+    assert.equal(field('watchMini').dataset.camera, 'flat')
+    assert.ok(Math.abs(video.currentTime - time) < 0.1)
+    field('watchLeave').click()
+    await act(() => field('watchBroadcast').hidden)
+    root.location.hash = '#' + sport + '/' + route + '?camera=real&t=1'
+    await act(() => Math.abs(video.currentTime - 1) < 0.1 && !get('keep').disabled)
+    selected()
+    assert.equal(screens(), 0)
+  })
+
+  test(sport + ' · 영상이 없어도 리얼 3D 바로가기로 좌표를 연다', async (t) => {
+    const hash = '#' + sport + '/' + route + '?camera=real&t=' + time
+    const { documents, act, get, screens } = await studio(t, hash, true, noClips)
+    const field = (id) => documents[0]?.document.getElementById(id)
+    await act(() => field('real')?.getAttribute('aria-pressed') === 'true' && !get('keep').disabled)
+    assert.ok(!field('video').getAttribute('src'))
+    assert.ok(get('problem').hidden)
     assert.equal(screens(), 0)
   })
 }

@@ -8,10 +8,12 @@ export function parseRoute(hash) {
   if (!Object.hasOwn(sports, sport)) return { sport: 'home' }
   if (!view) return { sport }
   if (sport === 'soccer' && view === 'voice') return { sport, view }
-  const watch = params.get('watch') === '1' && !['new', 'screen'].includes(view) ? { watch: true } : {}
+  const setup = ['new', 'screen'].includes(view)
+  const watch = params.get('watch') === '1' && !setup ? { watch: true } : {}
+  const camera = params.get('camera')
+  const viewpoint = !setup && ['flat', 'tilt', 'follow', 'real'].includes(camera) ? { camera } : {}
   if (sport === 'soccer' && ['kick', 'demo', 'review', 'new', 'screen', 'transition', 'wings'].includes(view)) {
     const exercise = ['transition', 'wings'].includes(view)
-    const camera = params.get('camera')
     const t = params.get('t')
     const at =
       t && Number.isFinite(+t) && +t >= 0
@@ -31,21 +33,20 @@ export function parseRoute(hash) {
       view,
       ...watch,
       t: at,
-      ...(!['new', 'screen'].includes(view) && ['flat', 'tilt', 'follow'].includes(camera) ? { camera } : {}),
+      ...viewpoint,
       asOf: params.has('asof') ? params.get('asof') === '1' : view === 'kick',
       ...(compare ? { compare: true } : {}),
       ...(lens ? { lens: true } : {}),
       ...(planning ? { coach: true, team: params.get('team') ?? (exercise ? 'H' : null) } : {})
     }
   }
-  const camera = params.get('camera'),
-    tab = params.get('tab')
+  const tab = params.get('tab')
   const planning = ['now', 'edit', 'players', 'review'].includes(tab)
   const board =
-    ['new', 'screen'].includes(view) || watch.watch
+    setup || watch.watch
       ? {}
       : {
-          ...(['flat', 'tilt', 'follow'].includes(camera) ? { camera } : {}),
+          ...viewpoint,
           ...(params.get('coach') === '1' || planning ? { coach: true } : {}),
           ...(planning ? { tab } : {}),
           ...(sport === 'baseball' && ['both', 'home', 'away'].includes(params.get('team'))
