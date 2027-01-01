@@ -138,15 +138,22 @@ def test_watch_plays_assets(request_local):
         assert b"frame-ancestors 'none'" in headers
         assert b"camera=(), microphone=()" in headers
         assert request_local(prefix + "court-poses.mjs")[0] == 404
+        assert request_local(prefix + "court-result.mjs")[0] == 404
+        assert request_local(prefix + "finish.mjs")[0] == 404
         assert request_local(prefix + "../package.py")[0] == 404
 
 
-@pytest.mark.parametrize("request_local", [studio.soccer.Local, "baseball"], indirect=True)
-def test_standalone_import_graph(request_local):
+@pytest.mark.parametrize(
+    "request_local, soccer",
+    [(studio.soccer.Local, True), ("baseball", False)],
+    indirect=["request_local"],
+)
+def test_standalone_import_graph(request_local, soccer):
     status, _, body = request_local("/")
     assert status == 200
     seen = _import_graph(request_local, "/", body)
     assert "/web/watch.mjs" in seen
+    assert ("/finish.mjs" in seen) == soccer
 
 
 def _import_graph(request_local, path, body):
@@ -211,7 +218,7 @@ def test_workspace_local_documents_and_import_graph(request_local, path):
         } <= seen
     elif path.startswith("/soccer/"):
         assert "/pose.mjs" in seen and "/match.mjs" in seen
-        assert "/real.mjs" in seen
+        assert {"/real.mjs", "/finish.mjs"} <= seen
     elif path.startswith("/studio/court.html"):
         assert {
             "/studio/court-app.mjs",
@@ -219,6 +226,7 @@ def test_workspace_local_documents_and_import_graph(request_local, path):
             "/studio/court-capture.mjs",
             "/studio/court-hoops.mjs",
             "/studio/court-poses.mjs",
+            "/studio/court-result.mjs",
             "/studio/court-tennis.mjs",
             "/studio/court-tennis-display.mjs",
             "/studio/court.css",
@@ -274,6 +282,8 @@ def test_only_same_origin_application_files(request_local):
             "/api/catalog",
             "/api/review/video",
             "/baseball/app.mjs",
+            "/finish.mjs",
+            "/studio/court-result.mjs",
         ):
             assert request_local(path, headers=headers)[0] == 403
     assert request_local("/api/analyze", "POST", data=b"test")[0] == 403

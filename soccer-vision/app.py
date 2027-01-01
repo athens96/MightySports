@@ -61,6 +61,7 @@ ASSETS = {
             "spacing.mjs",
             "screen-play.mjs",
             "goal-replay.mjs",
+            "finish.mjs",
             "channel-run.mjs",
             "tactics-board.mjs",
             "progression.mjs",

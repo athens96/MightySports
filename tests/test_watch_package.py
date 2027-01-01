@@ -10,6 +10,8 @@ import package
 
 
 WATCH_MODULES = {
+    "soccer-vision/web/finish.mjs",
+    "web/court-result.mjs",
     "web/watch-plays.mjs",
     "web/court-poses.mjs",
     "web/court-tennis-display.mjs",
