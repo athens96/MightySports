@@ -618,7 +618,7 @@ const watchRuns = new WeakMap()
 
 // Fullscreen owns a second camera. Never drive the analysis camera or seek the video.
 export function watchPitch(canvas, record, edits, mode, {
-  t, receivedAt, verified, smooth, cue, pointed, drawTactics, replay, playing, reduced
+  t, receivedAt, verified, checking, smooth, cue, pointed, drawTactics, replay, playing, reduced
 }) {
   const prior = watchRuns.get(canvas)
   watchRuns.delete(canvas)
@@ -646,7 +646,7 @@ export function watchPitch(canvas, record, edits, mode, {
   // near the received playhead can start a correction in fieldMotion.
   const maxLag = verified ? .68 : .6
   let runs
-  if (live && smooth && playing !== false && !reduced && !replay && view.mode === 'field' &&
+  if ((live || (checking && verified)) && smooth && playing !== false && !reduced && !replay && view.mode === 'field' &&
       (mode === 'tilt' || mode === 'follow' || mode === 'real') && record.complete === false &&
       receivedAt >= t && receivedAt - t <= maxLag && Math.abs(record.frames.at(-1).t - receivedAt) <= maxLag) {
     runs = prior && prior.mode === mode && prior.record === record && prior.edits === edits &&
@@ -660,7 +660,8 @@ export function watchPitch(canvas, record, edits, mode, {
   }
   drawPitch(canvas, record, ed, t, frame, {
     runs,
-    measuredBall: live && (mode === 'real' || mode === 'tilt')
+    checking,
+    measuredBall: live && !checking && (mode === 'real' || mode === 'tilt')
       ? watchBall(record, ed, current, cue?.board, t, receivedAt) : null,
     view,
     people: true,
@@ -698,6 +699,14 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     return screenBoard(ctx, w, h, r, ed, t, frame, opts)
   }
   const motion = opts.smooth && frame?.map && frame.state === 'play' ? fieldMotion(r, ed, t, opts.runs) : null
+  if (motion && opts.checking) {
+    frame = { ...frame, owner: null }
+    for (const [id, b] of motion.bodies) {
+      if (b.held || b.bridged || b.brief || b.kits.length !== 1 || !['H','A'].includes(b.point[1]))
+        motion.bodies.delete(id)
+    }
+    if (motion.ball?.held || motion.ball?.bridged) motion.ball = null
+  }
   if (motion && opts.animate === false) {
     for (const [id, body] of motion.bodies) if (body.bridged) motion.bodies.delete(id)
     if (motion.ball?.bridged && !frame.b.length) motion.ball = null
@@ -808,7 +817,7 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     const body = motion?.bodies.get(idx)
     const color = shirt(colors, ed, p, body)
     const owner =
-      !recent &&
+      !recent && !opts.checking &&
       (body
         ? ((frame.owner == null || frame.owner === idx) && body.ownerWeight > 0.48) ||
           (idx === frame.owner && layer?.people?.includes(idx))

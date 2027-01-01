@@ -1,5 +1,5 @@
 import { atPlayhead, frameIndex } from './match.mjs'
-import { motionBreak } from './motion.mjs'
+import { compatibleBoxes, motionBreak } from './motion.mjs'
 
 // Only a user gesture in the local application can request a source. The
 // preview stays in this document until the user also starts the recording.
@@ -571,7 +571,7 @@ export function liveMiniSamples(soccerReader, liveSoccerMap, sparsePicture) {
     )
       return null
     const first = frames[start]
-    const sparse = !from.board && !to.board
+    const sparse = !first.map && !from.board && !to.board
     const samples = []
     for (let i = start; i <= end; i++) {
       const f = frames[i]
@@ -607,10 +607,25 @@ export function liveMiniSamples(soccerReader, liveSoccerMap, sparsePicture) {
       if (i === start || i === end) continue
       const cue = read(record, edits, f.t, focus)
       const board = liveSoccerMap(record, atPlayhead(edits, f.t), f.t, cue)
-      if (!board) return null
+      // Preserve a team-check gap for the perspective clock only. Never
+      // fabricate a commentary board or feed these positions to the radar.
+      if (!board && !(cue.soft && !cue.board && cue.t === f.t && cue.wait === '팀 구분 확인 중')) return null
       // Revision counters belong to each reader. The caller already checked
       // both endpoints against the active commentary revision.
       samples.push({ ...cue, revision: from.revision, board })
+    }
+    if (!sparse && (!from.board || !to.board || samples.some(c => !c.board))) {
+      if (!first.map || first.scene !== from.scene || first.period !== from.period) return null
+      // A waiting message alone is no evidence of continuity. Require a
+      // measured run across each adjacent pair, even inside a batch.
+      const measured = p => (p[1] === 'H' || p[1] === 'A') && Number.isFinite(p[7]) && Number.isFinite(p[8])
+      for (let i = start + 1; i <= end; i++) {
+        const a = frames[i - 1], b = frames[i], dt = b.t - a.t
+        if (a.calibrated === false || b.calibrated === false) return null
+        const linked = (p, q) => p[0] === q[0] && p[1] === q[1] && p[2] === q[2] && measured(q) &&
+          compatibleBoxes(p, q, dt, record.info.sampleWidth) && Math.hypot(p[7] - q[7], p[8] - q[8]) <= 1.65 + 12 * dt
+        if (!a.p.some(p => measured(p) && b.p.some(q => linked(p, q)))) return null
+      }
     }
     return samples
   }

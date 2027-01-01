@@ -928,17 +928,29 @@ function courtClock(win, canvas) {
 
 const courtKnown = cue => Math.max(cue.at ?? 0, cue.known ?? 0, cue.board?.time ?? 0)
 
+const teamCheck = cue => cue.sport==='soccer' && cue.soft && !cue.board && cue.wait==='팀 구분 확인 중'
+
+function sameTeamCheckScene(a,b) {
+  return (teamCheck(a) || teamCheck(b)) && a.sport===b.sport && a.scene!=null && a.scene===b.scene &&
+    a.period===b.period && a.revision===b.revision &&
+    [a,b].every(c => teamCheck(c) || (c.board && !c.board.screen && c.board.time===c.t))
+}
+
 // Direct screen capture delivers several samples per poll. Every leg must
 // pass the ordinary camera and gap checks, including cuts inside a batch.
-function livePath(samples, focus, from, to) {
-  if (!from || from.delayed || from.leadIn || from.matchToken !== to.matchToken || from.t !== from.board?.time ||
-      to.t !== to.board?.time || !sameCamera(from,to)) return null
+function livePath(samples, focus, from, to, field = false) {
+  if (!from || from.delayed || from.leadIn || from.matchToken !== to.matchToken) return null
+  if (!(field && sameTeamCheckScene(from,to)) &&
+      (from.t !== from.board?.time || to.t !== to.board?.time || !sameCamera(from,to))) return null
   const middle = samples(from,to,focus)
   if (!middle) return null
   const path = [from,...middle,to]
   for (let i=1; i<path.length; i++) {
-    const step = path[i]
-    if (step.delayed || step.leadIn || !frameGap(path[i-1],step,miniGap)) return null
+    const prev = path[i-1], step = path[i]
+    if (step.delayed || step.leadIn || step.obscured || step.gapped) return null
+    if (field && sameTeamCheckScene(prev,step)) {
+      if (!(step.t > prev.t && step.t-prev.t <= miniGap)) return null
+    } else if (!frameGap(prev,step,miniGap)) return null
   }
   return path
 }
@@ -969,7 +981,9 @@ export function watchScene(win,canvas,miniature,pointing) {
     const changed=courtFrame && (cue.board?.screen
       ? courtFrame.status!=='unmapped' || cue.scene!=='image/'+courtFrame.scene
       : courtFrame.status!=='play' || cue.scene!==courtFrame.scene)
-    let prior, marks, verified = false
+    const field = smooth && view.playing && !view.reduced && !view.replay && view.samples &&
+      cue.sport==='soccer' && ['tilt','follow','real'].includes(mode) && cue.t===t
+    let prior, marks, verified = false, checking = !!(field && teamCheck(cue))
     const draw=time=>{
       displayed=time
       let drawTactics=view.drawTactics
@@ -980,7 +994,8 @@ export function watchScene(win,canvas,miniature,pointing) {
         drawTactics=marks?.findLast(mark=>mark.at<=time)?.drawTactics
       let pointed=view.replay || changed ? null : pointing()
       if(court && pointed && time<courtKnown(pointed.origin ?? cue)) pointed=null
-      const caption = miniature(canvas,mode,{...view,t:time,receivedAt:t,verified,drawTactics,pointed})
+      if (checking) drawTactics=pointed=null
+      const caption = miniature(canvas,mode,{...view,t:time,receivedAt:t,verified,checking,drawTactics,pointed})
       if (caption) drawTactics?.presented?.()
       return caption
     }
@@ -1012,22 +1027,24 @@ export function watchScene(win,canvas,miniature,pointing) {
     }
     // Baseball receives a separate delayed stream from LiveScene, including
     // new frames while the scoreboard clock stands still.
-    if(!smooth || cue.sport==='baseball' || !cue.board || cue.obscured || cue.gapped || changed ||
+    if(!smooth || cue.sport==='baseball' || (!cue.board && !checking) || cue.obscured || cue.gapped || changed ||
        (court && (sampleAt>t+1e-7 || t-sampleAt>.34)) ||
        cue.delayed || cue.leadIn || cue.scene==null) {
       reset()
       return draw(t)
     }
-    const same=last && last.samples===!!view.samples && mode===last.mode && sameCamera(last.cue,cue) &&
+    const same=last && last.samples===!!view.samples && mode===last.mode &&
+      (sameCamera(last.cue,cue) || (field && sameTeamCheckScene(last.cue,cue))) &&
       (!court || courtFrame?.attack===last.attack) &&
       (cue.sport!=='soccer' || last.cue.matchToken===cue.matchToken)
     const dt=same ? t-last.t : 0
     const continuing=same && cue.sport==='soccer' && view.drawTactics && last.drawTactics && sameMovement(last.cue,cue)
-    const repeated=same && dt===0 && last.sampleAt===sampleAt && last.cue.board.time===cue.board.time &&
+    const repeated=same && dt===0 && last.sampleAt===sampleAt && last.cue.board?.time===cue.board?.time &&
       (!court || (last.drawTactics===view.drawTactics && last.cue.key===cue.key && last.known===known))
     if(repeated && (view.samples || cue.sport!=='soccer' || continuing || (!last.cue.group && !cue.group))) {
       if (continuing) prior=last.prior
       verified=last.verified
+      checking=last.checking
       marks=last.marks
       return draw(displayed)
     }
@@ -1037,7 +1054,7 @@ export function watchScene(win,canvas,miniature,pointing) {
       ? sampleAt>=last.sampleAt && sampleAt-last.sampleAt<=.34
       : frameGap(last.cue,cue,.34))
     const path=view.samples && same && dt>0 &&
-      livePath(view.samples,view.focus,last.cue,cue)
+      livePath(view.samples,view.focus,last.cue,cue,field)
     const delta=view.samples ? (path ? dt : 0) : dt>0 && dt<=miniGap && connected ? dt : 0
     if (delta && continuing) prior={at:last.cue.at,drawTactics:last.drawTactics}
     // Several short updates can arrive before the previous drawing is due.
@@ -1049,7 +1066,8 @@ export function watchScene(win,canvas,miniature,pointing) {
       while(marks.length>1 && marks[1].at<=t-.32) marks.shift()
     }
     verified=!!path
-    last={cue,t,mode,verified,samples:!!view.samples,drawTactics:view.drawTactics,prior,marks,known,sampleAt,attack:courtFrame?.attack}
+    if (path && field) checking=path.some(teamCheck)
+    last={cue,t,mode,verified,checking,samples:!!view.samples,drawTactics:view.drawTactics,prior,marks,known,sampleAt,attack:courtFrame?.attack}
     const caption=court ? courtTime.present(t,delta,draw) : clock.present(t,delta,f=>draw(t-delta*(1-f)),!!path)
     if(!caption) {
       reset()

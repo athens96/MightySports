@@ -940,16 +940,21 @@ test('MS-64 · 조작·가림·원본 변경·투구 대기는 장식보다 우�
   assert.ok(!pitch.get('MiniWait').hidden)
 })
 
-async function directSoccer(t, mode, sparse = false) {
+async function directSoccer(t, mode, sparse = false, patch) {
   const { transitionDemo } = await moduleAt(foot, 'transition-demo.mjs')
   const { empty } = await moduleAt(foot, 'match.mjs')
   const { soccerReader } = await moduleAt(foot, 'commentary.mjs')
   const { liveSoccerMap, sparsePicture, watchPitch } = await moduleAt(foot, 'pitch.mjs')
   const { liveMiniSamples } = await moduleAt(foot, 'screen.mjs')
+  function reader() {
+    const read = soccerReader()
+    if (!patch) return read
+    return (record, edits, at, focus) => ({ ...read(record, edits, at, focus), ...patch(Math.round(at * 6)) })
+  }
   const record = transitionDemo(),
     edits = empty(),
-    read = soccerReader(),
-    samples = liveMiniSamples(soccerReader, liveSoccerMap, sparsePicture)
+    read = reader(),
+    samples = liveMiniSamples(reader, liveSoccerMap, sparsePicture)
   record.info.source = 'screen'
   record.fps = 6
   record.events = []
@@ -977,8 +982,8 @@ async function directSoccer(t, mode, sparse = false) {
     reads = 0
   const ui = mount(t, 'soccer', (canvas, mode, state) => {
     shown = state.t
-    if (!sparse) return watchPitch(canvas, record, edits, mode, state)
     view = state
+    if (!sparse) return watchPitch(canvas, record, edits, mode, state)
     circles = []
     const ctx = canvas.getContext('2d'),
       arc = ctx.arc
@@ -1350,3 +1355,68 @@ for (const interval of [1000 / 3, 330]) {
     assert.ok(shown > head && shown - head <= 0.02)
   })
 }
+
+const checkingTeam = { soft: true, wait: '팀 구분 확인 중', board: null }
+
+for (const mode of ['tilt', 'follow', 'real']) {
+  test('MS-76 · ' + mode + ' 팀 확인 대기 전후와 중간 표본에서 관측 시계만 이어진다', async (t) => {
+    const ui = await directSoccer(t, mode, false, i => [2, 4, 7].includes(i) ? checkingTeam : {})
+    let prior = 0
+    for (const i of [2, 4, 6, 8]) {
+      const now = i * 165
+      ui.tick(now)
+      ui.send(i)
+      const calls = ui.calls()
+      for (let ms = 10; ms < 330; ms += 20) {
+        ui.tick(now + ms)
+        const view = ui.view()
+        assert.ok(view.verified && view.checking)
+        assert.ok(!view.pointed && !view.drawTactics)
+        if (i <= 4) {
+          assert.equal(view.cue.wait, checkingTeam.wait)
+          assert.ok(!view.cue.board)
+        }
+        assert.ok(view.t > prior && view.t <= i / 6 && view.t - prior < 0.04)
+        prior = view.t
+      }
+      assert.equal(ui.calls(), calls)
+    }
+    ui.send(8, { playing: false, miniSamples: null })
+    assert.equal(ui.pending.size, 0)
+  })
+}
+
+test('MS-76 · 팀 확인 중에도 구간 단절이나 불명확한 선수만 있으면 움직임을 연결하지 않는다', async t => {
+  const ui = await directSoccer(t, 'tilt', false, i => i % 2 ? checkingTeam : {})
+  let i = 0
+  for (const change of [
+    f => { f.scene++ },
+    f => { f.calibrated = false },
+    f => { f.map = false },
+    f => { f.state = 'gap' },
+    f => { f.p = f.p.map(p => [p[0]+1000, ...p.slice(1)]) },
+    f => { f.p = f.p.map(p => [p[0], '?', ...p.slice(2)]) },
+    f => { f.p = f.p.map(p => p.slice(0, 7)) }
+  ]) {
+    change(ui.frames[i+1])
+    i += 2
+    ui.tick(i * 165)
+    ui.send(i)
+    assert.equal(ui.pending.size, 0)
+    assert.equal(ui.shown(), i/6)
+  }
+})
+
+test('MS-76 · 팀 확인 대기 예외는 같은 중계의 입체 시점에만 적용한다', async t => {
+  const flat = await directSoccer(t, 'flat', false, i => i === 1 ? checkingTeam : {})
+  flat.tick(330)
+  flat.send(2)
+  assert.equal(flat.pending.size, 0)
+  for (const patch of [{revision: 99}, {matchToken: {}}, {gapped: true}, {wait: '선수 위치 미확인'}]) {
+    const ui = await directSoccer(t, 'tilt', false, i => i === 2 ? {...checkingTeam, ...patch} : {})
+    ui.tick(330)
+    ui.send(2)
+    assert.equal(ui.pending.size, 0)
+    assert.equal(ui.shown(), 2/6)
+  }
+})
