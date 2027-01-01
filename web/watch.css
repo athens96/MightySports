@@ -3270,6 +3270,88 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   #watchConversation .sv-prior {-webkit-line-clamp:1;}
 }
 
+/* Keep the subtitle baseline and horizontal centre independent of tracking. */
+#watchBroadcast .sv-soccer-dock {
+  top:var(--sv-inset);
+  display:grid;
+  grid-template: minmax(0,1fr) / minmax(0,1fr) var(--sv-pitch);
+  gap:10px;
+}
+#watchBroadcast .sv-soccer-dock #watchConversation {
+  grid-area:1/1;
+  justify-self:center;
+  width:min(100%, calc(34 * var(--sv-caption-size)));
+  max-height:100%;
+}
+#watchBroadcast:not(.sv-more-commentary) .sv-soccer-dock #watchConversation {
+  --sv-caption-size:clamp(16px,min(2.1cqw,6cqh),36px);
+  text-align:center;
+  padding:4px clamp(6px,1.4cqw,22px) 6px;
+  background:radial-gradient(ellipse 68% 100% at 50% 100%,#061119b8,#06111970 60%,transparent);
+  text-shadow:0 1px 3px #000,0 0 6px #000,0 2px 12px #000b;
+  border-radius:0;
+}
+.sv-soccer-dock .sv-latest {text-wrap:balance;}
+.sv-soccer-dock #watchConversation .sv-prior {
+  -webkit-line-clamp:1;
+  font-size:max(13px,calc(.68 * var(--sv-caption-size)));
+  color:#c1ced3;
+}
+#watchBroadcast:not(.sv-more-commentary) .sv-soccer-dock #watchSpeech :is(.sv-choice,.sv-source) {
+  justify-content:center;
+  margin:0 0 5px;
+}
+#watchBroadcast:not(.sv-more-commentary) .sv-soccer-dock #watchSpeech :is(.sv-choice,.sv-source) button:not(:hover,:focus-visible) {
+  background:#07151db8;
+  border-color:#ffffff30;
+  color:#e3f2ef;
+}
+#watchBroadcast .sv-soccer-dock #watchMini {
+  grid-area:1/2;
+  justify-self:end;
+  width:var(--sv-pitch);
+  min-width:0;
+  max-height:100%;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  background:#071920dc;
+  box-shadow:0 2px 10px #0003;
+  border-radius:10px;
+}
+#watchBroadcast .sv-soccer-dock #watchMini[tabindex] {touch-action:pan-y;}
+#watchBroadcast .sv-soccer-dock.sv-stacked {
+  grid-template:minmax(0,1fr) fit-content(48%) / minmax(0,1fr);
+}
+#watchBroadcast .sv-soccer-dock.sv-stacked #watchConversation {grid-area:2/1;}
+#watchBroadcast .sv-soccer-dock.sv-stacked #watchMini {grid-area:1/1;}
+.sv-soccer-dock #watchMap:not([hidden]) {display:flex;flex-direction:column;box-shadow:none;}
+.sv-soccer-dock #watchTactic {
+  order:1;
+  padding:5px 3px;
+  font-size:clamp(12px,1.05cqw,16px);
+  text-wrap:pretty;
+}
+.sv-soccer-dock #watchTacticName {display:block;font-size:1.12em;}
+.sv-soccer-dock #watchMap #watchMapCaption {
+  order:2;
+  display:block;
+  color:#b5cdc9;
+  font-weight:500;
+  padding:2px 0;
+}
+#watchBroadcast .sv-soccer-dock #watchReviewTools button {white-space:normal;}
+#watchBroadcast .sv-soccer-dock #watchViews button:not(:hover) {
+  background:transparent;
+  color:#ccdedf;
+  font-weight:550;
+}
+#watchBroadcast .sv-soccer-dock #watchViews button[aria-pressed=true] {
+  background:#95edcf24;
+  color:#a3f6d6;
+  font-weight:750;
+}
+
 /* Soccer mini-pitch. All rows participate in the existing HUD layout. */
 #watchTactic {
   text-align:center;

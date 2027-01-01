@@ -151,6 +151,7 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
     panel = $('LayoutPanel')
   const texts = [$('Conversation'), $('Wrapup')],
     mini = $('Mini')
+  const soccer = !!hud.closest('[data-watch-sport="soccer"]')
   const textCard = () => texts.find((el) => !el.hidden && lower.contains(el))
   const cards = panel.querySelectorAll('[data-layout-card]')
   const places = panel.querySelectorAll('[data-anchor]')
@@ -333,6 +334,29 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
       el.style.removeProperty('top')
     }
   }
+  // Reserve the same column through camera cuts, even with no field.
+  // Use the actual space between the top tools and the transport.
+  function soccerDock(active) {
+    lower.classList.toggle('sv-soccer-dock', active)
+    if (active) {
+      setStyle(lower, '--sv-inset', upper.offsetTop + upper.offsetHeight + 6 + 'px')
+      const width = lower.offsetWidth,
+        height = lower.offsetHeight
+      const stack = width < 620 && height >= 360
+      const pitch = stack
+        ? Math.min(210, width * 0.48, height * 0.36)
+        : Math.min(320, Math.max(128, width * 0.22), Math.max(108, height * 0.65), width * 0.38)
+      setStyle(lower, '--sv-pitch', Math.round(pitch) + 'px')
+      lower.classList.toggle('sv-stacked', stack)
+    } else lower.classList.remove('sv-stacked')
+    for (const el of [texts[0], mini]) {
+      const scroll = active && !el.hidden && el.scrollHeight > el.clientHeight
+      if (scroll !== el.hasAttribute('tabindex')) {
+        if (scroll) el.tabIndex = 0
+        else el.removeAttribute('tabindex')
+      }
+    }
+  }
   // While reading evidence the cards return to the review grid.
   function arrange(available, avoid) {
     hint()
@@ -346,8 +370,11 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
       if (compact) texts[0].tabIndex = 0
       else texts[0].removeAttribute('tabindex')
     }
-    if (!available || hidden() || (!custom() && !compact)) {
-      suspend()
+    const visible = available && !hidden()
+    const placed = visible && (custom() || compact)
+    if (!placed) suspend()
+    if (soccer) soccerDock(visible && !placed && texts[1].hidden)
+    if (!placed) {
       if (playPanel?.hasAttribute('style')) playPanel.removeAttribute('style')
       // Keep the full-width commentary immediately above the field in
       // portrait. The attached play uses the free side of the same row.
@@ -442,7 +469,7 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
     if (!el || el.hidden || !lower.contains(el)) return
     if (
       e.pointerType === 'touch' &&
-      el !== mini &&
+      (el !== mini || mini.hasAttribute('tabindex')) &&
       el.scrollHeight > el.clientHeight &&
       !e.target.closest('.sv-kicker,.sv-row')
     )
