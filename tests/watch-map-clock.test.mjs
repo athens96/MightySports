@@ -1293,11 +1293,15 @@ for (const [hz, interval, delay, delta = 1 / 3] of [
   [60, 330, 4],
   [24, 1000 / 3, 4],
   [24, 330, 4],
+  [24, 1000 / 3, 12],
+  [24, 330, 12],
+  [24, 1000 / 3, 16],
+  [24, 330, 16],
   [30, 1000 / 3, 8],
   [60, 250, 4, 0.25],
   [60, 300, 4, 0.3]
 ]) {
-  test(`MS-76/77 · 화면 갱신 직전에 도착한 묶음도 다음 ${hz}Hz 틱을 잃지 않는다 · ${interval}`, async () => {
+  test(`MS-76/77 · 화면 갱신 직전에 도착한 묶음도 다음 ${hz}Hz 틱을 잃지 않는다 · ${interval}ms 수신, ${delay}ms 지연`, async () => {
     const { miniClock } = await import('../web/watch-motion.mjs')
     let now = 0,
       pending,
@@ -1363,7 +1367,7 @@ for (const [hz, interval, delay, delta = 1 / 3] of [
     assert.ok(shown > head && shown - head <= 0.02)
     // A stalled tab may still have a pending callback. Discard its elapsed time.
     const beforePause = shown
-    now += 350
+    now += hz <= 30 ? 16 + 2 * 1000 / hz : 350
     clock.present(head + 2 * delta, delta, f => { shown = head + delta + f * delta }, true)
     pending?.(now + 16)
     assert.ok(shown > beforePause && shown - beforePause <= 0.022)

@@ -241,8 +241,8 @@ export function miniClock(win, canvas) {
     const now = win.performance.now()
     const elapsed = now - arrival
     // A response can arrive just before rAF, whose timestamp may even
-    // precede now. Allow one 24 Hz frame plus 8 ms of callback delay.
-    const anchor = realtime && request != null && now - lastFrame <= 50 ? lastFrame : now
+    // precede now. Allow one 24 Hz frame plus 16 ms of callback delay and rounding.
+    const anchor = realtime && request != null && now - lastFrame <= 60 ? lastFrame : now
     lastFrame = undefined
     cancel()
     arrival = now
