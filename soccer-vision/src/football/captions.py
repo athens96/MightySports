@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter, deque
 
 import cv2 as cv
@@ -12,6 +13,7 @@ from .scorecells import clock_band, locate, read_digits
 from .scorer_strip import read_scorer
 
 SCORE = re.compile(r"(?<!\d)(\d{1,2})\s*[-–—−‐]\s*(\d{1,2})(?!\d)")
+SHORT_SCORE = re.compile(r"(?<![\d:])(\d)\s*[:|]\s*(\d)(?![\d:])")
 CLOCK = re.compile(r"(?<!\d)([0-9]{1,3})\s*:\s*([0-5][0-9])(?!\d)")
 NAME = re.compile(r"^([^\d]{3,49}?)\s*(\d{1,3}(?:\s*\+\s*\d{1,2})?)\s*['’′´]?\s*$")
 SHIRT_NO = re.compile(r"^(?:#\s*|NO\.?\s*)?(\d{1,2})[.)]?\s+(?=[^\W\d_])", re.IGNORECASE)
@@ -20,6 +22,40 @@ FINAL = re.compile(
     r"\b(?:FULL[ -]?TIME|F/?T|FINAL SCORE|FINAL WHISTLE|FIN(?:AL)? DEL PARTIDO|FIN DU MATCH|FINE PARTITA|SPIELENDE)\b",
     re.IGNORECASE,
 )
+
+
+# Match complete English words so player names like VARANE and ALVARO survive.
+# OCR may separate words across lines, or join them around punctuation.
+HOLD_EN = re.compile(
+    r"\b(?:노 *골|no *goals?|off *sides?|disallowed|ruled *out|overturned|cancelled|canceled|"
+    r"goal *(?:denied|not *(?:given|awarded|allowed|confirmed)|overruled|reversed)|"
+    r"miss(?:ed)?|saved|save|blocked|wide|denied|unsuccessful|"
+    r"(?:shot|penalty|pk) *(?:wide|missed|saved|blocked|failed)|"
+    r"(?:shot|attempt) *off *target|off *target|hit(?:s)? *(?:the *)?(?:post|crossbar)|"
+    r"(?:v *a *r *|goal *)?(?:check(?:ing)?|review)(?: *in *progress)?|"
+    r"var *in *progress|under *review|pending|possible *goal|checking *goal|"
+    r"goal *disallowed|no *score|not *a *goal)\b",
+    re.IGNORECASE,
+)
+HOLD_KO = re.compile(
+    r"취소된골|수비차단|골대를?맞고나|오프사이드|옵사이드|실축|선방|빗나|빗맞|막아냈|막혔|"
+    r"(?:골|득점)(?:이|은|을|로)?(?:취소|무효|불인정|인정안|인정불가|인정되지않|아님|아니|실패|여부|확인중|판독중)|"
+    r"(?:페널티킥?|패널티킥?|PK|슛|슈팅)(?:이|을)?(?:실패|차단|막힘|빗나감)|"
+    r"(?:VAR|비디오)(?:체크|확인중|검토중|리뷰중|판독중|진행중|결정대기)|판독중|검토중|확인중|"
+    r"(?:VAR|비디오)(?:판독|리뷰|검토)(?!결과|후|완료|골인정|득점인정)",
+    re.IGNORECASE,
+)
+
+
+def uncertain_score(text, digits=None):
+    words = re.sub(r"[\W_]+", " ", unicodedata.normalize("NFKC", text))
+    if HOLD_EN.search(words) or HOLD_KO.search(words.replace(" ", "")):
+        return True
+    scores = {tuple(map(int, m.groups())) for m in SCORE.finditer(text)}
+    scores.update(tuple(map(int, m.groups())) for m in SHORT_SCORE.finditer(text))
+    if digits is not None:
+        scores.add(tuple(digits))
+    return len(scores) > 1
 
 
 def period(text):
@@ -62,13 +98,25 @@ def team_labels(lines, *, paired=False):
 
 
 def parse(lines, kind, explicit=False):
+    item, _ = _read_score(lines, kind, explicit)
+    return item
+
+
+def _read_score(lines, kind, explicit):
+    """Return the parsed caption and whether it contradicts a scoring update."""
     clean = [re.sub(r"\s+", " ", s.strip()) for s in lines if s.strip()]
     all_text = " ".join(clean)
+    if uncertain_score(all_text):
+        return None, True
+    return _parse_clean(clean, all_text, kind, explicit), False
+
+
+def _parse_clean(clean, all_text, kind, explicit):
     clock = CLOCK.search(all_text)
     final = bool(FINAL.search(all_text) or any(line.upper() == "FINAL" for line in clean))
     pattern = SCORE.search(all_text)
     if not pattern and (explicit or clock or final):
-        pattern = re.search(r"(?<![\d:])(\d)\s*[:|]\s*(\d)(?![\d:])", all_text)
+        pattern = SHORT_SCORE.search(all_text)
     if not pattern and kind == "board" and (explicit or clock or final):
         pattern = re.search(r"(?<![\d:])(\d)\s+(\d)(?![\d:])", CLOCK.sub("", all_text))
     if not pattern:
@@ -91,6 +139,8 @@ def parse(lines, kind, explicit=False):
                         shirt_no = prefix[1] if prefix else ""
                     minute = match[2].replace(" ", "") + "'"
                     break
+    if minute and not any(scores):
+        return None
     if not minute and clock and int(clock[1]) <= 135:
         minute = f"{int(clock[1]):02}:{clock[2]}"
     if not (minute or explicit or final):
@@ -173,6 +223,13 @@ class ScoreReader:
         self.full_time = None
         self.panel = None
         self.retry_at = -100
+        self.held_at = None
+
+    def hold(self, t):
+        # Don't combine evidence across a disputed graphic, even across OCR paths.
+        self.held_at = t
+        for history in self.votes.values():
+            history.clear()
 
     def watch_score(self, t):
         """An approach may precede a brief score graphic. Never award a goal here."""
@@ -189,6 +246,8 @@ class ScoreReader:
             self.latest_clock = None
 
     def observe(self, item, t):
+        if t == self.held_at:
+            return
         kind = item["kind"]
         self.last_read = t
         history = self.votes[kind]
@@ -366,7 +425,7 @@ class ScoreReader:
 
         return abs(seconds(prev) - seconds(minute)) <= t - at + 2
 
-    def panels(self, img, t, engine, retry=None):
+    def panels(self, img, t, engine, retry=None, *, banner=None):
         # Single digits in a pale box often disappear from full-line OCR.
         # Require both a plausible pair and a readable game clock on the same row.
         h, w = img.shape[:2]
@@ -383,6 +442,9 @@ class ScoreReader:
                 strip = cv.resize(strip, None, fx=1.8, fy=1.8, interpolation=cv.INTER_CUBIC)
             lines, conf = read_lines(engine, strip)
             text = " ".join(lines)
+            if uncertain_score(text, digits):
+                self.hold(t)
+                return True
             clock = CLOCK.search(text)
             if not clock or int(clock[1]) > 135:
                 continue
@@ -390,6 +452,12 @@ class ScoreReader:
             if retry and not self.plausible_change(t, retry[1], digits, minute, text):
                 continue
 
+            if banner:
+                if banner["score"] != digits:
+                    self.hold(t)
+                    return True
+                # A named opening goal must precede the board's baseline vote.
+                self.observe(banner, t)
             self.observe(
                 {
                     "kind": "board",
@@ -439,56 +507,70 @@ class ScoreReader:
         if not self.enabled:
             return
         h, w = img.shape[:2]
-        tasks = []
+        banner = None
+        bounded = False
         if band and t >= self.next["banner"]:
             _, y1, _, y2 = band
             crop = img[
                 max(0, y1 - round(0.04 * h)) : min(h, y2 + round(0.04 * h)), round(0.1 * w) : round(0.9 * w)
             ]
-            tasks.append(("banner", crop))
             self.next["banner"] = t + 0.65
+            banner, bounded = self.read_banner(crop, t, pressure)
+            if self.held_at == t:
+                return bounded
+        # Read both graphics before accepting a scorer. A board review can
+        # invalidate an otherwise clean banner on this very frame.
         retry = self.changed_cell(img, t)
         if retry:
             self.retry_at = t + 0.28
-            if self.panels(img, t, self.board_ocr, retry):
+            if self.panels(img, t, self.board_ocr, retry, banner=banner):
+                banner = None
                 # Let the normal reader confirm candidates that outlive this
                 # short-lived patch. A failed retry never postpones a read.
                 self.next["board"] = max(self.next["board"], self.retry_at)
+        board = None
         if t >= self.next["board"]:
             x, y, a, b = self.region or (0.0, 0.0, 0.58, 0.16)
             crop = img[round(y * h) : round((y + b) * h), round(x * w) : round((x + a) * w)]
-            if min(crop.shape[:2]) >= 12:
-                tasks.append(("board", crop))
             self.next["board"] = t + (0.60 if t <= self.alert_until else 1.4 if self.region else 3.3)
-        bounded = False
-        for kind, crop in tasks:
-            engine = self.bounded_reader()
-            if kind == "board":
-                if self.panels(img, t, engine):
-                    continue
-                if crop.shape[0] < 76:
-                    crop = cv.resize(crop, None, fx=2, fy=2, interpolation=cv.INTER_CUBIC)
-            else:
-                split = read_scorer(engine, crop)
-                if split:
-                    item = parse(split[0], "banner")
-                    if item and item["teams"] and item["minute"].endswith("'"):
-                        item["confidence"] = split[1]
-                        self.observe(item, t)
-                        continue
-                # When the live queue grows, avoid scaling a short strip up
-                # to a full detector height. Still read the entire crop.
-                if pressure:
-                    bounded = True
+            if min(crop.shape[:2]) >= 12:
+                engine = self.bounded_reader()
+                if self.panels(img, t, engine, banner=banner):
+                    banner = None
                 else:
-                    if self.engine is None:
-                        from rapidocr_onnxruntime import RapidOCR
-
-                        self.engine = RapidOCR(intra_op_num_threads=3, inter_op_num_threads=1)
-                    engine = self.engine
-            lines, conf = read_lines(engine, crop)
-            item = parse(lines, kind, kind == "board" and self.region is not None)
-            if item:
-                item["confidence"] = conf
-                self.observe(item, t)
+                    if crop.shape[0] < 76:
+                        crop = cv.resize(crop, None, fx=2, fy=2, interpolation=cv.INTER_CUBIC)
+                    lines, conf = read_lines(engine, crop)
+                    board = self.read_caption(lines, conf, "board", t)
+        if board and banner and board["score"] != banner["score"]:
+            self.hold(t)
+            return bounded
+        if banner:
+            self.observe(banner, t)
+        if board:
+            self.observe(board, t)
         return bounded
+
+    def read_caption(self, lines, conf, kind, t):
+        item, disputed = _read_score(lines, kind, kind == "board" and self.region is not None)
+        if disputed:
+            self.hold(t)
+        if item:
+            item["confidence"] = conf
+        return item
+
+    def read_banner(self, crop, t, pressure):
+        engine = self.bounded_reader()
+        split = read_scorer(engine, crop)
+        if split:
+            item = self.read_caption(*split, "banner", t)
+            if self.held_at == t or (item and item["teams"] and item["minute"].endswith("'")):
+                return item, False
+        # Under pressure, still read the entire crop with the bounded detector.
+        if not pressure:
+            if self.engine is None:
+                from rapidocr_onnxruntime import RapidOCR
+
+                self.engine = RapidOCR(intra_op_num_threads=3, inter_op_num_threads=1)
+            engine = self.engine
+        return self.read_caption(*read_lines(engine, crop), "banner", t), bool(pressure)

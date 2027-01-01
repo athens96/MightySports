@@ -56,7 +56,7 @@ def test_a_changed_digit_only_schedules_ocr_and_still_needs_two_confirmations(ma
 
 @pytest.mark.parametrize("reason", ("other team", "clock", "period", "opposite", "both", "empty", "replay", "expired", "cut"))
 def test_a_change_without_a_matching_score_strip_must_not_be_credited(match, reason):
-    reader, screen, changed, current = match
+    reader, _screen, changed, current = match
     t = 1.2
     if reason == "other team":
         current["text"] = "TOWN CITY 2nd 23:57"
@@ -82,7 +82,7 @@ def test_a_change_without_a_matching_score_strip_must_not_be_credited(match, rea
     assert reader.last == [0, 1] and len(reader.events) == 1
 
 def test_failed_recheck_keeps_normal_read_schedule(match):
-    reader, screen, changed, current = match
+    reader, _screen, changed, current = match
     reader.next["board"] = 1.4
     current["score"] = None
     reader.step(changed, 1.1, None)
@@ -90,7 +90,7 @@ def test_failed_recheck_keeps_normal_read_schedule(match):
 
 
 def test_regular_reading_of_a_single_change_schedules_a_second_look(match, monkeypatch):
-    reader, screen, changed, current = match
+    reader, _screen, changed, _current = match
     reader.panel = None
     reader.next["board"] = 1.0
     reader.alert_until = -1
@@ -99,3 +99,18 @@ def test_regular_reading_of_a_single_change_schedules_a_second_look(match, monke
     assert reader.last == [0, 1] and 1.28 <= reader.next["board"] <= 1.5
     reader.step(changed, 1.5, None)
     assert reader.last == [1, 1]
+
+
+@pytest.mark.parametrize("message", ["NO GOAL", "VAR 판독 중", "FCB 0-1 WAKE"])
+def test_disputed_digit_retry_requires_two_new_reads(match, message):
+    reader, _, changed, current = match
+    current["text"] = f"FCB WAKE 2nd 23:57 {message}"
+    for t in (0.95, 1.3):
+        reader.step(changed, t, None)
+    assert reader.last == [0, 1] and len(reader.events) == 1
+    current["text"] = "FCB WAKE 2nd 23:56"
+    reader.step(changed, 1.7, None)
+    assert reader.last == [0, 1]
+    reader.step(changed, 2.1, None)
+    goal = reader.events[-1]
+    assert (goal["type"], goal["score"], goal["t"], goal["known"]) == ("goal", [1, 1], 1.7, 2.1)
