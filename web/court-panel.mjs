@@ -1,3 +1,4 @@
+import { confirmedResult, resultLabels } from './court-result.mjs'
 import { designPanel } from './court-design.mjs'
 import { replayMenu } from './court-desk.mjs'
 import { clock, currentFrame } from './court-schema.mjs'
@@ -653,6 +654,13 @@ export function renderPanel(doc, s, act) {
           'command'
         )
       )
+    if (can && !s.job && !s.playing && !s.compare) {
+      const result = d.notes.find(q => q.t === f.t && confirmedResult(sport, q))
+      const choices = Object.entries(resultLabels[sport]).map(([key, label]) =>
+        btn(label, () => act.result(key), 'result-' + key, '', result?.side === side && result.text === label))
+      if (result) choices.push(btn('표시 취소', () => act.result(), 'clearResult'))
+      node.append(n('h3', club(side) + ' · 결과 확인'), muted('직접 확인한 결과만 이 시각의 메모로 저장하세요.'), actions(...choices))
+    }
     const ignore = n('input')
     ignore.type = 'number'
     ignore.id = 'skipTo'

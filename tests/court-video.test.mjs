@@ -333,12 +333,12 @@ for (const sport of Object.keys(images)) {
       assert.equal($('coachLabel').textContent, '전술 계획판')
       assert.deepEqual(
         [...w.document.querySelectorAll('.parkViews button')].map((q) => q.textContent.trim()),
-        ['2D', '3D', '근접']
+        ['2D', '3D', '근접', '리얼 3D']
       )
       chosen('tilt')
       const href = video.getAttribute('src')
       $('play').click()
-      for (const id of ['flat', 'tilt', 'follow']) {
+      for (const id of ['flat', 'tilt', 'real', 'follow']) {
         $(id).click()
         chosen(id)
         assert.equal(video.paused, false)

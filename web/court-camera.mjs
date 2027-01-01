@@ -4,6 +4,9 @@ import { courtShapes } from './court-schema.mjs'
 import { clamp, located, one } from './court-math.mjs'
 import { basketballCoordinateHeight } from './court-poses.mjs'
 
+export const broadcastAngles = (sport) =>
+  sport === 'tennis' ? { bearing: 90, altitude: 20 } : { bearing: -13, altitude: 27 }
+
 const rad = Math.PI / 180
 const bounded = (value, fallback, low, high) => (Number.isFinite(value) ? clamp(value, low, high) : fallback)
 
@@ -181,7 +184,7 @@ export function perspective(sport, width, height, view, opts) {
   // The analysis desk also interpolates playback. It supplies a comparison
   // mode (including false when idle), while the watch miniature shares only
   // its sampled view. Keep desk markers and correction targets unchanged.
-  const analysis = opts.compare !== undefined || opts.design || opts.place || view.decision
+  const analysis = (real ? !!opts.compare : opts.compare !== undefined) || opts.design || opts.place || view.decision
   const playback = real || (!!opts.playback && !analysis)
   const ball = view.frame.ball
   const watchBasket = playback && !analysis && sport === 'basketball'
@@ -196,13 +199,14 @@ export function perspective(sport, width, height, view, opts) {
   const { at, w, h } = state
   const near = state.isNear
   const tennis = sport === 'tennis'
+  const preset = broadcastAngles(sport)
   const bearing = bounded(
     opts.bearing,
-    real ? (tennis ? 90 : -13) : playback ? (tennis ? -16 : -12) : 0,
+    real ? preset.bearing : playback ? (tennis ? -16 : -12) : 0,
     -180,
     180
   )
-  const elevation = bounded(opts.altitude, real ? (tennis ? 20 : 27) : playback ? (near ? 30 : 40) : 38, 18, 68)
+  const elevation = bounded(opts.altitude, real ? preset.altitude : playback ? (near ? 30 : 40) : 38, 18, 68)
   const zoom = bounded(opts.zoom, 100, 75, 180) / 100
   const sn = Math.sin(bearing * rad),
     cs = Math.cos(bearing * rad)

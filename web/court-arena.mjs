@@ -580,13 +580,17 @@ function hoop(c, b, side) {
   shape(c, glass, '#ceebf187', '#143849', Math.max(1, k * 0.114))
   shape(c, glass, null, '#f3fafa', k * 0.055, true)
   shape(c, outline(1.2, 0, 3.057, 0.59, 0.45), null, '#fefefe', k * 0.052, true)
-  const rim = (a, z = 3.05, r = 0.245) => pt(1.575 + r * Math.cos(a), r * Math.sin(a), z)
+  // The playback ball has a minimum screen radius. Leave a visible
+  // lip on both sides even in the small view, keeping the centre fixed.
+  const lip = b.playback ? Math.max(0.43, b.width * 0.018 / k, 4.5 / k) : 0.245
+  const rim = (a, z = 3.05, r = lip) => pt(1.575 + r * Math.cos(a), r * Math.sin(a), z)
   line([pt(1.2, 0, 3.05), pt(1.39, 0, 3.05)], '#ca451b', 0.063)
   for (let i = 0; i < 10; i++) {
     const a = (i * tau) / 10
     for (const s of [-1, 1]) line([rim(a), rim(a + s * 0.93, 2.65, 0.167)], '#fffcf4b3', 0.016)
   }
   const ring = sequence(28, (t) => rim(tau * t))
+  if (b.playback) shape(c, ring, null, '#fff4dd', Math.max(2.5, k * 0.19))
   line(ring, '#8d3219', b.playback ? 0.138 : 0.094)
   line(ring, '#ff762c', b.playback ? 0.087 : 0.055)
 }

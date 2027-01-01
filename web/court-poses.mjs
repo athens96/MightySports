@@ -80,6 +80,8 @@ function drillBall(view, mini, still, offset) {
     // Fade the hand offset along the supplied track. End at the rim
     // plane, with no make/miss or continuation beyond the last sample.
     const flight = place(shotAngle, 0.55 * (1 - u) ** 3, blend(start, 3.05, u) + 4.61 * u * (1 - u))
+    // Keep the wrist on the authored release, never on the outgoing ball.
+    if (!mini && held && u === 0) flight.grip = { angle: shotAngle, id: actor.id, gather: 1 }
     flight.trailStart = release
     if (!still) flight.spin = -Math.PI * 2 * u
     return flight
@@ -389,6 +391,7 @@ export function basketballArm(pos, sign, lean, bounce, pose, mini) {
       const lift = Math.max(0, z - 1.44)
       return {
         elbow: pos(sign * 0.32, lean + 0.15, 1.21 + bounce + 0.68 * lift - 0.17 * press * (1 - gather)),
+        fingers: !mini && sign > 0 && gather && pose.extend ? pos(0, reach, z) : undefined,
         hand: pos(
           sign * (sign < 0 ? 0.17 * gather : 0.35 - 0.18 * gather),
           blend(sign < 0 ? reach : 0.26, reach - 0.06, gather),

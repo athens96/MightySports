@@ -1,8 +1,9 @@
 import { clock, courtShapes } from './court-schema.mjs'
 import { presets } from './court-plan.mjs'
 import { clamp } from './court-math.mjs'
+import { broadcastAngles } from './court-camera.mjs'
 
-const modes = ['flat', 'tilt', 'follow']
+const modes = ['flat', 'tilt', 'follow', 'real']
 const work = { now: 'tactics', edit: 'plan', players: 'players', review: 'review' }
 const set = (node, text) => {
   if (node.textContent !== text) node.textContent = text
@@ -19,6 +20,12 @@ export function courtDesk({ doc, s, sport, act, pause, refresh, render, layout, 
   const coachTabs = doc.querySelectorAll('[data-coach]')
   const court = $('court')
   const attrs = { bearing: $('bearing'), altitude: $('altitude'), zoom: $('fieldScale') }
+  const preset = broadcastAngles(sport)
+  let realAngles = false
+  let saved = {}
+  function loadAngles(values = {}) {
+    for (const [key, input] of Object.entries(attrs)) input.value = values[key] ?? input.defaultValue
+  }
   let drag,
     suppressTap = false
   function angles(show) {
@@ -28,6 +35,13 @@ export function courtDesk({ doc, s, sport, act, pause, refresh, render, layout, 
   let screen = false
   function display() {
     const flat = s.camera === 'flat'
+    const real = s.camera === 'real'
+    if (real !== realAngles) {
+      saved[realAngles] = view()
+      realAngles = real
+      loadAngles(saved[real] ?? (real ? preset : {}))
+      drag = null
+    }
     for (const key of modes) pressed($(key), s.camera === key)
     pressed($('coachMapMode'), flat)
     pressed($('coach3dMode'), !flat)
@@ -38,13 +52,15 @@ export function courtDesk({ doc, s, sport, act, pause, refresh, render, layout, 
       court.classList.remove('orbit')
       set(
         $('fieldHint'),
-        s.camera === 'tilt' && s.history?.record.config.autoCourt
-          ? '코트가 확인되면 3D로 돌아옵니다.'
-          : '영상 안의 위치입니다. 선수를 선택하거나 근접으로 따라가세요.'
+        real
+          ? '영상 안의 위치입니다. 코트가 확인되면 방송 시점으로 돌아옵니다.'
+          : s.camera === 'tilt' && s.history?.record.config.autoCourt
+            ? '코트가 확인되면 3D로 돌아옵니다.'
+            : '영상 안의 위치입니다. 선수를 선택하거나 근접으로 따라가세요.'
       )
       return
     }
-    set($('fieldTitle'), (flat ? '2D ' : '3D ') + name + ' 코트')
+    set($('fieldTitle'), (flat ? '2D ' : real ? '리얼 3D ' : '3D ') + name + ' 코트')
     court.classList.toggle('orbit', !flat && !s.pick)
     set(
       $('fieldHint'),
@@ -52,9 +68,11 @@ export function courtDesk({ doc, s, sport, act, pause, refresh, render, layout, 
         ? '코트 위에서 실제 위치를 선택하세요.'
         : flat
           ? '선수를 선택하면 이동과 개인 기록을 볼 수 있습니다.'
-          : s.camera === 'follow'
-            ? '선택한 선수 또는 공을 따라갑니다. 드래그하면 시점이 회전합니다.'
-            : '드래그 또는 방향키로 회전 · 자세와 높이는 추정값'
+          : real
+            ? (sport === 'tennis' ? '베이스라인' : '사이드라인') + ' 방송 시점 · 드래그로 회전 · 자세와 높이는 추정값'
+            : s.camera === 'follow'
+              ? '선택한 선수 또는 공을 따라갑니다. 드래그하면 시점이 회전합니다.'
+              : '드래그 또는 방향키로 회전 · 자세와 높이는 추정값'
     )
   }
   const view = () => ({
@@ -75,7 +93,7 @@ export function courtDesk({ doc, s, sport, act, pause, refresh, render, layout, 
   $('adjustView').onclick = () => angles($('viewAngles').hidden)
   for (const input of Object.values(attrs)) input.oninput = () => render()
   $('resetAngle').onclick = () => {
-    for (const input of Object.values(attrs)) input.value = input.defaultValue
+    loadAngles(realAngles ? preset : {})
     render()
   }
   function orbit(yaw, elevation) {
@@ -127,7 +145,9 @@ export function courtDesk({ doc, s, sport, act, pause, refresh, render, layout, 
     s.coach = false
     previous = null
     angles(false)
-    for (const input of Object.values(attrs)) input.value = input.defaultValue
+    saved = {}
+    realAngles = false
+    loadAngles()
     setWide(false)
     if (coach) {
       toggle(true, tab)

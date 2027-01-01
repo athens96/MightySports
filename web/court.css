@@ -1407,6 +1407,8 @@ h2 {
   min-width: 0;
 }
 .park .bar {
+  flex-wrap: wrap;
+  row-gap: 6px;
   padding: 10px 16px;
 }
 .park h2,
@@ -1415,11 +1417,14 @@ h2 {
 }
 .parkViews {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   border-radius: 8px;
   padding: 2px;
   background: #ffffff12;
 }
 .parkViews button {
+  white-space: nowrap;
   color: #c4dfd7;
   background: transparent;
   border: 0;

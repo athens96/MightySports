@@ -60,9 +60,20 @@ export function tennisDisplay(history, view, mini, still) {
       : 1.09 + (height(0) - 1.09) * toss + 0.24 * Math.sin(Math.PI * ease((0.31 - remaining) / 0.31))
   } else if (i === times.length - 1) {
     z = height(i) + 0.35 * Math.sin(Math.PI * clamp(elapsed / 0.7, 0, 1))
+  } else if (!volley(i + 1)) {
+    // The scripted serve lands in the service box. A deeper groundstroke
+    // bounces later. Keep the supplied x/y and arrive at racket height.
+    const duration = times[i + 1] - times[i]
+    const down = duration * (i === 0 ? 0.68 : 0.74)
+    const rising = elapsed >= down
+    const span = rising ? duration - down : down
+    const u = (rising ? elapsed - down : elapsed) / span
+    const start = rising ? 0.04 : height(i)
+    const end = rising ? height(i + 1) : 0.04
+    z = start + (end - start) * u + 4.905 * span * span * u * (1 - u)
   } else {
     const u = elapsed / (times[i + 1] - times[i])
-    z = height(i) * (1 - u) + height(i + 1) * u + (i === 0 ? 0.12 : volley(i) ? 0.36 : 0.67) * 4 * u * (1 - u)
+    z = height(i) * (1 - u) + height(i + 1) * u + (volley(i) ? 0.36 : 0.67) * 4 * u * (1 - u)
   }
 
   const index = i < 0 || remaining < 0.41 ? i + 1 : i
@@ -112,8 +123,8 @@ export function tennisDisplay(history, view, mini, still) {
     const landing = serve ? ease((delta - 0.17) / 0.095) * (1 - ease((delta - 0.265) / 0.18)) : 0
     display.pose.drive = drive
     display.pose.bend = loadBend + 0.17 * landing + (poach(index) ? 0.11 * drive : 0)
-    // Fade the outgoing reach before the next 20 Hz observation.
-    display.pose.release = 1 - ease((delta - 0.012) / 0.038)
   }
+  // Both lenses let the ball separate before the next 20 Hz observation.
+  if (!still) display.pose.release = 1 - ease((delta - 0.012) / 0.038)
   return display
 }

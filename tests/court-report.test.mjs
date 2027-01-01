@@ -185,7 +185,7 @@ for (const sport of ['basketball', 'tennis'])
         assert.equal(load[1].size, files[1].length)
         assert.deepEqual(removed, ['blob:movie1'])
       }
-      for (const id of ['flat', 'tilt', 'follow']) $(id).click()
+      for (const id of ['flat', 'tilt', 'follow', 'real']) $(id).click()
       $('coachToggle').click()
       doc.querySelector('[data-coach="edit"]').click()
       assert.ok($('placeTeam'))

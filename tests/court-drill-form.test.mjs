@@ -48,7 +48,7 @@ test('MS-56 · 작은 화면의 손끝이 공과 만나고 릴리스 뒤에는 �
       ends.push({ x, y })
       line(x, y)
     }
-    for (const camera of ['tilt', 'follow']) {
+    for (const camera of ['tilt', 'follow', 'real']) {
       for (const time of [6.05, 6.1, 6.15, 6.25]) {
         const view = renderCourt(canvas, hoops, time, { ...moving, camera })
         ends.length = 0

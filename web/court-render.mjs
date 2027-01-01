@@ -1,3 +1,4 @@
+import { visibleResult } from './court-result.mjs'
 import { perspective, actorAt, inTennisView } from './court-camera.mjs'
 import { basketballCoordinateHeight, basketballDisplay } from './court-poses.mjs'
 import { arenaFloor, arenaPlay } from './court-arena.mjs'
@@ -1252,6 +1253,11 @@ function screenPositions(ctx, c, view, history, options) {
   ctx.restore()
 }
 
+export function observedBall(view, sample) {
+  if (sample?.ball && sample.t <= view.time) return view
+  return { ...view, frame: { ...view.frame, ball: null }, track: [], sight: undefined }
+}
+
 export function renderCourt(canvas, history, t, options = {}) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
@@ -1259,7 +1265,17 @@ export function renderCourt(canvas, history, t, options = {}) {
     h = canvas.height
   const cfg = history.record.config,
     sport = history.record.sport
-  const view = options.view ?? viewAt(history, t, options)
+  let view = options.view ?? viewAt(history, t, options)
+  // Match the watch miniature during gaps, including the first missing
+  // frame after a drill release. Keep playback smoothing off the record.
+  if (options.camera === 'real' && !options.view && !view.decision) {
+    // currentFrame accepts a rounding tolerance. Do not display a new
+    // player, contact or scene from the other side of the playhead.
+    if (view.frame.t > t) view = viewAt(history, t - 1e-7, options)
+    if (view.frame.status === 'play' && t - view.frame.t > 0.55)
+      view = { ...view, frame: empty, track: [], sight: undefined }
+    view = observedBall(view, history.frames[view.index])
+  }
   const { event, index, frame: f, decision } = view
   if (f.status === 'unmapped') {
     const c=imageChart(sport,w,h,f,options)
@@ -1279,7 +1295,8 @@ export function renderCourt(canvas, history, t, options = {}) {
   const c = spatial ? perspective(sport, w, h, visual, options) : chart(sport, w, h)
   const watching = spatial && c.playback &&
     options.compare === undefined && !options.design && !options.place && !decision && f.status === 'play'
-  const measuredTennis = watching && sport === 'tennis' && history.record.source !== 'demo'
+  const measuredTennis = sport === 'tennis' && history.record.source !== 'demo' &&
+    (watching || (c.real && !decision && !options.design && !options.place && f.status === 'play'))
   if (measuredTennis) tennisBearing(c, ball)
   const focus = options.focus,
     side = options.side || 'A'
@@ -1318,7 +1335,7 @@ export function renderCourt(canvas, history, t, options = {}) {
   const guide = options.guide || false
   const arrived = decision && event.pass && options.compare === 'arrival'
   const optionList = arrived ? [] : decision ? event.options || [] : basketOptions(observed.players, observed.control, observed.attack)
-  if (guide && sport === 'basketball') {
+  if (guide && f.status === 'play' && sport === 'basketball') {
     if (arrived && event.pass.arrivalSpace != null) {
       const a = one(f, event.pass.to),
         b = one(f, event.pass.finalMark)
@@ -1357,7 +1374,7 @@ export function renderCourt(canvas, history, t, options = {}) {
         )
     }
   }
-  if (guide && sport === 'tennis') {
+  if (guide && f.status === 'play' && sport === 'tennis') {
     const ctxInfo = tennisContext(observed, side, cfg.match)
     const trail = view.arrival
     if (located(trail?.before) && located(trail.after) && dist(trail.before, trail.after) > 0.55) {
@@ -1389,6 +1406,20 @@ export function renderCourt(canvas, history, t, options = {}) {
         '#e3ff87',
         0.12 * r
       )
+    }
+  }
+  if (spatial && c.playback && sport === 'tennis' && !decision && f.status === 'play') {
+    // A measured floor ray is not a bounce. Only mark a manual landing.
+    for (let i = index; i >= 0; i--) {
+      const row = history.frames[i]
+      if (view.time - row.t > 0.38 || row.t > view.time || (i < index && !connected(row, history.frames[i + 1]))) break
+      if (located(row.landing)) {
+        const p = c.place(row.landing)
+        const radius = Math.max(4, p.k * 0.4)
+        circle(ctx, p, radius, '#fff87240', ink, 3)
+        circle(ctx, p, radius, null, '#fff872', 1.5)
+        break
+      }
     }
   }
   const paths = new Map()
@@ -1434,12 +1465,17 @@ export function renderCourt(canvas, history, t, options = {}) {
       }
       const color = q.id === 'ball' ? (sport === 'tennis' ? '#eaff94' : '#aa4b13') : colors[q.side]
       ctx.globalAlpha = q.id === 'ball' || focus ? 0.89 : 0.63
-      line(ctx, trace, color, (q.id === focus ? 0.265 : 0.14) * r,
-        q.id==='ball' && f.ball?.aerial ? [r*.38,r*.32] : [])
+      const dash = isBall && f.ball?.aerial ? [r * 0.38, r * 0.32] : []
+      if (isBall && c.playback && sport === 'basketball' && f.ball && !f.ball.estimated) {
+        const stroke = Math.max(1, w * 0.004, r * 0.16)
+        line(ctx, trace, '#fff4c8', stroke * 1.95, dash)
+        line(ctx, trace, color, stroke, dash)
+      } else line(ctx, trace, color, (q.id === focus ? 0.265 : 0.14) * r, dash)
       ctx.globalAlpha = 1
     }
   }
-  if (event?.path?.length > 1 && event.exchange?.usable !== false && event.verdict !== 'reject') {
+  if (f.status === 'play' && (event?.scene == null || event.scene === f.scene) &&
+      event?.path?.length > 1 && event.exchange?.usable !== false && event.verdict !== 'reject') {
     const path = event.pass && decision ? event.path.slice(-2) : event.path
     const points = path.filter(located).map(c.place)
     const edge = sport === 'basketball' ? '#20324d' : '#fffcc0'
@@ -1447,6 +1483,7 @@ export function renderCourt(canvas, history, t, options = {}) {
     for (const p of points) circle(ctx, p, r * 0.3, edge, white, r * 0.09)
   }
   if (options.design && f.status === 'play') paintTargets(ctx, c, options.design, f, r)
+  let ballPoint
   if (spatial) {
     if (f.status === 'play' && (options.playing || (sport === 'tennis' && c.playback)) &&
         options.smooth !== false && !decision) {
@@ -1468,6 +1505,7 @@ export function renderCourt(canvas, history, t, options = {}) {
     if (watching && options.playback && !options.replay && options.pointed && f.t <= view.time)
       ringPlayer(canvas, { frame: f, chart: c }, options.pointed)
     const point = arenaPlay(ctx, c, view, paths, history, focus, options.smooth === false)
+    ballPoint = c.ballEdge || point
     if (c.ballEdge) ballDirection(ctx, c, f.ball, measuredTennis)
     else if (point) {
       const size = c.playback
@@ -1495,6 +1533,7 @@ export function renderCourt(canvas, history, t, options = {}) {
       f.ball?.source === 'synthetic' && held && located(f.ball) && located(held) && dist(f.ball, held) < 0.52
         ? { ...f.ball, x: held.x + 0.51, y: held.y + 0.44 }
         : f.ball
+    ballPoint = located(ball) && c.place(ball)
     ballDot(ctx, c, ball, r)
   }
   if (!spatial && sport === 'basketball' && f.attack) {
@@ -1511,6 +1550,18 @@ export function renderCourt(canvas, history, t, options = {}) {
       empty: '표본 대기'
     }
     badge(ctx, { x: w * 0.5, y: h * 0.5 }, text[f.status] || '위치 자료 없음', r * 1.2)
+  }
+  const result = visibleResult(history, view)
+  const rimApproach = c.playback && sport === 'basketball' && !decision && ballPoint && !c.ballEdge &&
+    f.t <= view.time && !f.ball.estimated && !f.ball.corrected && !f.ball.unstable &&
+    Math.hypot(Math.min(f.ball.x, c.w - f.ball.x) - 1.575, f.ball.y - 7.5) < 1.25 &&
+    basketballDisplay(history, view, !c.real, options.smooth === false)?.z >= 2.7
+  if (result || rimApproach) {
+    const positive = result?.tag === 'court:made' || result?.tag === 'court:point'
+    const size = Math.max(10, Math.min(w * 0.04, h * 0.068))
+    const text = result ? result.side + ' · ' + result.text : '림 접근 · 결과 미확인'
+    const x = ballPoint?.x < w / 2 ? w : 0
+    badge(ctx, { x, y: size * 1.25 }, text, size, !result ? ink : positive ? '#006148' : '#942f21')
   }
   if (options.place) {
     const xy = c.place(options.place)

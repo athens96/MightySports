@@ -1,3 +1,4 @@
+import { confirmedResult, resultNote } from './court-result.mjs'
 import { matchReport } from './court-report.mjs'
 import { courtDesk } from './court-desk.mjs'
 import { createWatch } from './watch.mjs'
@@ -7,7 +8,7 @@ import { courtShapes, clock, currentFrame, isCourt, readCourt, validateEdit } fr
 import { CourtHistory, inspectCourt, eventCsv, rosterCsv, planCsv, exchangeCSV } from './court-analysis.mjs'
 import { designEditor, closeDesign } from './court-design.mjs'
 import { putDesign, reviewDesigns, setTeamPlan } from './court-plan.mjs'
-import { chart, courtPlayback, liveCourtMap, renderCourt, renderOriginal, ringPlayer, mapClick, nearestDot, viewAt } from './court-render.mjs'
+import { chart, observedBall, courtPlayback, liveCourtMap, renderCourt, renderOriginal, ringPlayer, mapClick, nearestDot, viewAt } from './court-render.mjs'
 import { renderEvents, renderPanel } from './court-panel.mjs'
 import { findScene, openScene, recordingFor } from './court-scenes.mjs'
 import { courtDemo, trainingRest, endTraining } from './court-demos.mjs'
@@ -36,11 +37,6 @@ function glyph(doc, hoops) {
   pic.append(ink)
   return pic
 }
-function observedBall(view, sample) {
-  if (sample?.ball && sample.t <= view.time) return view
-  return { ...view, frame: { ...view.frame, ball: null }, track: [], sight: undefined }
-}
-
 // The camera can run between commentary samples. Keep the playback solver's
 // ray correction and height, but never turn a missing detection into a ball.
 export function courtMiniOptions(history, t, visual, options) {
@@ -475,7 +471,7 @@ export function mountCourt(doc, options = {}) {
               collecting: !!s.job
             }).find((row) => at <= row.end + 1e-7 && ['open', 'ready', 'short'].includes(row.status))
           : null,
-      priorCamera: moving && smooth && !rest ? visual?.chart : null,
+      priorCamera: smooth && !rest && (moving || (s.camera === 'real' && visual?.time === at)) ? visual?.chart : null,
       playing: moving && !rest,
       playback: true,
       analyzing: Boolean(s.job),
@@ -619,6 +615,7 @@ export function mountCourt(doc, options = {}) {
   function goto(t, keep = false) {
     if (s.job) return
     resetMini()
+    visual = null
     watch.resetMiniReview()
     pause()
     if (!keep) clearPick()
@@ -825,6 +822,19 @@ export function mountCourt(doc, options = {}) {
         fail(err)
       }
     },
+    result(key) {
+      if (s.job || s.playing || s.compare || s.report.now.status !== 'play') return
+      const d = s.history.record
+      const t = s.report.now.t
+      const index = d.notes.findIndex(q => q.t === t && confirmedResult(sport, q))
+      const note = resultNote(sport, s.side, t, key)
+      if (index >= 0) d.notes.splice(index, 1)
+      if (note) {
+        if (d.notes.length >= 10000) return fail('메모 개수를 확인하세요.')
+        d.notes.push(note)
+      }
+      refresh()
+    },
     note(t, text) {
       if (!text) return
       const d = s.history.record
@@ -891,6 +901,7 @@ export function mountCourt(doc, options = {}) {
       'TrackNet · '+(scene.id==='cross'?'02-08':'07-04')+' 단식 영상 분석 · ACE-Rallies의 카메라 보정값을 썼어요. 공의 바닥 투영과 실제 착지는 다를 수 있어요.'))
     watch.reset(true)
     pause()
+    visual = null
     clearPick()
     Object.assign(s, {
       history: new CourtHistory(d),
@@ -1535,15 +1546,14 @@ export function mountCourt(doc, options = {}) {
     },
     { signal }
   )
-  const ready = open(
-    clips
-      ? { view: 'video', t: options.t, team: options.team }
-      : options.scene
-        ? { view: 'scene', id: options.scene, t: options.t }
-        : options.data
-          ? { view: 'record', data: options.data, t: options.t }
-          : { view: 'demo', t: options.t, match: options.match, miniGame: options.miniGame }
-  )
+  const initial = clips
+    ? { view: 'video', t: options.t, team: options.team }
+    : options.scene
+      ? { view: 'scene', id: options.scene, t: options.t }
+      : options.data
+        ? { view: 'record', data: options.data, t: options.t }
+        : { view: 'demo', t: options.t, match: options.match, miniGame: options.miniGame }
+  const ready = open({ ...initial, camera: options.camera })
   ready.catch(fail)
   return { ready, open, active, sharing, pause, snapshot, stopSharing, dispose,
     watch: (on, native = false) => on ? watch.enter(native) : watch.leave(),
@@ -1556,6 +1566,12 @@ export function mountCourt(doc, options = {}) {
 
 if (typeof window !== 'undefined' && window.document?.getElementById('theatre')) {
   const cfg = window.courtReport || {}
-  const sport = cfg.data?.sport || cfg.sport || new URLSearchParams(window.location.search).get('sport')
-  window.courtDesk = mountCourt(document, { ...cfg, sport })
+  const query = new URLSearchParams(window.location.search)
+  const sport = cfg.data?.sport || cfg.sport || query.get('sport')
+  const direct = { camera: query.get('camera') }
+  if (!window.courtReport) {
+    direct.scene = findScene(sport, query.get('scene'))?.id
+    if (query.get('t') && Number.isFinite(+query.get('t'))) direct.t = +query.get('t')
+  }
+  window.courtDesk = mountCourt(document, { ...direct, ...cfg, sport })
 }
