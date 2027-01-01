@@ -606,7 +606,7 @@ html.sv-in-watch .sv-watching .sv-watch-stage {
 /* Soccer. Keep the original transport and a single media element. */
 .sv-watching[data-watch-sport=soccer] :is(.caption,#full,#hud,#footZoom,#missing,#clip,#aiStrip,#markers,#breakOption,#showPlayers,#showBall) {display:none !important;}
 .sv-watching[data-watch-sport=soccer] #monitor {grid-template-rows:minmax(0,1fr);}
-.sv-watching[data-watch-sport=soccer] #image {max-height:100%; max-width:100%;}
+.sv-watching[data-watch-sport=soccer] #image {max-height:100%; max-width:100%; top:var(--sv-picture-shift,auto);}
 .sv-watching[data-watch-sport=soccer] #image:not(.tracking-only) #overlay {display:none;}
 .sv-watching[data-watch-sport=soccer] .controls {
   flex:none; background:#081117; color:#eaf3f6;
@@ -3287,9 +3287,13 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   --sv-caption-size:clamp(16px,min(2.1cqw,6cqh),36px);
   text-align:center;
   padding:4px clamp(6px,1.4cqw,22px) 6px;
-  background:radial-gradient(ellipse 68% 100% at 50% 100%,#061119b8,#06111970 60%,transparent);
+  background:radial-gradient(ellipse 50% 100% at 50% 100%,#061119cf,#06111987 65%,transparent);
   text-shadow:0 1px 3px #000,0 0 6px #000,0 2px 12px #000b;
   border-radius:0;
+}
+/* Leave the centre of the video available for playback gestures. */
+@container svHud (min-height:500px) {
+  #watchBroadcast .sv-soccer-dock:not(.sv-stacked) #watchConversation {max-height:calc(50% - 32px);}
 }
 .sv-soccer-dock .sv-latest {text-wrap:balance;}
 .sv-soccer-dock #watchConversation .sv-prior {
@@ -3321,6 +3325,7 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 }
 #watchBroadcast .sv-soccer-dock #watchMini[tabindex] {touch-action:pan-y;}
 #watchBroadcast .sv-soccer-dock.sv-stacked {
+  padding-top:var(--sv-picture-space);
   grid-template:minmax(0,1fr) fit-content(48%) / minmax(0,1fr);
 }
 #watchBroadcast .sv-soccer-dock.sv-stacked #watchConversation {grid-area:2/1;}

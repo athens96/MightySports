@@ -152,6 +152,7 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
   const texts = [$('Conversation'), $('Wrapup')],
     mini = $('Mini')
   const soccer = !!hud.closest('[data-watch-sport="soccer"]')
+  const picture = soccer && hud.parentElement.querySelector(':scope > #image')
   const textCard = () => texts.find((el) => !el.hidden && lower.contains(el))
   const cards = panel.querySelectorAll('[data-layout-card]')
   const places = panel.querySelectorAll('[data-anchor]')
@@ -338,17 +339,33 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
   // Use the actual space between the top tools and the transport.
   function soccerDock(active) {
     lower.classList.toggle('sv-soccer-dock', active)
+    let lift = 0
     if (active) {
-      setStyle(lower, '--sv-inset', upper.offsetTop + upper.offsetHeight + 6 + 'px')
+      const inset = upper.offsetTop + upper.offsetHeight + 6
+      setStyle(lower, '--sv-inset', inset + 'px')
       const width = lower.offsetWidth,
         height = lower.offsetHeight
       const stack = width < 620 && height >= 360
+      // Move the whole centred picture only when there is letterbox space.
+      // Padding leaves the measured dock height independent of its contents.
+      let reserved = 0
+      if (stack && picture && hud.clientHeight > hud.clientWidth) {
+        const video = picture.offsetHeight
+        const spare = Math.floor((hud.clientHeight - video) / 2) - inset
+        if (video && spare >= 24 && height - video >= 180) {
+          const above = Math.min(40, Math.floor(spare / 5))
+          lift = spare - above
+          reserved = above + video + 8
+        }
+      }
+      setStyle(lower, '--sv-picture-space', reserved + 'px')
       const pitch = stack
-        ? Math.min(210, width * 0.48, height * 0.36)
+        ? Math.min(210, width * 0.48, Math.max(108, (height - reserved) * 0.5))
         : Math.min(320, Math.max(128, width * 0.22), Math.max(108, height * 0.65), width * 0.38)
       setStyle(lower, '--sv-pitch', Math.round(pitch) + 'px')
       lower.classList.toggle('sv-stacked', stack)
     } else lower.classList.remove('sv-stacked')
+    if (picture) setStyle(picture, '--sv-picture-shift', lift ? -lift + 'px' : '')
     for (const el of [texts[0], mini]) {
       const scroll = active && !el.hidden && el.scrollHeight > el.clientHeight
       if (scroll !== el.hasAttribute('tabindex')) {

@@ -7,14 +7,18 @@ import { createWatch } from '../web/watch.mjs'
 const css = readFileSync(new URL('../web/watch.css', import.meta.url), 'utf8')
 
 function viewer(t, sport = 'soccer') {
-  const { window } = new JSDOM('<article><section></section></article>', {
-    url: 'https://test.invalid',
-    pretendToBeVisual: true
-  })
+  const { window } = new JSDOM(
+    '<article><section id="monitor"><div id="image"><video></video></div></section></article>',
+    {
+      url: 'https://test.invalid',
+      pretendToBeVisual: true
+    }
+  )
   const doc = window.document
   doc.head.appendChild(doc.createElement('style')).textContent = css
   window.HTMLCanvasElement.prototype.getContext = () => null
   const player = doc.querySelector('article')
+  const picture = doc.getElementById('image')
   const watch = createWatch({ doc, player, stage: player.firstChild, sport, seek() {} })
   t.after(() => {
     watch.dispose()
@@ -24,6 +28,12 @@ function viewer(t, sport = 'soccer') {
   const lower = doc.querySelector('.sv-hud-bottom')
   // Model the area left after the score strip, transport and safe insets.
   const room = { width: 1376, height: 700 }
+  Object.defineProperties($('Broadcast'), {
+    clientWidth: { get: () => room.width + 22 },
+    clientHeight: { get: () => room.height + 110 }
+  })
+  Object.defineProperty(doc.querySelector('.sv-hud-top'), 'offsetHeight', { value: 93 })
+  Object.defineProperty(picture, 'offsetHeight', { get: () => room.video || 0 })
   Object.defineProperties(lower, {
     offsetWidth: { get: () => room.width },
     offsetHeight: { get: () => room.height }
@@ -52,7 +62,7 @@ function viewer(t, sport = 'soccer') {
   }
   step()
   watch.enter(false)
-  return { $, lower, room, step, style: (el) => window.getComputedStyle(el) }
+  return { $, lower, picture, room, step, style: (el) => window.getComputedStyle(el) }
 }
 
 test('축구는 지도 아래 작전과 출처를 두고, 필드가 사라져도 해설 열을 유지한다', (t) => {
@@ -70,10 +80,9 @@ test('축구는 지도 아래 작전과 출처를 두고, 필드가 사라져도
   const initial = lane()
   assert.equal(style($('Conversation')).justifySelf, 'center')
   step(false)
-  assert.ok($('Map').hidden || $('Mini').hidden)
+  assert.ok($('Mini').hidden)
   assert.deepEqual(lane(), initial)
   step()
-  // Exercise the same hidden parent as an unrecognised field on MS-78.
   $('MapToggle').click()
   assert.ok($('Mini').hidden)
   assert.deepEqual(lane(), initial)
@@ -114,9 +123,53 @@ test('세로에서는 해설을 맨 아래에 두고 낮은 가로 화면에서�
 
 test('다른 종목은 기존 작전 패널과 하단 배치를 유지한다', (t) => {
   for (const sport of ['baseball', 'basketball', 'tennis']) {
-    const { $, lower, style } = viewer(t, sport)
+    const { $, lower, style, room, step, picture } = viewer(t, sport)
+    Object.assign(room, { width: 368, height: 665, video: 219 })
+    step()
+    assert.equal(picture.style.getPropertyValue('--sv-picture-shift'), '')
     assert.ok($('Tactic').closest('.sv-play-panel'))
     assert.equal(style(lower).display, 'flex')
     assert.equal(lower.style.getPropertyValue('--sv-pitch'), '')
   }
+})
+
+test('세로 여백만 재분배하고 필드·해설 전환과 무관하게 영상과 도구 사이를 비워 둔다', (t) => {
+  const { $, lower, picture, room, step } = viewer(t)
+  const shift = () => parseFloat(picture.style.getPropertyValue('--sv-picture-shift')) || 0
+  const reserved = () => parseFloat(lower.style.getPropertyValue('--sv-picture-space'))
+  for (const [width, height, video] of [
+    [390, 775, 219],
+    [320, 500, 180]
+  ]) {
+    Object.assign(room, { width: width - 22, height: height - 110, video })
+    step()
+    const top = (height - video) / 2 + shift()
+    const inset = parseFloat(lower.style.getPropertyValue('--sv-inset'))
+    assert.ok(shift() < 0 && top >= inset)
+    assert.ok(top + video < inset + reserved())
+    assert.ok(reserved() < room.height)
+    const fixed = [shift(), reserved()]
+    for (const field of [false, true]) {
+      step(field)
+      assert.equal($('Mini').hidden, !field)
+      assert.deepEqual([shift(), reserved()], fixed)
+    }
+    assert.equal(picture.style.width, '')
+    assert.equal(picture.style.height, '')
+    $('Clean').click()
+    assert.equal(shift(), 0)
+    $('Clean').click()
+    assert.deepEqual([shift(), reserved()], fixed)
+    $('LayoutPanel').querySelector('[data-anchor="0,0"]').click()
+    assert.equal(shift(), 0)
+    $('LayoutReset').click()
+    assert.deepEqual([shift(), reserved()], fixed)
+    room.video = height
+    step()
+    assert.equal(shift(), 0)
+    assert.equal(reserved(), 0)
+  }
+  Object.assign(room, { width: 800, height: 245, video: 140 })
+  step()
+  assert.equal(shift(), 0)
 })
