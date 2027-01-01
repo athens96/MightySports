@@ -557,7 +557,7 @@ export function liveMiniSamples(soccerReader, liveSoccerMap, sparsePicture) {
     const { frames, settings, fps } = record
     const start = frameIndex(frames, from.t)
     const end = frameIndex(frames, to.t)
-    // Allow four 6 Hz intervals plus timestamp rounding. Check each
+    // Allow six intervals at 10 Hz within the same 0.68 s window. Check each
     // interval against the same observation tolerance as fieldMotion.
     if (
       start < 0 ||
@@ -565,7 +565,7 @@ export function liveMiniSamples(soccerReader, liveSoccerMap, sparsePicture) {
       frames[start - 1]?.t === from.t ||
       frames[start].t !== from.t ||
       frames[end].t !== to.t ||
-      end - start > 4 ||
+      end - start > (fps === 10 ? 6 : 4) ||
       to.t - from.t > 0.68 ||
       motionBreak(edits, settings, from.t, to.t)
     )

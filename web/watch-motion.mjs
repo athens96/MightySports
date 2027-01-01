@@ -241,8 +241,8 @@ export function miniClock(win, canvas) {
     const now = win.performance.now()
     const elapsed = now - arrival
     // A response can arrive just before rAF, whose timestamp may even
-    // precede now. Resume from the last actual paint, never a stale frame.
-    const anchor = realtime && request != null && now - lastFrame <= 40 ? lastFrame : now
+    // precede now. Allow one 24 Hz frame plus 8 ms of callback delay.
+    const anchor = realtime && request != null && now - lastFrame <= 50 ? lastFrame : now
     lastFrame = undefined
     cancel()
     arrival = now
@@ -255,18 +255,18 @@ export function miniClock(win, canvas) {
       return draw(1)
     }
     // Bound backlog even if a burst arrives while animation frames stall.
-    // Keep one verified four-frame delivery plus scheduling jitter.
+    // Keep one verified delivery plus scheduling jitter.
     const start = Math.max(cursor, time - (realtime ? .75 : .32))
     const span = time - start
     let tail = 0
     if (realtime) {
-      // Keep about 80 ms in hand on regular two-frame polls. Discount
+      // Allow one poll plus 80 ms even when it contains less footage. Discount
       // time already owed to the next rAF when measuring excess backlog.
-      const regular = cadence > 0 && delta >= .32 && delta < .4
-      const budget = regular ? delta + .08 : Math.min(.5, Math.max(1/3, delta)) + .02
+      const regular = cadence > 0 && delta < .4
+      const budget = Math.min(.5, Math.max(1/3, delta)) + (regular ? .08 : .02)
       const backlog = span - (now-anchor)/1000 - budget
       const rate = 1 + Math.min(.35, Math.max(regular ? -.1 : 0, backlog * 1.5))
-      if (cadence > 0 && delta >= .32) tail = .06/span
+      if (cadence > 0) tail = Math.min(1, .06/span)
       cadence = span * 1000 / rate
     } else cadence = Math.min(760, delta * 4100, Math.max(elapsed, cadence * .9))
     segments.push({time, delta, draw})

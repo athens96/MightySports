@@ -940,7 +940,7 @@ test('MS-64 · 조작·가림·원본 변경·투구 대기는 장식보다 우�
   assert.ok(!pitch.get('MiniWait').hidden)
 })
 
-async function directSoccer(t, mode, sparse = false, patch) {
+async function directSoccer(t, mode, sparse = false, patch, fps = 6) {
   const { transitionDemo } = await moduleAt(foot, 'transition-demo.mjs')
   const { empty } = await moduleAt(foot, 'match.mjs')
   const { soccerReader } = await moduleAt(foot, 'commentary.mjs')
@@ -949,16 +949,16 @@ async function directSoccer(t, mode, sparse = false, patch) {
   function reader() {
     const read = soccerReader()
     if (!patch) return read
-    return (record, edits, at, focus) => ({ ...read(record, edits, at, focus), ...patch(Math.round(at * 6)) })
+    return (record, edits, at, focus) => ({ ...read(record, edits, at, focus), ...patch(Math.round(at * fps)) })
   }
   const record = transitionDemo(),
     edits = empty(),
     read = reader(),
     samples = liveMiniSamples(reader, liveSoccerMap, sparsePicture)
   record.info.source = 'screen'
-  record.fps = 6
+  record.fps = fps
   record.events = []
-  const frames = record.frames.slice(10, 35).map((f, i) => ({ ...f, t: i / 6 }))
+  const frames = record.frames.slice(10, 35).map((f, i) => ({ ...f, t: i / fps }))
   if (sparse) {
     delete record.projection
     delete record.exercise
@@ -1288,8 +1288,16 @@ test('MS-76 · 연속 수신에서 마지막 화면과 조회 사이의 시간�
   assert.equal(shown, 60)
 })
 
-for (const interval of [1000 / 3, 330]) {
-  test('MS-76 · 화면 갱신 직전에 도착한 두 장도 다음 60Hz 틱을 잃지 않는다 · ' + interval, async () => {
+for (const [hz, interval, delay, delta = 1 / 3] of [
+  [60, 1000 / 3, 4],
+  [60, 330, 4],
+  [24, 1000 / 3, 4],
+  [24, 330, 4],
+  [30, 1000 / 3, 8],
+  [60, 250, 4, 0.25],
+  [60, 300, 4, 0.3]
+]) {
+  test(`MS-76/77 · 화면 갱신 직전에 도착한 묶음도 다음 ${hz}Hz 틱을 잃지 않는다 · ${interval}`, async () => {
     const { miniClock } = await import('../web/watch-motion.mjs')
     let now = 0,
       pending,
@@ -1310,18 +1318,18 @@ for (const interval of [1000 / 3, 330]) {
       {}
     )
     clock.present(0, 0, () => {})
-    for (let tick = 1; tick < 60 * 60; tick++) {
-      const wall = (tick * 1000) / 60
+    for (let tick = 1; tick < 60 * hz; tick++) {
+      const wall = (tick * 1000) / hz
       const prior = shown
       if (batch * interval <= wall + 1e-6) {
         now = batch * interval
         const start = head
-        head = batch++ / 3
+        head = batch++ * delta
         clock.present(
           head,
-          1 / 3,
+          delta,
           (f) => {
-            shown = start + f / 3
+            shown = start + f * delta
           },
           true
         )
@@ -1330,10 +1338,10 @@ for (const interval of [1000 / 3, 330]) {
       now = wall
       const frame = pending
       pending = null
-      frame?.(wall - 4)
+      frame?.(wall - delay)
       assert.ok(shown >= prior - 1e-8 && shown <= head + 1e-8)
       if (wall >= 2000) {
-        const rate = (shown - prior) * 60
+        const rate = (shown - prior) * hz
         assert.ok(Math.abs(rate - 1) < 0.05, JSON.stringify({ tick, rate }))
         assert.ok(head - shown < 0.45)
       }
@@ -1343,16 +1351,22 @@ for (const interval of [1000 / 3, 330]) {
     assert.ok(Math.abs(shown - head) < 1e-8)
     now += 700
     clock.present(
-      head + 1 / 3,
-      1 / 3,
+      head + delta,
+      delta,
       (f) => {
-        shown = head + f / 3
+        shown = head + f * delta
       },
       true
     )
     assert.ok(Math.abs(shown - head) < 1e-8)
     pending?.(now + 16)
     assert.ok(shown > head && shown - head <= 0.02)
+    // A stalled tab may still have a pending callback. Discard its elapsed time.
+    const beforePause = shown
+    now += 350
+    clock.present(head + 2 * delta, delta, f => { shown = head + delta + f * delta }, true)
+    pending?.(now + 16)
+    assert.ok(shown > beforePause && shown - beforePause <= 0.022)
   })
 }
 
@@ -1420,3 +1434,49 @@ test('MS-76 · 팀 확인 대기 예외는 같은 중계의 입체 시점에만 
     assert.equal(ui.shown(), 2/6)
   }
 })
+
+for (const mode of ['flat', 'tilt', 'follow', 'real']) {
+  for (const sparse of [false, true]) {
+    test(`MS-77 · 정밀 ${mode} ${sparse ? '화면' : '경기장'} 좌표로 다섯 장과 여섯 장을 이어 그린다`, async t => {
+      const ui = await directSoccer(t, mode, sparse, undefined, 10)
+      const id = sparse || mode !== 'flat' ? 'watchScene' : 'watchCanvas'
+      for (const end of [5, 11]) {
+        const start = end === 5 ? 0 : 5
+        ui.tick(end * 100)
+        ui.send(end)
+        const images = new Set()
+        for (let ms = 25; ms <= 425; ms += 50) {
+          ui.tick(end * 100 + ms)
+          images.add(ui.image(id))
+          if (sparse || mode !== 'flat') assert.ok(ui.shown() > start / 10 && ui.shown() < end / 10)
+        }
+        assert.ok(images.size >= 4)
+        if (sparse) assert.ok(!ui.view().cue.board)
+      }
+      ui.tick(2000)
+      assert.equal(ui.pending.size, 0)
+    })
+  }
+}
+
+for (const fps of [4, 6, 10]) {
+  test(`MS-77 · ${fps}Hz 관측에서 시간 또는 장수 한도를 넘으면 연결하지 않는다`, async t => {
+    const ui = await directSoccer(t, 'tilt', false, undefined, fps)
+    const count = fps === 4 ? 3 : fps === 6 ? 5 : 7
+    if (fps !== 4) for (const [i, frame] of ui.frames.entries()) frame.t = (i * 0.67) / count
+    ui.tick(750)
+    ui.send(count)
+    assert.equal(ui.pending.size, 0)
+    assert.equal(ui.shown(), ui.frames[count].t)
+  })
+}
+
+for (const sparse of [false, true]) {
+  test(`MS-77 · 정밀 ${sparse ? '화면' : '경기장'} 좌표의 다섯 번째 관측이 지연되면 여섯 장을 연결하지 않는다`, async t => {
+    const ui = await directSoccer(t, 'tilt', sparse, i => ({ delayed: i === 5 }), 10)
+    ui.tick(600)
+    ui.send(6)
+    assert.equal(ui.pending.size, 0)
+    assert.equal(ui.shown(), 0.6)
+  })
+}
