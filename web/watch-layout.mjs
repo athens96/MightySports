@@ -17,6 +17,7 @@ function card(raw) {
   return {
     ...(typeof raw?.avoid === 'boolean' ? { avoid: raw.avoid } : {}),
     size: valid(raw?.size, sizes.min, sizes.max) && raw.size % 5 === 0 ? raw.size : 100,
+    font: valid(raw?.font, 80, 150) && raw.font % 5 === 0 ? raw.font : 100,
     transparency: valid(raw?.transparency, 0, limit) && raw.transparency % 5 === 0 ? raw.transparency : 0,
     anchor: Array.isArray(pos) && pos.length === 2 && pos.every((v) => valid(v, 0, 1)) ? pos : null
   }
@@ -60,8 +61,10 @@ export const layoutPanel = `
     <div class="sv-layout-body">
       <div class="sv-layout-grid" role="group" aria-label="화면 위치">${anchors}</div>
       <div class="sv-layout-sliders">
-        <label for="watchLayoutSize">크기 <output id="watchLayoutSizeValue" for="watchLayoutSize"></output></label>
-        <input id="watchLayoutSize" aria-label="크기" type="range" min="${sizes.min}" max="${sizes.max}" step="5" value="100">
+        <label for="watchLayoutSize">상자 크기 <output id="watchLayoutSizeValue" for="watchLayoutSize"></output></label>
+        <input id="watchLayoutSize" aria-label="상자 크기" type="range" min="${sizes.min}" max="${sizes.max}" step="5" value="100">
+        <label for="watchLayoutFont">글자 크기 <output id="watchLayoutFontValue" for="watchLayoutFont"></output></label>
+        <input id="watchLayoutFont" aria-label="글자 크기" type="range" min="80" max="150" step="5" value="100">
         <label for="watchLayoutTransparency">투명도 <output id="watchLayoutTransparencyValue" for="watchLayoutTransparency"></output></label>
         <input id="watchLayoutTransparency" aria-label="투명도" type="range" min="0" max="${limit}" step="5" value="0">
       </div>
@@ -70,6 +73,7 @@ export const layoutPanel = `
     <label class="sv-layout-status"><input id="watchLayoutStatus" type="checkbox"> 선수·공 인식 상태도 보기</label>
     <div class="sv-layout-actions">
       <button type="button" id="watchLayoutAuto" aria-pressed="true" aria-describedby="watchLayoutHint" title="선택한 항목만 공을 피해 이동">자동 위치</button>
+      <button type="button" id="watchLayoutResetCard">선택 초기화</button>
       <button type="button" id="watchLayoutReset" title="해설과 미니 경기장 배치를 모두 기본값으로">전체 초기화</button>
       <button type="button" id="watchLayoutDone">완료</button>
     </div>
@@ -148,6 +152,7 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
   const doc = hud.ownerDocument,
     win = doc.defaultView
   const button = $('Layout'),
+    quick = $('LayoutQuick'),
     panel = $('LayoutPanel')
   const texts = [$('Conversation'), $('Wrapup')],
     mini = $('Mini')
@@ -158,6 +163,7 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
   const places = panel.querySelectorAll('[data-anchor]')
   const sliders = [
     ['size', $('LayoutSize'), $('LayoutSizeValue')],
+    ['font', $('LayoutFont'), $('LayoutFontValue')],
     ['transparency', $('LayoutTransparency'), $('LayoutTransparencyValue')]
   ]
   let state = preferences(),
@@ -173,8 +179,7 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
   const custom = () =>
     state.text.anchor ||
     state.mini.anchor ||
-    state.text.size !== 100 ||
-    state.mini.size !== 100 ||
+    ((!soccer || !texts[1].hidden) && (state.text.size !== 100 || state.mini.size !== 100)) ||
     avoidsBall('text') ||
     avoidsBall('mini')
   const raised = new Set()
@@ -205,6 +210,7 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
   function applyStyle() {
     for (const key of ['text', 'mini']) {
       setStyle(lower, '--sv-' + key + '-scale', String(state[key].size / 100))
+      setStyle(lower, '--sv-' + key + '-font', String(state[key].font / 100))
       setStyle(lower, '--sv-' + key + '-opacity', String((100 - state[key].transparency) / 100))
     }
   }
@@ -257,15 +263,23 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
     panel.hidden = true
     button.setAttribute('aria-expanded', 'false')
     updateEditor()
-    if (focus) returnFocus()
+    quick.setAttribute('aria-expanded', 'false')
+    if (focus) {
+      if (opener === quick && quick.getClientRects().length) quick.focus({ preventScroll: true })
+      else returnFocus()
+    }
     dock()
   }
-  button.onclick = () => {
+  let opener
+  button.onclick = quick.onclick = (event) => {
     if (panelOpen()) return close(true)
+    opener = event.currentTarget
     beforeOpen()
     if (mini.hidden && textCard()) selected = 'text'
     else if (!mini.hidden && !textCard()) selected = 'mini'
     panel.hidden = false
+    panel.scrollTop = 0
+    quick.setAttribute('aria-expanded', 'true')
     button.setAttribute('aria-expanded', 'true')
     updateEditor()
     panel.querySelector('[data-layout-card][aria-pressed="true"]').focus({ preventScroll: true })
@@ -280,6 +294,11 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
     else delete state.status
     save()
     onStatus?.()
+  }
+  $('LayoutResetCard').onclick = () => {
+    state[selected] = card()
+    raised.delete(selected)
+    change()
   }
   $('LayoutReset').onclick = () => {
     const was = state.status
@@ -369,23 +388,28 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
         : compact
           ? 112
           : Math.min(320, Math.max(128, width * 0.22), Math.max(108, height * 0.65), width * 0.38)
-      setStyle(lower, '--sv-pitch', Math.round(pitch) + 'px')
+      const maxPitch = stack ? width : Math.max(108, width - 170 - gap)
+      setStyle(lower, '--sv-pitch', Math.round(clamp(pitch * state.mini.size / 100, 108, maxPitch)) + 'px')
       lower.classList.toggle('sv-stacked', stack)
       lower.classList.toggle('sv-below-picture', reserved > 0)
       lower.classList.toggle('sv-compact-pitch', compact)
     } else lower.classList.remove('sv-stacked', 'sv-below-picture', 'sv-compact-pitch')
     if (picture) setStyle(picture, '--sv-picture-shift', lift ? -lift + 'px' : '')
-    for (const el of [texts[0], mini]) {
-      const scroll = active && !el.hidden && el.scrollHeight > el.clientHeight
-      if (scroll !== el.hasAttribute('tabindex')) {
-        if (scroll) el.tabIndex = 0
-        else el.removeAttribute('tabindex')
-      }
+  }
+  function scrollTarget(el, active) {
+    const scroll = active && !el.hidden && el.scrollHeight > el.clientHeight
+    if (scroll !== el.hasAttribute('tabindex')) {
+      if (scroll) el.tabIndex = 0
+      else el.removeAttribute('tabindex')
     }
   }
   // While reading evidence the cards return to the review grid.
   function arrange(available, avoid) {
     hint()
+    if (panelOpen() && hud.clientHeight) {
+      const room = hud.clientHeight - upper.offsetTop - upper.offsetHeight - 12
+      setStyle(panel, 'max-height', Math.max(0, room) + 'px')
+    }
     for (const key of ['text', 'mini']) if (!avoidsBall(key)) raised.delete(key)
     const field = mini.hidden ? null : mini
     const observed = !!(field && playPanel)
@@ -399,9 +423,25 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
     const visible = available && !hidden()
     const placed = visible && (custom() || compact)
     if (!placed) suspend()
-    if (soccer) soccerDock(visible && !placed && texts[1].hidden)
+    if (soccer) {
+      lower.classList.toggle('sv-soccer-style', visible && texts[1].hidden)
+      soccerDock(visible && !placed && texts[1].hidden)
+      if (!placed) {
+        scrollTarget(texts[0], visible)
+        scrollTarget(mini, visible)
+      }
+    }
     if (!placed) {
       if (playPanel?.hasAttribute('style')) playPanel.removeAttribute('style')
+      if (playPanel) {
+        if (observed && visible) {
+          const height = hud.clientHeight - upper.offsetTop - upper.offsetHeight - lower.offsetLeft - gap
+          const portrait = hud.clientWidth <= 740 && hud.clientHeight > 450
+          setStyle(lower, '--sv-note-room', Math.max(1, portrait ? field.offsetHeight : height - field.offsetHeight) + 'px')
+        }
+        if (!visible) lower.style.removeProperty('--sv-note-room')
+        scrollTarget(playPanel, observed && visible)
+      }
       // Keep the full-width commentary immediately above the field in
       // portrait. The attached play uses the free side of the same row.
       if (available && observed && hud.clientWidth <= 740 && hud.clientHeight > 450) {
@@ -430,7 +470,11 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
     const side = observed && height - fieldBox.h < playRoom
     let panelHeight = 0
     if (observed) {
+      // Long tactics at large type can share the column with commentary.
+      const noteRoom = side ? height - Math.min(shortComment, Math.floor(height / 3)) : height - fieldBox.h
+      setStyle(playPanel, 'max-height', Math.max(1, noteRoom - 4) + 'px')
       setStyle(playPanel, 'width', side ? Math.min(245, width - fieldBox.w - gap) + 'px' : '')
+      scrollTarget(playPanel, true)
       const measured = playPanel.offsetHeight
       if (measured) panelHeight = measured + 4
     }
@@ -439,6 +483,10 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
     const stacked = fieldBox && speech && speech.offsetWidth + fieldBox.w + gap > width
     const textHeight = height - (side || stacked ? panelHeight : 0)
     setStyle(lower, '--sv-text-height', Math.max(1, textHeight - (stacked ? fieldBox.h + gap : 0)) + 'px')
+    if (soccer) {
+      scrollTarget(texts[0], true)
+      scrollTarget(mini, true)
+    }
     const textBox = position(speech, state.text.anchor || [0, 1], width, textHeight)
     const pair = { text: textBox, mini: fieldBox }
     const primary = state.mini.anchor && (!state.text.anchor || state.front === 'mini') ? 'mini' : 'text'
@@ -488,13 +536,14 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
       hidden() ||
       e.button !== 0 ||
       e.isPrimary === false ||
-      e.target.closest('button,a,input,select,textarea,[contenteditable]')
+      e.target.closest('button,a,input,select,textarea,[contenteditable],.sv-play-panel[tabindex]')
     )
       return
     const el = e.target.closest('#watchMini,#watchConversation,#watchWrapup')
     if (!el || el.hidden || !lower.contains(el)) return
     if (
       e.pointerType === 'touch' &&
+      !panelOpen() &&
       (el !== mini || mini.hasAttribute('tabindex')) &&
       el.scrollHeight > el.clientHeight &&
       !e.target.closest('.sv-kicker,.sv-row')

@@ -537,8 +537,8 @@ html.sv-in-watch .sv-watching .sv-watch-stage {
 #watchMap.sv-cue-map {box-shadow:inset 0 0 0 1px #ffdc8875;}
 #watchMap.sv-cue-map #watchMapCaption {color:#ffdf99;font-weight:720;}
 #watchMapCaption {
-  font-size:11px;
-  line-height:15px;
+  font-size:calc(11px * var(--sv-mini-font,1));
+  line-height:1.35;
   text-align:center;
   color:#d6e8e5;
   padding:0 3px 3px;
@@ -1459,10 +1459,10 @@ dialog:has(.sv-watching) {overflow:hidden;}
   line-height:1.5;
 }
 #watchDeskDirection {color:#256353;background:#e7f3ed;border-radius:6px;padding:2px 7px;}
-#watchMapDirection {justify-content:center;padding:2px 5px;color:#d4e9e9;}
+#watchMapDirection {font-size:calc(12px * var(--sv-mini-font,1));justify-content:center;padding:2px 5px;color:#d4e9e9;}
 #watchMapDirection span {min-width:0;overflow:hidden;text-overflow:ellipsis;}
 #watchMapDirection b {color:#b1f9d7;flex-shrink:0;}
-#watchMapDirection small, #watchDeskDirection small {color:inherit;opacity:.89;font-size:11px;font-weight:540;}
+#watchMapDirection small, #watchDeskDirection small {color:inherit;opacity:.89;font-size:calc(11px * var(--sv-mini-font,1));font-weight:540;}
 @container svHud (max-width: 740px) {
   #watchMap #watchMapDirection {display:none;}
 }
@@ -1799,16 +1799,17 @@ dialog:has(.sv-watching) {overflow:hidden;}
 
 /* Fullscreen layout editor. Keep it outside the compact settings menu so both
    pointer and keyboard users can see the cards while editing them. */
-.sv-watching.sv-unmarked #watchBroadcast #watchLayout {display:none;}
-@container svHud (min-width:928px) and (max-width:1120px) {
-  #watchBroadcast #watchLayout span {display:none;}
+#watchBroadcast #watchLayoutQuick {display:none;}
+@container svHud (min-width:960px) and (min-height:400px) {
+  #watchBroadcast #watchLayoutQuick {display:inline-flex;}
 }
+.sv-watching.sv-unmarked #watchBroadcast :is(#watchLayout,#watchLayoutQuick) {display:none;}
 #watchLayoutPanel {
   position:absolute;
   top:calc(100% + 8px);
   right:0;
   z-index:12;
-  width:min(348px,100%);
+  width:min(372px,100%);
   max-height:max(84px,calc(100cqh - 100% - 2 * var(--watchPad) - 12px));
   overflow:auto;
   overscroll-behavior:contain;
@@ -1830,6 +1831,7 @@ dialog:has(.sv-watching) {overflow:hidden;}
   align-items:center;
   gap:6px;
 }
+#watchLayoutPanel :is(.sv-layout-head,.sv-layout-actions) {flex-wrap:wrap;}
 #watchLayoutPanel strong {font-size:14px;white-space:nowrap;}
 #watchBroadcast #watchLayoutPanel button {min-height:32px;font-size:13px;padding:4px 9px;}
 #watchLayoutPanel .sv-layout-cards {
@@ -3179,7 +3181,7 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 /* The bottom edge is the reading position, even when a long history
    overflows. Reverse only the outer stack, never the sentences within it. */
 #watchBroadcast #watchConversation {
-  --sv-caption-size:max(16px,calc(clamp(19px,1.85cqw,32px) * var(--sv-text-scale,1)));
+  --sv-caption-size:calc(clamp(19px,1.85cqw,32px) * var(--sv-text-font,1));
   display:flex;
   flex-direction:column-reverse;
   background:rgba(6,19,27,.72);
@@ -3204,7 +3206,7 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 #watchConversation .sv-prior {
   margin:0 0 .35em;
   color:#bdcdd2;
-  font-size:max(12px,calc(.76 * var(--sv-caption-size)));
+  font-size:calc(.76 * var(--sv-caption-size));
   font-weight:500;
   line-height:1.4;
   white-space:pre-wrap;
@@ -3265,7 +3267,7 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 #watchConversation #voiceCaption small {order:-2;}
 #watchConversation #voiceCaption .sv-caption-past {order:-1;}
 @container svHud (max-width:740px) or (max-height:500px) {
-  #watchBroadcast #watchConversation {--sv-caption-size:max(15px,calc(17px * var(--sv-text-scale,1)));}
+  #watchBroadcast #watchConversation {--sv-caption-size:calc(17px * var(--sv-text-font,1));}
   #watchConversation .sv-prior:has(+ .sv-prior) {display:none;}
   #watchConversation .sv-prior {-webkit-line-clamp:1;}
 }
@@ -3280,11 +3282,14 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 #watchBroadcast .sv-soccer-dock #watchConversation {
   grid-area:1/1;
   justify-self:center;
-  width:min(100%, calc(34 * var(--sv-caption-size)));
+  width:min(100%, calc(var(--sv-caption-width,54cqw) * var(--sv-text-scale,1)));
   max-height:100%;
 }
-#watchBroadcast:not(.sv-more-commentary) .sv-soccer-dock #watchConversation {
-  --sv-caption-size:clamp(16px,min(2.1cqw,6cqh),36px);
+#watchBroadcast:not(.sv-more-commentary) .sv-soccer-style #watchConversation {
+  --sv-caption-base:clamp(16px,min(2.1cqw,6cqh),36px);
+  --sv-caption-size:calc(var(--sv-caption-base) * var(--sv-text-font,1));
+  --sv-caption-width:calc(34 * var(--sv-caption-base));
+  --sv-base-width:var(--sv-caption-width);
   text-align:center;
   padding:4px clamp(6px,1.4cqw,22px) 6px;
   background:radial-gradient(ellipse 50% 100% at 50% 100%,#061119cf,#06111987 65%,transparent);
@@ -3295,17 +3300,17 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 @container svHud (min-height:500px) {
   #watchBroadcast .sv-soccer-dock:not(.sv-stacked,.sv-below-picture) #watchConversation {max-height:calc(50% - 32px);}
 }
-.sv-soccer-dock .sv-latest {text-wrap:balance;}
-.sv-soccer-dock #watchConversation .sv-prior {
+.sv-soccer-style .sv-latest {text-wrap:balance;}
+.sv-soccer-style #watchConversation .sv-prior {
   -webkit-line-clamp:1;
-  font-size:max(13px,calc(.68 * var(--sv-caption-size)));
+  font-size:calc(max(13px, .68 * var(--sv-caption-base,19px)) * var(--sv-text-font,1));
   color:#c1ced3;
 }
-#watchBroadcast:not(.sv-more-commentary) .sv-soccer-dock #watchSpeech :is(.sv-choice,.sv-source) {
+#watchBroadcast:not(.sv-more-commentary) .sv-soccer-style #watchSpeech :is(.sv-choice,.sv-source) {
   justify-content:center;
   margin:0 0 5px;
 }
-#watchBroadcast:not(.sv-more-commentary) .sv-soccer-dock #watchSpeech :is(.sv-choice,.sv-source) button:not(:hover,:focus-visible) {
+#watchBroadcast:not(.sv-more-commentary) .sv-soccer-style #watchSpeech :is(.sv-choice,.sv-source) button:not(:hover,:focus-visible) {
   background:#07151db8;
   border-color:#ffffff30;
   color:#e3f2ef;
@@ -3323,7 +3328,10 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   box-shadow:0 2px 10px #0003;
   border-radius:10px;
 }
-#watchBroadcast .sv-soccer-dock #watchMini[tabindex] {touch-action:pan-y;}
+#watchBroadcast .sv-soccer-style #watchMini[tabindex],
+#watchBroadcast #watchMini:has(.sv-play-panel[tabindex]) {touch-action:pan-y;}
+#watchBroadcast .sv-hud-bottom[data-editing] :is(#watchConversation,#watchMini,#watchWrapup) {touch-action:none;}
+#watchLayoutPanel:has(input[type=range]:active) {background:#081b2499;}
 #watchBroadcast .sv-soccer-dock.sv-below-picture {padding-top:var(--sv-picture-space);}
 #watchBroadcast .sv-soccer-dock.sv-compact-pitch #watchMini {padding:3px;}
 #watchBroadcast .sv-compact-pitch #watchViews {padding:0 0 2px;}
@@ -3334,28 +3342,28 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 }
 #watchBroadcast .sv-soccer-dock.sv-stacked #watchConversation {grid-area:2/1;}
 #watchBroadcast .sv-soccer-dock.sv-stacked #watchMini {grid-area:1/1;}
-.sv-soccer-dock #watchMap:not([hidden]) {display:flex;flex-direction:column;box-shadow:none;}
-.sv-soccer-dock #watchTactic {
+.sv-soccer-style #watchMap:not([hidden]) {display:flex;flex-direction:column;box-shadow:none;}
+.sv-soccer-style #watchTactic {
   order:1;
   padding:5px 3px;
-  font-size:clamp(12px,1.05cqw,16px);
+  font-size:calc(clamp(12px,1.05cqw,16px) * var(--sv-mini-font,1));
   text-wrap:pretty;
 }
-.sv-soccer-dock #watchTacticName {display:block;font-size:1.12em;}
-.sv-soccer-dock #watchMap #watchMapCaption {
+.sv-soccer-style #watchTacticName {display:block;font-size:1.12em;}
+.sv-soccer-style #watchMap #watchMapCaption {
   order:2;
   display:block;
   color:#b5cdc9;
   font-weight:500;
   padding:2px 0;
 }
-#watchBroadcast .sv-soccer-dock #watchReviewTools button {white-space:normal;}
-#watchBroadcast .sv-soccer-dock #watchViews button:not(:hover) {
+#watchBroadcast .sv-soccer-style #watchReviewTools button {white-space:normal;}
+#watchBroadcast .sv-soccer-style #watchViews button:not(:hover) {
   background:transparent;
   color:#ccdedf;
   font-weight:550;
 }
-#watchBroadcast .sv-soccer-dock #watchViews button[aria-pressed=true] {
+#watchBroadcast .sv-soccer-style #watchViews button[aria-pressed=true] {
   background:#95edcf24;
   color:#a3f6d6;
   font-weight:750;
@@ -3423,6 +3431,7 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 #watchMini:has(.sv-play-panel) #watchMapCaption {
   display:block;
   height:var(--sv-source-row);
+  line-height:var(--sv-source-row);
   padding:0;
 }
 #watchMini:has(.sv-play-panel) #watchMap:has(#watchMapCaption[hidden]) {padding-bottom:var(--sv-source-row);}
@@ -3432,9 +3441,14 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   min-height:0;
   grid-template-rows:minmax(0,1fr);
 }
-#watchMini:has(.sv-play-panel) #watchMiniState {font-size:clamp(11px,8cqw,15px);line-height:1.25;padding:3px 4px;}
+#watchMini:has(.sv-play-panel) #watchMiniState {font-size:calc(12px * var(--sv-mini-font,1));line-height:1.25;padding:3px 4px;}
 #watchBroadcast .sv-placed #watchMini:has(.sv-play-panel) {overflow:visible;}
 #watchMini .sv-play-panel {
+  max-height:var(--sv-note-room,none);
+  overflow:auto;
+  scrollbar-width:thin;
+  overscroll-behavior:contain;
+  touch-action:pan-y;
   position:absolute;
   bottom:calc(100% + 4px);
   left:-1px;
@@ -3446,7 +3460,7 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 }
 .sv-play-panel:not(:has(> :not([hidden]))) {display:none;}
 .sv-play-panel #watchTactic {
-  font-size:clamp(11px,6cqw,14px);
+  font-size:calc(13px * var(--sv-mini-font,1));
   line-height:1.3;
   text-wrap:balance;
   padding:0;
@@ -3478,7 +3492,7 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   #watchBroadcast:has(.sv-play-panel) .sv-strip {min-width:50px;}
   #watchBroadcast:has(.sv-play-panel) .sv-status-line {order:0;flex:0 1 auto;gap:3px;}
   #watchBroadcast:has(.sv-play-panel) #watchNow {padding-inline:4px;}
-  #watchBroadcast:has(.sv-play-panel) #watchConversation {padding:4px;--sv-caption-size:max(14px,calc(15px * var(--sv-text-scale,1)));}
+  #watchBroadcast:has(.sv-play-panel) #watchConversation {padding:4px;--sv-caption-size:calc(15px * var(--sv-text-font,1));}
   #watchMini:has(.sv-play-panel) #watchViews {padding:0 0 3px;}
   #watchMini:has(.sv-play-panel) {--sv-source-row:15px;}
 }
@@ -3502,13 +3516,13 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   }
   #watchBroadcast .sv-placed #watchMini:has(.sv-play-panel) #watchMapCaption {
     white-space:normal;
-    font-size:10px;
-    line-height:10px;
+    font-size:calc(10px * var(--sv-mini-font,1));
+    line-height:1;
   }
   #watchMini .sv-play-panel {padding:2px;}
-  .sv-play-panel #watchTactic {font-size:10px;line-height:1.2;}
+  .sv-play-panel #watchTactic {font-size:calc(10px * var(--sv-mini-font,1));line-height:1.2;}
   #watchBroadcast .sv-play-panel #watchReviewTools button {min-height:24px;font-size:11px;}
-  #watchBroadcast:has(.sv-play-panel) #watchConversation {padding:2px;--sv-caption-size:max(13px,calc(13px * var(--sv-text-scale,1)));}
+  #watchBroadcast:has(.sv-play-panel) #watchConversation {padding:2px;--sv-caption-size:calc(13px * var(--sv-text-font,1));}
   #watchBroadcast:has(.sv-play-panel) #watchConversation .sv-latest {line-height:1.2;}
-  #watchMini:has(.sv-play-panel) #watchMiniState {font-size:10px;line-height:1.1;padding:1px;}
+  #watchMini:has(.sv-play-panel) #watchMiniState {font-size:calc(10px * var(--sv-mini-font,1));line-height:1.1;padding:1px;}
 }

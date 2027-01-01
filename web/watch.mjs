@@ -107,6 +107,7 @@ const hudHTML = `
     <button type="button" id="watchRepeat" aria-controls="watchFacts" hidden></button>
     <button type="button" id="watchReturn" hidden>실시간 복귀</button></div>
     <div class="sv-tools">
+      <button type="button" id="watchLayoutQuick" aria-expanded="false" aria-controls="watchLayoutPanel" title="해설과 미니 경기장 배치 편집">배치 편집</button>
       <button type="button" id="watchSettings" aria-label="관전 설정" aria-expanded="false" aria-controls="watchSettingsPanel" title="팀 · 해설 · 화면 배치">
         ${svg('M3 6h8m4 0h6M3 18h3m4 0h11M13 4a2 2 0 1 1 0 4 2 2 0 1 1 0-4ZM8 16a2 2 0 1 1 0 4 2 2 0 1 1 0-4Z')}
       </button>
@@ -123,7 +124,7 @@ const hudHTML = `
       <button type="button" id="watchLocate" hidden aria-pressed="false" aria-controls="watchMarks watchFeet">선수 표시</button>
       <button type="button" id="watchBallToggle" hidden aria-label="공 찾기" aria-controls="watchBall" aria-pressed="false">${svg('M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4m0 8v4a1 1 0 0 1-1 1h-4m-8 0H4a1 1 0 0 1-1-1v-4 M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8')}<span>공 찾기</span></button>
       <button type="button" id="watchMapToggle" aria-label="미니 전술판" title="미니 전술판" aria-pressed="true">${pitch}<span>전술판</span></button>
-      <button type="button" id="watchLayout" aria-label="화면 배치" aria-expanded="false" aria-controls="watchLayoutPanel" title="해설과 미니 경기장 위치 · 크기 · 투명도">
+      <button type="button" id="watchLayout" aria-label="화면 배치" aria-expanded="false" aria-controls="watchLayoutPanel" title="해설과 미니 경기장 위치 · 크기 · 글자 크기 · 투명도">
         ${svg('M3 4h18v16H3zM3 9h18M13 9v11')}<span>화면 배치</span>
       </button>
       </div>
