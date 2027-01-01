@@ -3586,3 +3586,39 @@ test('중계 원본에서 농구는 선수, 야구는 통합 인식, 공을 제�
     }
   }
 })
+
+for (const sport of ['basketball', 'tennis']) {
+  test(sport + ' · 코트를 잃으면 직전 해설과 지도를 지우고 보정 복귀 때 같은 시점으로 돌아온다', (t) => {
+    const draws = []
+    const { $, window, watch, cue } = mounted(t, {
+      sport,
+      miniature(canvas, mode) {
+        draws.push(mode)
+        return '코트'
+      }
+    })
+    window.HTMLCanvasElement.prototype.getContext = () => null
+    const board = { size: [28, 15], players: [{ id: 1, side: 'A', xy: [7, 5] }], ball: [7, 5] }
+    cue(1, '공격 시작', { sport, board })
+    watch.enter(false)
+    assert.ok(!$('watchScene').hidden && !$('watchSpeech').hidden)
+    const count = draws.length
+    const screen = { screen: true, size: [16, 9], players: [], ball: [8, 4], time: 1.04 }
+    cue(1.04, '', { sport, wait: '화면 위치 추적', board: screen }, { courtFrame: { status: 'unmapped' } })
+    for (const id of ['Mini', 'Map', 'Scene', 'Speech', 'Brief']) assert.ok($('watch' + id).hidden, id)
+    assert.equal($('watchPastLines').textContent, '')
+    assert.equal($('watchMapCaption').textContent, '')
+    $('watchLayoutStatus').click()
+    assert.ok(!$('watchMap').hidden && $('watchScene').hidden)
+    $('watchLayoutStatus').click()
+    assert.ok($('watchMini').hidden && $('watchBrief').hidden)
+    cue(1.2, '', { sport, wait: '선수와 공 탐색 중' })
+    assert.equal(draws.length, count)
+    cue(1.3, '다시 공격', { sport, board: { ...board, ball: null } })
+    assert.ok(!$('watchMini').hidden && !$('watchScene').hidden)
+    assert.equal(draws.at(-1), draws[0])
+    cue(1.5, '영상 해설', { sport, scene: 'image/3', board: screen, priority: 3 })
+    assert.ok($('watchMini').hidden && !$('watchSpeech').hidden)
+    assert.match($('watchComment').textContent, /영상 해설/)
+  })
+}

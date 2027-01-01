@@ -1230,6 +1230,16 @@ function tacticView($, text, motion, refresh, sport) {
   return {panel, present, clear, finishFrame, get reviewing() {return !!replay}}
 }
 
+const courtSport = sport => sport === 'basketball' || sport === 'tennis'
+
+// Image tracks can support a separate video call, but cannot place a player
+// on the court. Keep the raw observation for the desk and the status switch.
+export function watchPresentation(cue, status = false) {
+  if (status || !courtSport(cue.sport) || !cue.board?.screen) return cue
+  const { board, point, mapLabel, ...call } = cue
+  return call
+}
+
 export function createWatch({
   doc = document,
   player,
@@ -2678,7 +2688,7 @@ export function createWatch({
   function chat(cue, opts) {
     conversationCard.hidden = !active || bare || level === 'off' || doc.hidden || !!suspended ||
       !!opts.endLabel || !!cue.obscured || !!cue.reviewPeriod || !current
-    if (conversationCard.hidden || broadcastWait(cue.wait)) {
+    if (conversationCard.hidden || broadcastWait(cue.wait) || (courtSport(sport) && cue.wait && !cue.soft)) {
       clearConversation()
       return
     }
@@ -2840,7 +2850,7 @@ export function createWatch({
   function paint() {
     const deskCapture=!active && source && capture?.()
     const health=shared.sync() || (deskCapture && !deskCapture.paused && !deskCapture.reviewing && deskCapture.health)
-    const cue = current || {}
+    const cue = watchPresentation(current || {}, !active || placement.status)
     const opts = source?.options || {}
     const waiting = level === 'off' ? '해설 꺼짐' :
       broadcastWait(cue.wait) || (!cue.wait && !undecided(cue) && level !== 'key' && cue.phase ?
@@ -2892,10 +2902,12 @@ export function createWatch({
     const reading = briefReading(cue, opts)
     if (!reading && $('BriefLine').getAttribute('aria-live') !== 'off')
       $('BriefLine').setAttribute('aria-live', 'off')
+    const hideBrief = courtSport(sport) && !placement.status && !cue.reviewBreak &&
+      !opts.endLabel && (current?.board?.screen || (cue.wait && !cue.soft && !cue.courtMapped))
     liveBrief(
       $,
       text,
-      active && !bare && level !== 'off' && !view && $('Wrapup').hidden,
+      active && !bare && level !== 'off' && !view && !hideBrief && $('Wrapup').hidden,
       withStory(cue),
       sport,
       level,
@@ -3005,13 +3017,16 @@ export function createWatch({
     tactics.finishFrame()
   }
   function renderMap() {
-    const cue = current || {}
+    const cue = watchPresentation(current || {}, placement.status)
     const playing = Boolean(source?.options.playing && !source.options.endLabel && !doc.hidden && !suspended)
     const enabled = active && showMap && !bare
     const fieldOnly = sport === 'soccer' && !placement.status
     const soccerField = source?.options.soccerField
     const teamCheck = cue.soft && cue.wait === '팀 구분 확인 중'
-    const visible = enabled && (!fieldOnly || (
+    const court = courtSport(sport)
+    const hasCourt = cue.board && (!cue.wait || cue.soft || cue.board.screen) && !cue.obscured && !cue.gapped
+    const canHold = cue.soft && !current?.board && !lastMap?.board?.screen
+    const visible = enabled && (!court || !current || hasCourt || canHold || cue.reviewBreak) && (!fieldOnly || (
       soccerField !== false && !cue.board?.screen && !cue.obscured && !cue.gapped &&
       (soccerField === true || !!cue.board || teamCheck || cue.leadIn)
     ))
@@ -3089,6 +3104,7 @@ export function createWatch({
     let sceneCaption =
       visible &&
       !suspended &&
+      (!court || (hasCourt && (!cue.board.screen || mode === 'follow'))) &&
       !anchor &&
       !keepPitch &&
       miniature &&

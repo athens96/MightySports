@@ -236,7 +236,7 @@ test('네 종목의 관전 화면은 같은 자리에 같은 이름의 두 줄�
     assert.ok(speech, sport + '의 말하는 해설')
     // The same card rests between comments, and says so when nothing is known.
     const rested = brief
-    const nothing = (t) => ({ ...match.read(t), scene: 99, phase: '', key: 'wait', wait: '선수 위치 확인 중', soft: false, playStory: null })
+    const nothing = (t) => ({ ...match.read(t), scene: 99, board: null, courtMapped: true, phase: '', key: 'wait', wait: '선수 위치 확인 중', soft: false, playStory: null })
     for (let at = match.end; at < match.end + 1; at += 0.2) check(at, nothing, { discontinuity: true })
     assert.ok(brief > rested, sport + '의 쉬는 해설')
     assert.equal($('watchBriefLine').textContent, waitingLine, sport)
@@ -258,6 +258,7 @@ test('선수와 공 인식 상태는 설정에서 켠 사람에게만 보이고 
     side: 'A',
     key: 'wait',
     phase: '',
+    courtMapped: true,
     wait: '선수 위치 확인 중',
     mapLabel: '선수 5명 · 공 미확인',
     board: { size: [28.65, 15.24], ball: [4, 4], players: [{ id: 'a', side: 'A', xy: [4, 4] }, { id: 'b', side: 'B', xy: [6, 4] }] },
@@ -267,8 +268,10 @@ test('선수와 공 인식 상태는 설정에서 켠 사람에게만 보이고 
   watch.enter(false)
   assert.equal($('watchBriefLine').textContent, waitingLine)
   assert.doesNotMatch(visible($('watchBroadcast')), /선수 \d+명|공 미확인|위치 확인 중/)
+  assert.ok($('watchMini').hidden)
+  const mapped = time => ({ ...cue(time), wait: null })
   // An estimated position is not a count. Dropping that word would mislead.
-  watch.update(2.1, (time) => ({ ...cue(time), mapLabel: '상대 위치 추정 1명 · 공 미확인' }), { playing: true })
+  watch.update(2.1, (time) => ({ ...mapped(time), mapLabel: '상대 위치 추정 1명 · 공 미확인' }), { playing: true })
   assert.equal(visible($('watchMapCaption')).trim(), '상대 위치 추정')
   assert.equal($('watchMapCaption').textContent, '상대 위치 추정 1명 · 공 미확인')
   const box = $('watchLayoutStatus')
@@ -277,6 +280,8 @@ test('선수와 공 인식 상태는 설정에서 켠 사람에게만 보이고 
   box.dispatchEvent(new window.Event('change', { bubbles: true }))
   watch.update(2.3, cue, { playing: true })
   assert.match(visible($('watchBrief')), /선수 위치 확인 중/)
+  assert.ok($('watchMini').hidden)
+  watch.update(2.5, mapped, { playing: true })
   assert.match(visible($('watchMini')), /공 미확인/)
   assert.equal(JSON.parse(window.localStorage.getItem('sports-vision.watch-layout.v1')).status, true)
 })

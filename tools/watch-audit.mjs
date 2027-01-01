@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 import { parseArgs } from 'node:util'
 import { bb, foot } from './sources.mjs'
-import { commentaryClock, visibleFlow } from '../web/watch.mjs'
+import { commentaryClock, visibleFlow, watchPresentation } from '../web/watch.mjs'
 import { courtWatch } from '../web/court-watch.mjs'
 import { CourtHistory } from '../web/court-analysis.mjs'
 import { isCourt, readCourt } from '../web/court-schema.mjs'
@@ -112,7 +112,7 @@ export function auditRecord(record,options={}) {
     sport=record.sport
     times=history.frames.map(f=>f.t)
     teams=['A','B']
-    read=t=>courtWatch(history,t,team)
+    read=t=>watchPresentation(courtWatch(history,t,team))
   }else if(record?.settings && record?.frames) {
     const r=validate(record)
     const edits=r.edits || empty()

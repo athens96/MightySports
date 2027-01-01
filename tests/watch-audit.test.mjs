@@ -201,3 +201,18 @@ test('투구를 확인한 시점에 도착한 자막과 같은 타석의 연속 
   assert.doesNotMatch(late.good,/커터/)
   assert.ok(!edited({graphics:[]}).flow)
 })
+
+test('코트 보정 전 기본 감사에는 화면 좌표가 없고 대기 중 지도 노출은 계속 실패한다', async () => {
+  const { record, frame } = await import('./court-helpers.mjs')
+  for (const sport of ['basketball', 'tennis']) {
+    const player = { id: 'P01', side: '?', x: null, y: null, q: .9, u: .3, v: .4, h: .15, w: .06 }
+    const data = record([frame(0, [player], null, null, { status: 'unmapped', reason: 'anchors', align: 0 })], sport)
+    const summary = await auditRecord(data, { onFrame(c) {
+      assert.equal(c.wait, '화면 위치 추적')
+      assert.ok(!c.soft && !c.board && !c.point)
+    } })
+    assert.equal(summary.invalid, 0)
+    const leak = auditTimeline([0], t => ({ sport, t, wait: '화면 위치 추적', board: { screen: true } }))
+    assert.deepEqual(leak.errors, [{ reason: 'break', t: 0 }])
+  }
+})

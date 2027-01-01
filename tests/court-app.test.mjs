@@ -818,7 +818,7 @@ test('a focused scene menu tracks the latest playhead on blur without jumping wh
 
 for (const sport of ['basketball', 'tennis']) {
   test(
-    sport + ' · 화면 공유는 코트 자동 탐색으로 바로 시작하고 보정되지 않은 선수도 전체 화면에 표시한다',
+    sport + ' · 화면 공유는 코트 자동 탐색으로 바로 시작하고 보정 전 화면 좌표는 인식 상태를 켠 경우에만 표시한다',
     async (t) => {
       let config
       const fake = {
@@ -861,8 +861,10 @@ for (const sport of ['basketball', 'tennis']) {
       await click('#begin')
       assert.equal(config.autoCourt, true)
       assert.deepEqual(config.anchors, [])
-      for (let i = 0; i < 60 && $('#watchMap').hidden; i++) await new Promise((resolve) => setTimeout(resolve, 10))
+      for (let i = 0; i < 60 && !/1명/.test($('#watchDeskReason').textContent); i++) await new Promise((resolve) => setTimeout(resolve, 10))
       assert.equal($('#watchBroadcast').hidden, false)
+      assert.ok($('#watchMini').hidden && $('#watchBrief').hidden)
+      await click('#watchLayoutStatus')
       assert.equal($('#watchMap').hidden, false)
       assert.equal($('#watchMiniWait').hidden, true)
       assert.match($('#fieldTitle').textContent, /화면/)

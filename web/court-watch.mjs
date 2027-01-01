@@ -991,7 +991,7 @@ export function courtWatch(history, t, focus, checked = false) {
     mapLabel:record.source === 'demo' ? '훈련 위치' : record.source === 'coordinates' ? '경기 좌표' : '영상 속 위치'
   }
   const result = basket ? basketball(c,now,recent,history) : tennis(c,now,recent,config.match,history,index,focus,checked)
-  if (result.wait && !result.soft) return { ...base,wait:result.wait }
+  if (result.wait && !result.soft) return { ...base, wait: result.wait, courtMapped: true }
   const playEvidence=courtObservation(result,history,index,recent)
   if(playEvidence)result.playEvidence=playEvidence
   if (result.board?.option) result.mapLabel = result.optionLabel || '점선 · 제안 경로'

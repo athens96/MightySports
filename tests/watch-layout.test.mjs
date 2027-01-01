@@ -82,9 +82,9 @@ function room(t, { sport = 'soccer', store, blocked = false, image, styled = fal
         phase: '공격',
         good: '빈 공간을 잘 봤어요',
         facts: ['왼쪽'],
-        board: sport === 'soccer' && !extra.wait
+        board: extra.wait || sport === 'baseball' ? undefined : sport === 'soccer'
           ? { time: t, size: [105, 68], players: [{ id: 1, side: 'H', xy: [42, 30] }] }
-          : undefined,
+          : { time: t, size: sport === 'tennis' ? [23.77, 10.97] : [28, 15], players: [{ id: 1, side: 'A', xy: [5, 6] }] },
         ...extra
       }),
       { playing: true, force: true, ...options }
