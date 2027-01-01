@@ -185,7 +185,7 @@ export function courtPlayback(samples, t, sport, match, pan = false) {
   }
   const players = [],
     gaps = []
-  const steady = steadyPlayers(samples, sport === 'tennis', sameView)
+  const steady = steadyPlayers(samples, sport, sameView)
   for (const [id, { p: raw, k }] of previous) {
     const p = steady(k, raw)
     const next = coming.get(id)
@@ -249,8 +249,17 @@ export function courtPlayback(samples, t, sport, match, pan = false) {
     if (advance) rows.push({ time: t, players: [], ball: null, touch: false })
     if (losing || players.length < previous.size) {
       for (const p of playerMotion(rows, screen)(1)) {
-        if (!p.estimated || coming.has(p.id) || !allowed(p, screen, sport)) continue
+        if (!p.estimated || coming.has(p.id)) continue
         const index = players.findIndex((q) => q.id === p.id)
+        // Until the first missing sample the last observation is still
+        // visible. Stop its coast at the sideline instead of snapping back.
+        if (sport === 'basketball' && !screen && index >= 0) {
+          const [w, h] = courtShapes[sport].size
+          const { x, y } = players[index]
+          if (x >= 0 && x <= w && y >= 0 && y <= h)
+            p.xy = [clamp(p.xy[0], 0, w), clamp(p.xy[1], 0, h)]
+        }
+        if (!allowed(p, screen, sport)) continue
         if (index >= 0) players[index] = displayed(p, screen)
         else addMissing(displayed(p, screen))
       }
@@ -279,7 +288,7 @@ export function courtPlayback(samples, t, sport, match, pan = false) {
 function observations(samples, start, end, screen, steady) {
   return samples.slice(start, end + 1).map((row, k) => ({
     time: row.t,
-    players: row.players.map((p) => position(steady ? steady(start + k, p) : p, screen)),
+    players: row.players.map((p) => position(steady ? steady(start + k, p, true) : p, screen)),
     ball: row.ball && position(row.ball, screen),
     touch: !!row.contact
   }))
@@ -337,7 +346,7 @@ export function playerTrail(
   head,
   seconds,
   sport,
-  steady = steadyPlayers(samples, sport === 'tennis', sameView)
+  steady = steadyPlayers(samples, sport, sameView)
 ) {
   if (!located(head) || !samples[index] || samples[index].status !== 'play') return []
   const out = [{ x: head.x, y: head.y, t, estimated: !!head.estimated }]
@@ -1448,7 +1457,7 @@ export function renderCourt(canvas, history, t, options = {}) {
   const paths = new Map()
   if (options.trails !== false && f.status === 'play') {
     const flowing=options.playing && options.playback && options.smooth!==false && !decision
-    const steady=flowing && steadyPlayers(history.frames,sport==='tennis',sameView)
+    const steady=flowing && steadyPlayers(history.frames,sport,sameView)
     for (const q of [...f.players, { id: 'ball' }]) {
       if (focus && focus !== q.id && q.id !== 'ball') continue
       if (flowing && q.id !== 'ball') {

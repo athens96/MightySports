@@ -746,3 +746,49 @@ test('공의 큰 도약이나 급격한 반전은 빈 공간에 직선 궤적으
   assert.equal(liveTennisBall(reverse, 0.4), reverse[2].ball)
   assert.ok(liveTennisBall([hit(0, 0.4), hit(0.2, 0.42), hit(0.4, 0.41)], 0.3).estimated)
 })
+
+test('농구에서 두 번만 보이고 발끝이 흔들린 선수는 영상 상자를 지키며 두 관측 사이만 이동한다', () => {
+  const a = { ...person('A5', 6, 7), u: 0.41, v: 0.48, w: 0.07, h: 0.26 }
+  const b = { ...a, x: 4.3, u: 0.415, v: 0.45, h: 0.235 }
+  const frames = [frame(0, [a]), frame(0.1, [b]), frame(0.2), frame(0.3)]
+  const saved = structuredClone(frames)
+  const at = (t) => showing(frames, t).players[0]
+  const end = at(0.1)
+  assert.equal(end.v, b.v)
+  assert.equal(at(0).v, a.v)
+  assert.ok(at(0).x < a.x && end.x > b.x)
+  for (let n = 1; n <= 6; n++) {
+    const dx = at((n - 1) / 60).x - at(n / 60).x
+    assert.ok(dx > 0 && dx <= 9.6 / 60 + 1e-8)
+  }
+  assert.deepEqual(at(0.1), end)
+  assert.equal(at(0.2), undefined)
+  assert.deepEqual(showing(frames, 0.1, { smooth: false }).players[0], b)
+  assert.deepEqual(showing(frames, 0.05, {}, 'tennis').players[0], a)
+  assert.deepEqual(frames, saved)
+
+  for (const change of [
+    { id: 'A9' }, { side: 'B' }, { side: '?' }, { corrected: true }, { unstable: true },
+    { estimated: true }, { x: 1 }, { u: 0.6 }, { h: 0.16, v: 0.38 }
+  ]) {
+    assert.deepEqual(showing([frames[0], frame(0.1, [{ ...b, ...change }])], 0.05).players[0], a)
+  }
+  for (const change of [{ scene: 2 }, { attack: -1 }, { status: 'cut' }])
+    assert.deepEqual(showing([frames[0], { ...frames[1], ...change }], 0.05).players[0], a)
+})
+
+test('농구에서 관성 예측이 옆줄을 넘으면 마지막 관측점으로 튕기거나 교체 선수까지 이어지지 않는다', () => {
+  const a = { ...person('B7', 14, 13.8), u: 0.5, v: 0.56, w: 0.03, h: 0.1 }
+  const b = { ...a, y: 14.72, v: 0.58 }
+  const replacement = { ...a, id: 'B8' }
+  const frames = [frame(0, [a]), frame(0.1, [b]), frame(0.2, [replacement])]
+  const saved = structuredClone(frames)
+  const at = (t) => showing(frames, t).players
+  assert.deepEqual(at(0.2), [replacement])
+  const edge = at(0.19)[0]
+  assert.ok(edge.estimated && edge.id === b.id)
+  assert.equal(edge.y, 15)
+  assert.ok(at(0.13)[0].y > b.y && at(0.13)[0].y <= edge.y)
+  assert.deepEqual(showing(frames, 0.19, { smooth: false }).players, [b])
+  assert.deepEqual(frames, saved)
+})

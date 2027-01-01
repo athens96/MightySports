@@ -55,9 +55,10 @@ function pair(a, b, dt, pan) {
 
 // Centre the window on the observation, independently of monitor refresh
 // rate and the direction of a seek. No averaging across an edit or camera cut.
-export function steadyPlayers(samples, tennis, connected) {
+export function steadyPlayers(samples, sport, connected) {
+  const tennis = sport === 'tennis'
   const memo = new Map()
-  return (k, p) => {
+  return (k, p, coasting = false) => {
     if (!trusted(p)) return p
     if (memo.has(p)) return memo.get(p)
     const time = samples[k].t
@@ -86,6 +87,42 @@ export function steadyPlayers(samples, tennis, connected) {
         add(row.t - time, q)
         last = q
         when = row.t
+      }
+    }
+    // Two sightings cannot establish a robust trend. Only correct an
+    // isolated pair when the upper box stays put as the feet move.
+    if (!coasting && sport === 'basketball' && rows.length === 2 && located(p) && p.side !== '?') {
+      const { dt, p: q } = rows[1]
+      const step = Math.sign(dt)
+      const j = k + step
+      // Check both ends even if a third sighting falls outside the
+      // current window but inside the other endpoint's fit.
+      function isolated(i, direction) {
+        for (let n = i + direction; samples[n]; n += direction) {
+          const left = Math.min(n, n - direction)
+          if (Math.abs(samples[n].t - samples[i].t) >= 0.21 || !connected(samples[left], samples[left + 1])) break
+          if (one(samples[n], p.id)) return false
+        }
+        return true
+      }
+      const distance = dist(p, q)
+      const excess = distance - 9.6 * Math.abs(dt)
+      if (
+        one(samples[j], p.id) === q &&
+        isolated(k, -step) &&
+        isolated(j, step) &&
+        p.side === q.side &&
+        Math.max(p.h, q.h) <= 1.2 * Math.min(p.h, q.h) &&
+        Math.min(p.q, q.q) >= 0.5 &&
+        Math.abs(p.u - q.u) < Math.min(p.w, q.w) / 2 &&
+        Math.abs(p.v - p.h - (q.v - q.h)) < 0.075 * Math.min(p.h, q.h) &&
+        distance > 0.55 + 11 * Math.abs(dt) &&
+        excess <= 2 * 0.55
+      ) {
+        // Split the residual equally, within the normal position
+        // tolerance per endpoint. Leave both video boxes untouched.
+        const f = excess / (2 * distance)
+        return { ...p, x: p.x + f * (q.x - p.x), y: p.y + f * (q.y - p.y) }
       }
     }
     if (rows.length < 3) return p
