@@ -22,6 +22,7 @@ function room(t, { sport = 'soccer', store, blocked = false, image } = {}) {
   if (store) win.localStorage.setItem('sports-vision.watch-layout.v1', store)
   const player = doc.querySelector('article'),
     stage = doc.querySelector('section')
+  win.HTMLCanvasElement.prototype.getContext = () => null
   const jumps = []
   const watch = createWatch({ doc, player, stage, sport, image, seek: (time) => jumps.push(time) })
   const hud = $('Broadcast'),
@@ -77,6 +78,9 @@ function room(t, { sport = 'soccer', store, blocked = false, image } = {}) {
         phase: '공격',
         good: '빈 공간을 잘 봤어요',
         facts: ['왼쪽'],
+        board: sport === 'soccer' && !extra.wait
+          ? { time: t, size: [105, 68], players: [{ id: 1, side: 'H', xy: [42, 30] }] }
+          : undefined,
         ...extra
       }),
       { playing: true, force: true, ...options }

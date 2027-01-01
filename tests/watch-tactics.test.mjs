@@ -214,6 +214,23 @@ test('동작 줄이기는 정지 도식으로 한 번만 보여 주고 탐색·�
   assert.ok($('ReviewTools').hidden)
 })
 
+test('MS-78 · 하프타임 직전 가림과 미측정은 자동 복기를 시작하지 않고 진행 중인 복기도 닫는다', t => {
+  for (const patch of [{ state: 'close' }, { map: false }, { state: 'gap' }]) {
+    for (const at of [29, 30]) {
+      const record = interval()
+      Object.assign(record.frames.find(f => f.t === at), patch)
+      const { update, $, pending } = viewer(t, record)
+      update(19.6667)
+      for (let i = 20; i < at; i++) update(i, { soccerField: true })
+      if (at === 30) assert.match($('TacticTime').textContent, /앞선 작전/)
+      update(at, { soccerField: false })
+      assert.ok($('Mini').hidden && $('MiniWait').hidden && $('Tactic').hidden)
+      assert.ok($('ReviewTools').hidden && $('ReviewManual').disabled)
+      assert.equal(pending.size, 0)
+    }
+  }
+})
+
 test('추적 손실·방송 전환·광고·재개 움직임에 복기 허용 신호가 남지 않는다', () => {
   for (const patch of [
     { map: false },
