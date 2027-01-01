@@ -3,7 +3,7 @@ import { perspective, actorAt, inTennisView } from './court-camera.mjs'
 import { basketballCoordinateHeight, basketballDisplay } from './court-poses.mjs'
 import { arenaFloor, arenaPlay } from './court-arena.mjs'
 import { panPositions, steadyPlayers } from './court-stabilize.mjs'
-import { basketAt, nearHandler, sameHandler } from './court-basket-flight.mjs'
+import { basketAt, distantBasketRay, rimObservation, nearHandler, sameHandler } from './court-basket-flight.mjs'
 import { flightAt, sightSegment } from './court-flight.mjs'
 import { memory, playerMotion, ballMotion, visibleRoster, courtOrder } from './watch-motion.mjs'
 import { pointRing } from './watch-map.mjs'
@@ -232,6 +232,7 @@ export function courtPlayback(samples, t, sport, match, pan = false) {
     if (
       dt <= (gap ? span : basket ? 0.34 : 0.234) &&
       (rays || a.ball.projection === b.ball.projection) &&
+      (!basket || rays || !(distantBasketRay(a.ball) || distantBasketRay(b.ball))) &&
       compatible(a.ball, b.ball, dt, sport, true) &&
       (!gap || held || !samples.slice(before, after + 1).some((f) => f.contact || f.landing || f.stroke))
     ) {
@@ -305,11 +306,13 @@ export function animated(samples, t, lag = 0, sport = 'basketball') {
   )(mix)
     .filter((p) => allowed(p, screen, sport))
     .map((p) => displayed(p, screen))
-  const ball = ballMotion(window, mix, sport, screen)
+  const ball = !screen && sport === 'basketball' && (distantBasketRay(a.ball) || distantBasketRay(b.ball))
+    ? window.at(-1).ball
+    : ballMotion(window, mix, sport, screen)
   return { ...b, players, ball: ball && allowed(ball, screen, sport) ? displayed(ball, screen) : null }
 }
 
-export function trail(samples, i, id, seconds = 1.8) {
+export function trail(samples, i, id, seconds = 1.8, sport) {
   const out = []
   const start = samples[i]
   if (!start) return out
@@ -318,6 +321,7 @@ export function trail(samples, i, id, seconds = 1.8) {
     const f = samples[j]
     if (start.t - f.t > seconds || f.status !== 'play' || (j < i && !connected(f, samples[j + 1]))) break
     const p = id === 'ball' ? f.ball : one(f, id)
+    if (id === 'ball' && sport === 'basketball' && distantBasketRay(p)) break
     if (!located(p) || (prev && dist(p, prev) > 0.65 + (id === 'ball' ? 56 : 11) * (samples[j + 1].t - f.t))) break
     out.push({ x: p.x, y: p.y, t: f.t })
     prev = p
@@ -567,6 +571,7 @@ function followUpdate(samples, t, frame, previous, sport) {
   function beside(p, q, ball = false) {
     if (!located(p) || !located(q) || p.corrected || p.unstable || q.corrected || q.unstable) return p
     if (!ball && p.side !== q.side && p.side !== '?' && q.side !== '?') return p
+    if (ball && sport === 'basketball' && (distantBasketRay(p) || distantBasketRay(q))) return p
     if (ball && (!!p.aerial !== !!q.aerial || (p.projection !== q.projection && !p.aerial))) return p
     const distance = dist(p, q)
     const travel = dt * (ball ? (sport === 'tennis' ? 64 : 30) : 11.3)
@@ -649,7 +654,25 @@ export function viewAt(history, t, opts = {}) {
     const weight = clamp(Math.min(from, to), 0, 1)
     sightOpacity = weight * weight * (3 - 2 * weight)
   }
-  return { event, decision, time, frame, index, arrival, track, sight, sightOpacity }
+  return basketView(history, { event, decision, time, frame, index, arrival, track, sight, sightOpacity })
+}
+
+function basketView(history, view) {
+  const { frame, index, time } = view
+  const ball = frame.ball
+  if (history.record.sport !== 'basketball' || frame.status !== 'play' || !distantBasketRay(ball)) return view
+  const sample = history.frames[index]
+  const current = sample?.status === 'play' && sample.t <= time && sample.scene === frame.scene &&
+    time - sample.t <= 0.34 && distantBasketRay(sample.ball)
+  // Paused and desk views can bypass the playback solver.
+  const fit = current && sample.ball.ray && basketAt(history.frames, index, time)
+  const marker = fit ? { ...ball, ...fit } : { ...ball, x: null, y: null }
+  return {
+    ...view,
+    frame: { ...frame, ball: marker },
+    track: fit ? flightTrace(history.frames, time, marker, 'basketball') : [],
+    rimCue: current && !fit && !view.decision ? rimObservation(sample) : undefined
+  }
 }
 
 function line(ctx, points, color, width = 1.5, dash = []) {
@@ -1025,7 +1048,7 @@ function ballDirection(ctx, c, ball, measuredTennis) {
 }
 
 function ballDot(ctx, c, ball, r, projection, measuredTennis = false) {
-  if (c.screen ? !onScreen(ball) : !located(ball)) return
+  if (c.screen ? !onScreen(ball) : !located(ball) && !c.rimPoint) return
   const p = projection ?? c.place(ball)
   if (p.x < 1 || p.x > c.width || p.y < 1 || p.y > c.height) return
   const tennis = c.sport === 'tennis'
@@ -1255,7 +1278,7 @@ function screenPositions(ctx, c, view, history, options) {
 
 export function observedBall(view, sample) {
   if (sample?.ball && sample.t <= view.time) return view
-  return { ...view, frame: { ...view.frame, ball: null }, track: [], sight: undefined }
+  return { ...view, frame: { ...view.frame, ball: null }, track: [], sight: undefined, rimCue: undefined }
 }
 
 export function renderCourt(canvas, history, t, options = {}) {
@@ -1265,7 +1288,7 @@ export function renderCourt(canvas, history, t, options = {}) {
     h = canvas.height
   const cfg = history.record.config,
     sport = history.record.sport
-  let view = options.view ?? viewAt(history, t, options)
+  let view = options.view ? basketView(history, options.view) : viewAt(history, t, options)
   // Match the watch miniature during gaps, including the first missing
   // frame after a drill release. Keep playback smoothing off the record.
   if (options.camera === 'real' && !options.view && !view.decision) {
@@ -1273,7 +1296,7 @@ export function renderCourt(canvas, history, t, options = {}) {
     // player, contact or scene from the other side of the playhead.
     if (view.frame.t > t) view = viewAt(history, t - 1e-7, options)
     if (view.frame.status === 'play' && t - view.frame.t > 0.55)
-      view = { ...view, frame: empty, track: [], sight: undefined }
+      view = { ...view, frame: empty, track: [], sight: undefined, rimCue: undefined }
     view = observedBall(view, history.frames[view.index])
   }
   const { event, index, frame: f, decision } = view
@@ -1444,7 +1467,7 @@ export function renderCourt(canvas, history, t, options = {}) {
       }
       let samples = isBall && view.track
         ? view.track
-        : trail(history.frames, index, q.id, isBall ? 0.85 : focus ? 3.5 : 1.05)
+        : trail(history.frames, index, q.id, isBall ? 0.85 : focus ? 3.5 : 1.05, sport)
       // Do not join the next observed shot to a distant floor-ray projection.
       if (c.playback && isBall && sport === 'tennis' && !f.ball?.aerial) {
         const gap = samples.findLastIndex((p) => !inTennisView(p))
@@ -1504,7 +1527,7 @@ export function renderCourt(canvas, history, t, options = {}) {
     // The commentary ring belongs on the floor, behind the rigs, equipment and ball.
     if (watching && options.playback && !options.replay && options.pointed && f.t <= view.time)
       ringPlayer(canvas, { frame: f, chart: c }, options.pointed)
-    const point = arenaPlay(ctx, c, view, paths, history, focus, options.smooth === false)
+    const point = arenaPlay(ctx, c, view, paths, history, focus, options.smooth === false) ?? c.rimPoint
     ballPoint = c.ballEdge || point
     if (c.ballEdge) ballDirection(ctx, c, f.ball, measuredTennis)
     else if (point) {
@@ -1552,7 +1575,7 @@ export function renderCourt(canvas, history, t, options = {}) {
     badge(ctx, { x: w * 0.5, y: h * 0.5 }, text[f.status] || '위치 자료 없음', r * 1.2)
   }
   const result = visibleResult(history, view)
-  const rimApproach = c.playback && sport === 'basketball' && !decision && ballPoint && !c.ballEdge &&
+  const rimApproach = c.playback && sport === 'basketball' && !decision && ballPoint && !c.ballEdge && !c.rimPoint &&
     f.t <= view.time && !f.ball.estimated && !f.ball.corrected && !f.ball.unstable &&
     Math.hypot(Math.min(f.ball.x, c.w - f.ball.x) - 1.575, f.ball.y - 7.5) < 1.25 &&
     basketballDisplay(history, view, !c.real, options.smooth === false)?.z >= 2.7

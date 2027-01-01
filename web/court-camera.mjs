@@ -2,6 +2,7 @@
 // use the inverse on the floor, never the apparent height of a marker.
 import { courtShapes } from './court-schema.mjs'
 import { clamp, located, one } from './court-math.mjs'
+import { distantBasketRay } from './court-basket-flight.mjs'
 import { basketballCoordinateHeight } from './court-poses.mjs'
 
 export const broadcastAngles = (sport) =>
@@ -73,7 +74,7 @@ function framing(sport, view, opts, playback) {
         y: visible.reduce((s, p) => s + p.y, 0) / visible.length
       }
     : null
-  const subject = trackable(focused) ? focused : ball || (trackable(handler) ? handler : group)
+  const subject = trackable(focused) ? focused : ball || view.rimCue?.hoop || (trackable(handler) ? handler : group)
   // Only use a baseline pair when both opponents are observed. Do not
   // infer a doubles partner or a hitter from a passing floor ray.
   const singles =
@@ -186,6 +187,8 @@ export function perspective(sport, width, height, view, opts) {
   // its sampled view. Keep desk markers and correction targets unchanged.
   const analysis = (real ? !!opts.compare : opts.compare !== undefined) || opts.design || opts.place || view.decision
   const playback = real || (!!opts.playback && !analysis)
+  if (sport === 'basketball' && distantBasketRay(view.frame.ball))
+    view = { ...view, frame: { ...view.frame, ball: null } }
   const ball = view.frame.ball
   const watchBasket = playback && !analysis && sport === 'basketball'
   // Match arenaPlay's projection. Only raw coordinate feeds use feet.
@@ -317,9 +320,19 @@ export function perspective(sport, width, height, view, opts) {
     playback && state.play && located(ball) && !(watchBasket && ball.source === 'synthetic' && ball.estimated)
   const uncertain = showBall && tennis && !ball.aerial && ball.projection === 'floor-ray' && !inTennisView(ball)
   const ballEdge = showBall ? edgeMarker(width, height, project(ball, ballHeight), uncertain) : null
+  // Draw only a screen-space offset. Do not feed an apparent position
+  // back into the camera, a shadow, player poses or a trail.
+  let rimPoint
+  if (!tennis && view.rimCue && Math.abs(cs) > 0.5) {
+    const { hoop, dx, dy } = view.rimCue
+    const p = project(hoop, 3.05)
+    const diameter = p.k * 0.45
+    rimPoint = { x: p.x + dx * diameter * Math.sign(cs), y: p.y + dy * diameter, k: p.k }
+  }
   return {
     ...state,
-    ballUncertain: uncertain,
+    rimPoint,
+    ballUncertain: uncertain || !!rimPoint,
     ballEdge,
     real,
     playback,

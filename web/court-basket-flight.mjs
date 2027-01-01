@@ -1,7 +1,47 @@
 // Display-only sideline reconstruction. The ball detector supplies a ray,
 // not a height. Never feed these estimates to control, passes or the log.
-import { clamp, connected, dist, located, one } from './court-math.mjs'
+import { clamp, connected, dist, located, one, onScreen } from './court-math.mjs'
 import { currentFrame } from './court-schema.mjs'
+
+// Only reject a floor intersection beyond the normal run-off. Coordinates,
+// edits and already reconstructed heights are independent evidence.
+export function distantBasketRay(b) {
+  return located(b) && b.projection === 'floor-ray' && b.source !== 'coordinates' &&
+    !b.aerial && !b.corrected && !b.outside && !Number.isFinite(b.z) &&
+    (b.x < -1.5 || b.x > 29.5 || b.y < -1.4 || b.y > 16.4)
+}
+
+// A single image gives an offset from the rim, never depth. Check the
+// mapped end against nearby players and infer horizontal orientation from
+// separated player pairs, independent of possession or attack direction.
+export function rimObservation(frame) {
+  const { ball, rims, reason, players } = frame
+  if (frame.status !== 'play' || !distantBasketRay(ball) || !onScreen(ball) ||
+      ball.estimated || ball.unstable || !(ball.q >= 0.28)) return
+  const candidates = rims?.filter(r => onScreen(r) && r.q >= 0.5 && r.w >= 0.008 && r.w <= 0.15 && r.h > 0)
+  if (candidates?.length !== 1) return
+  const rim = candidates[0]
+  // Normalized 16:9 image coordinates in apparent rim diameters.
+  const dx = (ball.u - rim.u) / rim.w
+  const dy = (ball.v - rim.v) * 9 / (16 * rim.w)
+  if (Math.hypot(dx, dy) > 2.3) return
+  const x = reason === 'auto-right' ? 26.425 : reason === 'auto-left' ? 1.575 : null
+  if (x == null || !(frame.align >= 0.35)) return
+  const hoop = { x, y: 7.5 }
+  const seen = players.filter(p => located(p) && onScreen(p) && !p.corrected && !p.estimated &&
+    !p.unstable && p.q >= 0.5 && p.v > rim.v && dist(p, hoop) < 8)
+  if (!seen.some(p => dist(p, hoop) < 3 && Math.abs(p.u - rim.u) < 4 * rim.w)) return
+  let votes = 0, total = 0
+  for (let i = 0; i < seen.length; i++) {
+    for (const b of seen.slice(i + 1)) {
+      const a = seen[i]
+      if (Math.abs(a.x - b.x) < 1 || Math.abs(a.u - b.u) < rim.w) continue
+      votes += Math.sign((a.x - b.x) * (a.u - b.u))
+      total++
+    }
+  }
+  if (total >= 2 && Math.abs(votes) >= 0.6 * total) return { hoop, dx: dx * Math.sign(votes), dy }
+}
 
 const cache = new WeakMap()
 const mix = (a, b, f) => a + (b - a) * f
