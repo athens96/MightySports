@@ -9,7 +9,7 @@ import { watchNotes } from './watch-notes.mjs'
 import { voicePanel } from './watch-voice.mjs'
 import { observedTactic } from './watch-plays.mjs'
 import { miniClock } from './watch-motion.mjs'
-import { drawWatchMap, frameGap, tweenWatchMap, soccerTactic, tacticInk, tacticArea, watchScene, watchRadar, followPointed, labelOverlap, motionBoard, questionBoard, sameField, deskComparison, deskPlayers, comparisonArea, comparisonStart, routeOverlay } from './watch-map.mjs'
+import { drawWatchMap, frameGap, tweenWatchMap, soccerTactic, tacticInk, tacticArea, replayArea, watchScene, watchRadar, followPointed, labelOverlap, motionBoard, questionBoard, sameField, deskComparison, deskPlayers, comparisonArea, comparisonStart, routeOverlay } from './watch-map.mjs'
 
 const svg = (path) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`
 const stand = svg('M2 13h5l3-9 4 16 3-10 2 3h3')
@@ -199,6 +199,7 @@ const hudHTML = `
       <strong id="watchTacticTime"></strong>
       <b id="watchTacticName"></b> <span id="watchTacticNote"></span>
     </div>
+    <button type="button" id="watchReviewSlow" hidden title="마지막 구간만 느리게 · 2D에서 경로에 맞춰 확대" aria-label="앞선 작전 마지막 구간 0.5배속 다시보기">작전 0.5배속</button>
     <div id="watchReviewTools" hidden role="group" aria-label="앞선 작전 하이라이트">
       <button type="button" id="watchReviewPlay"></button>
       <button type="button" id="watchReviewAuto" aria-label="작전 자동 다시보기"></button>
@@ -1025,7 +1026,7 @@ function observedReviews(motion) {
         stop && replay.clip !== saved)) replay = null
     // paused marks a summary opened on a stopped source. A running clip
     // keeps its start and deadline through any number of pauses.
-    if (replay?.paused && playing) replay = stop ? null : {...available,clip:replay.clip}
+    if (replay?.paused && playing) replay = stop ? null : {...available,clip:replay.clip,area:replay.area}
     // Consume the first playing sample even while waiting. A seek, pause,
     // manual replay or change of evidence cannot re-arm this same pitch.
     const eligible = stop && auto && playing && !reduced && available && !replay
@@ -1056,7 +1057,7 @@ function tacticClip(cue, play, motion) {
     size:board.size, time:board.time, ball:board.ball, players:board.players
   }}
   const clip = {still, play}
-  if (!motion || play.wall) return clip
+  if (!motion || play.wall || cue.preview || cue.verdict === 'reject') return clip
   const frames = motion(cue)
   if (!frames || frames.length < 4 || frames.length > 180 || frames.at(-1).t !== board.time ||
       board.time-frames[0].t < .5 || board.time-frames[0].t > 6) return clip
@@ -1066,7 +1067,8 @@ function tacticClip(cue, play, motion) {
   const rows = []
   for (const f of frames) {
     const b = f.board
-    if (f.scene !== scene || b?.time !== f.t || b.period !== period || b.registration !== board.registration ||
+    if (f.gapped || f.obscured || f.verdict === 'reject' || b?.preview || b?.gapped || b?.obscured ||
+        f.scene !== scene || b?.time !== f.t || b.period !== period || b.registration !== board.registration ||
         !b.players?.length || b.screen || b.relative || b.size?.[0] !== 105 || b.size[1] !== 68 ||
         b.ballEstimated || b.ballCorrected || b.aerial || (play.passes.length && !b.measured)) return clip
     const row = {...still,t:f.t,board:b}
@@ -1110,25 +1112,34 @@ function tacticView($, text, motion, refresh, sport) {
   const observed = sport === 'soccer' ? null : observedReviews(motion)
   let clips = [], available, replay, session, waitingInk, lastReview = -Infinity, auto = true
   const tactic = $('Tactic'), tools = $('ReviewTools')
+  const slow = $('ReviewSlow')
   const panel = observed && tactic.ownerDocument.createElement('div')
   if (panel) {
     panel.className = 'sv-play-panel'
-    panel.append(tactic, tools)
+    panel.append(tactic, slow, tools)
     $('Mini').append(panel)
   } else {
-    $('Mini').append(tools)
+    $('Mini').append(slow, tools)
     $('Map').prepend(tactic)
+  }
+  function showSlow(show) {
+    if (slow.hidden === !show) return
+    if (!show && slow.ownerDocument.activeElement === slow) {
+      const target = tools.hidden ? $('Views').querySelector('[aria-pressed=true]') : $('ReviewPlay')
+      target?.focus({preventScroll:true})
+    }
+    slow.hidden = !show
   }
   function showTools(show) {
     if (tools.hidden === !show) return
-    if (observed && !show && tools.contains(tools.ownerDocument.activeElement)) {
+    if (!show && tools.contains(tools.ownerDocument.activeElement)) {
       $('Views').querySelector('[aria-pressed=true]')?.focus({preventScroll:true})
     }
     tools.hidden = !show
   }
   function describe(play) {
     if (!play && !tactic.hidden) tactic.hidden = true
-    text('TacticTime', play && replay ? '앞선 작전 · '+instant(play.at) : '')
+    text('TacticTime', play && replay ? '앞선 작전 · '+instant(play.at)+(replay.slow ? ' · 0.5배속' : '') : '')
     text('TacticName', play?.title)
     text('TacticNote', play?.note)
     if (!play) return
@@ -1137,11 +1148,19 @@ function tacticView($, text, motion, refresh, sport) {
     if (tactic.hidden) tactic.hidden = false
   }
   $('ReviewSettings').hidden = false
-  function start() {
+  function start(halfSpeed = false) {
     if (!available) return
-    replay = available
+    // A newer call may already be available. Slow the selected play.
+    const clip = replay?.clip ?? available.clip
+    replay = {...available,clip,slow:halfSpeed}
+    if (clip.rows) replay.area = replayArea(clip)
     replay.clip.shown = true
     lastReview = replay.t
+  }
+  slow.onclick = () => {
+    if (slow.hidden || !available) return
+    start(true)
+    refresh(true)
   }
   $('ReviewPlay').onclick = $('ReviewManual').onclick = () => {
     if (replay) replay = null
@@ -1160,6 +1179,7 @@ function tacticView($, text, motion, refresh, sport) {
     lastReview = -Infinity
     describe(null)
     showTools(false)
+    showSlow(false)
     $('ReviewManual').disabled = true
   }
   function soccer(cue, enabled, playing) {
@@ -1194,6 +1214,7 @@ function tacticView($, text, motion, refresh, sport) {
       replay = state.replay
       if (state.start) start()
     }
+    if (replay?.slow && (reduced || !recorded)) replay = null
     showTools(!!(available && (stop || observed && !playing) || replay))
     text('ReviewManual', replay ? '다시보기 닫기' : '앞선 작전 다시보기')
     text('ReviewPlay', replay ? '닫기' : '다시보기')
@@ -1206,6 +1227,8 @@ function tacticView($, text, motion, refresh, sport) {
     // A delayed camera can still be painting the observation before the
     // pass. Reveal its sentence only when that same camera accepts the ink.
     const pending = observed && !replay && live && playing && !drawTactics.shown
+    const offerSlow = playing && !reduced && recorded && !replay?.slow && !!(replay || available)?.clip?.rows
+    showSlow(offerSlow && !pending)
     waitingInk = pending ? drawTactics : null
     $('ReviewManual').disabled = !available || !!pending
     if (!pending) describe(play)
@@ -1215,6 +1238,7 @@ function tacticView($, text, motion, refresh, sport) {
         drawTactics.shown = true
         drawTactics.presented = waitingInk = null
         $('ReviewManual').disabled = !available
+        showSlow(offerSlow)
         describe(play)
       }
     }
@@ -2977,7 +3001,7 @@ export function createWatch({
     const same = previous?.replay === replay && previous.mode === mode && previous.reduced === reduced
     // The interpolation clock may still owe part of the last interval.
     // Freeze the actual paint and its lens, even across a paused view switch.
-    const frozen = sport !== 'soccer' && !playing && !paused && previous?.replay === replay
+    const frozen = !playing && !paused && previous?.replay === replay
     if (frozen) {
       replayClock.reset()
       if (same) return
@@ -2994,7 +3018,11 @@ export function createWatch({
       if (reviewCamera?.settled) return
       replayTick.painted = frozen ? previous.painted : time - delta*(1-fraction)
       const elapsed = replayTick.painted - t
-      const progress = reduced || paused ? 1 : Math.min(1,Math.max(0,elapsed/runTime))
+      // Fit the tail into the existing review slot, never speed up a long
+      // route or change the media clock. Short actions hold their last frame.
+      const span = replay.slow ? clip.rows.at(-1).t-clip.rows[0].t : 0
+      const position = span ? (Math.max(0,span-runTime/2)+elapsed/2)/span : elapsed/runTime
+      const progress = reduced || paused ? 1 : Math.min(1,Math.max(0,position))
       const {still,drawTactics} = reduced || paused
         ? {still:clip.still, drawTactics:tacticInk(clip.play,1,undefined,sport !== 'soccer')}
         : replayFrame(clip,progress)
@@ -3008,8 +3036,10 @@ export function createWatch({
         replayClock.reset()
       }
       mini.display(true,true,'',caption ? mode : '')
-      if (!caption) drawWatchMap($('Canvas'),{...still,drawTactics},{area:still.tacticArea})
-      mapCaption(!caption && still.tacticArea?.scale ? '앞선 위치 추정 · 확대' : '앞선 위치 추정')
+      const area = replay.area ?? still.tacticArea
+      if (!caption) drawWatchMap($('Canvas'),{...still,drawTactics},{area})
+      const zoom = area?.scale && (!caption || replay.slow)
+      mapCaption(zoom ? '위치 추정 · '+(caption ? '2D로 확대' : area.scale+'배 확대') : '앞선 위치 추정')
     })
   }
   function updateMap() {
@@ -3273,8 +3303,8 @@ export function createWatch({
     const court = options.courtFrame, prior = source?.options.courtFrame
     const cut = court && (court.status !== prior?.status || court.scene !== prior?.scene || court.attack !== prior?.attack)
     // Even at the same timestamp the reader can withdraw a recorded play.
-    const checkReview = sport !== 'soccer' && (tactics.reviewing ||
-      source?.options.live !== options.live || source?.options.seekable !== options.seekable)
+    const checkReview = (sport !== 'soccer' && tactics.reviewing) ||
+      source?.options.live !== options.live || source?.options.seekable !== options.seekable
     const renderingChanged=source?.options.pictureReady!==options.pictureReady ||
       source?.options.liveBall!==options.liveBall ||source?.options.smooth!==options.smooth ||
       cut ||

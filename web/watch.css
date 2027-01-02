@@ -3534,3 +3534,18 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   #watchBroadcast:has(.sv-play-panel) #watchConversation .sv-latest {line-height:1.2;}
   #watchMini:has(.sv-play-panel) #watchMiniState {font-size:calc(10px * var(--sv-mini-font,1));line-height:1.1;padding:1px;}
 }
+
+#watchBroadcast #watchReviewSlow {
+  width:100%;
+  min-height:26px;
+  margin-top:3px;
+  padding:2px;
+  border-radius:6px;
+  background:#ffe09c;
+  color:#092632;
+  font-size:12px;
+  font-weight:700;
+  white-space:normal;
+  touch-action:manipulation;
+}
+#watchBroadcast #watchReviewSlow:focus-visible {outline:2px solid white;outline-offset:-2px;}

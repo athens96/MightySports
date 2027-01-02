@@ -857,3 +857,74 @@ test('MS-47 · 늦게 도착한 전술은 해설 끄기와 다시 켜기 사이�
   assert.ok($('Tactic').hidden && $('ReviewTools').hidden)
   assert.equal($('TacticTime').textContent, '')
 })
+
+for (const [sport, start] of [['basketball', 4.95], ['tennis', 3.2], ['baseball', 5]]) {
+  test('MS-109 · ' + sport + ' 작전 0.5배속과 확대는 원본 재생과 독립적이다', (test) => {
+    const h = sport !== 'baseball' && new CourtHistory(courtDemo(sport, 'singles'))
+    const ui = h ? viewer(test, sport, (c) => courtMotion(h, c)) : pitch(test)
+    const show = (t, playing = true) => ui.update(h ? courtWatch(h, t) : ui.cue(t), playing)
+    show(start)
+    ui.mode('tilt')
+    const slow = ui.$('ReviewSlow')
+    assert.equal(slow.hidden, false)
+    slow.focus()
+    slow.click()
+    assert.equal(slow.ownerDocument.activeElement, ui.$('ReviewPlay'))
+    assert.match(ui.$('TacticTime').textContent, /0\.5배속/)
+    const first = ui.frames.at(-1)
+    assert.ok(first.replay && first.smooth)
+    show(start + 0.2)
+    const next = ui.frames.at(-1)
+    assert.ok(Math.abs(next.t - first.t - 0.1) < 0.0011, [first.t, next.t])
+    show(start + 0.2, false)
+    ui.tick(400)
+    ui.mode('real')
+    assert.equal(ui.frames.at(-1).t, next.t)
+    assert.match(ui.$('MapCaption').textContent, /2D로 확대/)
+    const canvas = ui.$('Canvas')
+    const ctx = canvas.getContext('2d')
+    const scale = ctx.scale.bind(ctx)
+    let projection
+    ctx.scale = (x, y) => {
+      scale(x, y)
+      projection ??= ctx.getTransform()
+    }
+    ui.mode('flat')
+    const [w, height] = next.cue.board.size
+    const tennis = sport === 'tennis'
+    const base = Math.min((canvas.width - 28) / (w + (tennis ? 11.2 : 0)), (canvas.height - 28) / (height + (tennis ? 5.7 : 0)))
+    assert.ok(projection.a > base && projection.a === projection.d)
+    const ratio = Math.round(10 * projection.a / base) / 10
+    assert.ok(ui.$('MapCaption').textContent.includes(ratio + '배 확대'))
+    test.diagnostic(sport + ' ' + ratio + '배 확대')
+    if (next.cue.board.ball) {
+      const [x, y] = next.cue.board.ball
+      assert.ok(Math.abs(x * projection.a + projection.e - canvas.width / 2) < canvas.width / 2)
+      assert.ok(Math.abs(y * projection.d + projection.f - canvas.height / 2) < canvas.height / 2)
+    }
+    ui.$('ReviewPlay').click()
+    assert.ok(!ui.reviewing() && slow.hidden)
+    ui.reduce()
+    show(start + 0.3)
+    assert.ok(slow.hidden)
+  })
+}
+
+test('MS-109 · 누락 표본·정지·생중계·동작 줄이기에는 느린 재생을 제공하지 않는다', (test) => {
+  const broken = pitch(test, (rows) => rows.slice(-1))
+  broken.update(broken.cue(5))
+  assert.ok(broken.$('ReviewSlow').hidden)
+  const ui = pitch(test)
+  for (const options of [{ live: true }, { seekable: false }, { smooth: false }]) {
+    ui.update(ui.cue(5), true, options)
+    assert.ok(ui.$('ReviewSlow').hidden)
+  }
+  ui.update(ui.cue(5), false)
+  assert.ok(ui.$('ReviewSlow').hidden)
+  ui.update(ui.cue(5))
+  assert.ok(!ui.$('ReviewSlow').hidden)
+  ui.$('ReviewSlow').click()
+  ui.reduce()
+  ui.update(ui.cue(5.1))
+  assert.ok(!ui.reviewing() && ui.$('ReviewSlow').hidden)
+})

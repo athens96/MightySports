@@ -1434,6 +1434,29 @@ export function tacticArea(play) {
   return {live:true, ...focusArea(points.map(p => p[0]),points.map(p => p[1]),105,68)}
 }
 
+// A fixed lens for the entire clip keeps both the recorded ball and the
+// route in view. Tennis contacts can be outside the painted court.
+export function replayArea({still, rows, play}) {
+  const [w,h] = still.board.size
+  const tennis = still.sport === 'tennis'
+  const width = w + (tennis ? 11.2 : 0), height = h + (tennis ? 5.7 : 0)
+  const points = [...play.passes,...play.moves,...play.lines].flat()
+  for (const {board} of [...rows,still]) if (pointOK(board.ball)) points.push(board.ball)
+  const x = points.map(p=>p[0]), y = points.map(p=>p[1])
+  const dx = Math.max(...x)-Math.min(...x), dy = Math.max(...y)-Math.min(...y)
+  // Leave room for marker radii and arrowheads at either end.
+  const scale = Math.floor(10*Math.min(2.5,.88*width/dx,.88*height/dy))/10
+  const base = still.sport === 'soccer' ? {live:true} : {review:true}
+  if (!(scale > 1)) return base
+  const offset = (axis,size,span) => {
+    const center = (Math.max(...axis)+Math.min(...axis))/2
+    const margin = (span-size)/2
+    const low = -margin + span/(2*scale), high = size-low
+    return Math.max(low,Math.min(high,center))-size/(2*scale)
+  }
+  return {...base,scale,left:offset(x,w,width),top:offset(y,h,height)}
+}
+
 function focusArea(x,y,w,h) {
   const l=Math.min(...x),r=Math.max(...x),t=Math.min(...y),d=Math.max(...y)
   if(l<0||r>w||t<0||d>h)return null
