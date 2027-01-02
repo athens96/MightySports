@@ -3569,3 +3569,27 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   .sv-play-panel #watchReviewTools {min-width:0;}
   #watchBroadcast .sv-play-panel #watchReviewTools button {white-space:normal;}
 }
+
+/* Keep the active line and the replay controls in separate rows when
+   the annotation shares the commentary column. Retain the full live region. */
+@container svHud (max-height:300px) and (width < 640px) and (orientation:landscape) {
+  #watchBroadcast:has(.sv-side-play) #watchConversation .sv-latest {line-height:1.2;}
+  #watchBroadcast:has(.sv-side-play) #watchConversation {overflow-anchor:none;}
+  #watchMini .sv-side-play {padding:2px;}
+  #watchBroadcast .sv-side-play #watchTactic {
+    font-size:calc(11px * var(--sv-mini-font,1));
+    line-height:1.2;
+    padding:0;
+    margin-top:2px;
+  }
+  .sv-side-play #watchTacticTime:not(:empty) {margin:0;}
+  .sv-side-play #watchTacticTime:not(:empty) ~ #watchTacticNote {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+  }
+  #watchBroadcast .sv-side-play #watchReviewTools button {min-height:26px;}
+  .sv-side-play #watchReviewSlow:has(+ #watchReviewTools[hidden]) span {display:inline;}
+}

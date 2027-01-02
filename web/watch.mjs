@@ -1113,19 +1113,40 @@ function tacticView($, text, motion, refresh, sport) {
   let clips = [], available, replay, session, waitingInk, lastReview = -Infinity, auto = true
   const tactic = $('Tactic'), tools = $('ReviewTools')
   const slow = $('ReviewSlow')
-  const panel = observed && tactic.ownerDocument.createElement('div')
-  if (panel) {
-    panel.className = 'sv-play-panel'
+  const panel = tactic.ownerDocument.createElement('div')
+  panel.className = 'sv-play-panel'
+  if (observed) {
     panel.append(slow, tools, tactic)
     $('Mini').append(panel)
   } else {
     $('Mini').append(slow, tools)
     $('Map').prepend(tactic)
   }
+  // On a short pitch use the same side column as the other sports.
+  // Move the original controls only on transitions, preserving keyboard focus.
+  function reviewPanel(hud) {
+    if (observed) return panel
+    const short = hud.clientHeight > 0 && hud.clientHeight <= 300 && hud.clientWidth < 640 &&
+      hud.clientWidth > hud.clientHeight && (!slow.hidden || !tools.hidden)
+    if (short !== !!panel.parentNode) {
+      const focused = hud.ownerDocument.activeElement
+      const restore = focused === slow || tools.contains(focused)
+      if (short) {
+        $('Mini').append(panel)
+        panel.append(slow, tools, tactic)
+      } else {
+        $('Mini').append(slow, tools)
+        $('Map').prepend(tactic)
+        panel.remove()
+      }
+      if (restore) focused.focus({preventScroll:true})
+    }
+    return short ? panel : null
+  }
   function showSlow(show) {
     if (slow.hidden === !show) return
     if (!show && slow.ownerDocument.activeElement === slow) {
-      const target = tools.hidden || !panel ? $('Views').querySelector('[aria-pressed=true]') : $('ReviewPlay')
+      const target = tools.hidden || !panel.parentNode ? $('Views').querySelector('[aria-pressed=true]') : $('ReviewPlay')
       target?.focus({preventScroll:true})
     }
     slow.hidden = !show
@@ -1163,7 +1184,7 @@ function tacticView($, text, motion, refresh, sport) {
     refresh(true)
     // The button can be reached by scrolling down a short soccer pitch.
     // Bring the camera row and moving picture back into view.
-    if (replay?.slow) (panel || $('Mini')).scrollTop = 0
+    if (replay?.slow) (panel.parentNode ? panel : $('Mini')).scrollTop = 0
   }
   $('ReviewPlay').onclick = $('ReviewManual').onclick = () => {
     if (replay) replay = null
@@ -1254,7 +1275,7 @@ function tacticView($, text, motion, refresh, sport) {
   function finishFrame() {
     if (waitingInk) describe(null)
   }
-  return {panel, present, clear, finishFrame, get reviewing() {return !!replay}}
+  return {panel, reviewPanel, present, clear, finishFrame, get reviewing() {return !!replay}}
 }
 
 const courtSport = sport => sport === 'basketball' || sport === 'tennis'
@@ -1543,7 +1564,7 @@ export function createWatch({
     showBall()
   })
   const placement=watchLayout({
-    $,hud,upper,lower,playPanel:tactics.panel,dock:placeCards,
+    $,hud,upper,lower,reviewPanel:tactics.reviewPanel,dock:placeCards,
     beforeOpen(){
       closeSettings()
       kits.close()
@@ -1584,8 +1605,17 @@ export function createWatch({
       return watchDock({picture, aspect, first:box.top, last:box.top+box.height, height:card.h, cards}, target.point, high)
     })
   }
-  const measured = win.ResizeObserver && new win.ResizeObserver(dock)
-  if (tactics.panel) measured?.observe(tactics.panel)
+  // Docking changes the observed cards' size. Coalesce notifications and
+  // write the new constraints outside the observer's delivery cycle.
+  let dockFrame
+  const measured = win.ResizeObserver && new win.ResizeObserver(() => {
+    if (disposed || dockFrame != null) return
+    dockFrame = win.requestAnimationFrame(() => {
+      dockFrame = null
+      if (!disposed) dock()
+    })
+  })
+  measured?.observe(tactics.panel)
   for (const el of [hud, upper, lower, $('Conversation'), $('Mini'), $('Wrapup')]) measured?.observe(el)
   const cross = () => {
     try { return win.frameElement } catch { return null }
@@ -1771,6 +1801,7 @@ export function createWatch({
     radar(null,false)
     for(const type of gestures)player.removeEventListener(type,wakeControls)
     measured?.disconnect()
+    if (dockFrame != null) win.cancelAnimationFrame(dockFrame)
     leave()
     placement.dispose()
     doc.removeEventListener('visibilitychange', visibilityChanged)

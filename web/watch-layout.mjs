@@ -148,7 +148,7 @@ function position(el, anchor, width, height) {
   return { el, w, h, x, y }
 }
 
-export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen, returnFocus, onStatus }) {
+export function watchLayout({ $, hud, upper, lower, reviewPanel, dock, beforeOpen, returnFocus, onStatus }) {
   const doc = hud.ownerDocument,
     win = doc.defaultView
   const button = $('Layout'),
@@ -413,6 +413,7 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
       setStyle(panel, 'max-height', Math.max(0, room) + 'px')
     }
     for (const key of ['text', 'mini']) if (!avoidsBall(key)) raised.delete(key)
+    const playPanel = reviewPanel(hud)
     const field = mini.hidden ? null : mini
     const observed = !!(field && playPanel)
     const compact = observed && hud.clientHeight > 0 && hud.clientHeight <= 370
@@ -437,6 +438,7 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
       }
     }
     if (!placed) {
+      playPanel?.classList.remove('sv-side-play')
       if (playPanel?.hasAttribute('style')) playPanel.removeAttribute('style')
       if (playPanel) {
         if (observed && visible) {
@@ -478,8 +480,13 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
     const side = observed && height - fieldBox.h < playRoom
     let panelHeight = 0
     if (observed) {
+      playPanel.classList.toggle('sv-side-play', side)
       // Long tactics at large type can share the column with commentary.
-      const noteRoom = side ? height - Math.min(shortComment, Math.floor(height / 3)) : height - fieldBox.h
+      // Reserve three short lines on narrow displays, leaving room for
+      // the controls and replay time even above a wrapped transport.
+      const narrow = hud.clientWidth < 640 && hud.clientHeight <= 300
+      const reserve = narrow ? Math.max(Math.floor(height / 3), height - shortComment) : Math.floor(height / 3)
+      const noteRoom = side ? height - Math.min(shortComment, reserve) : height - fieldBox.h
       setStyle(playPanel, 'max-height', Math.max(1, noteRoom - 4) + 'px')
       setStyle(playPanel, 'width', side ? Math.min(245, width - fieldBox.w - gap) + 'px' : '')
       scrollTarget(playPanel, true)
@@ -492,8 +499,8 @@ export function watchLayout({ $, hud, upper, lower, playPanel, dock, beforeOpen,
     const textHeight = height - (side || stacked ? panelHeight : 0)
     setStyle(lower, '--sv-text-height', Math.max(1, textHeight - (stacked ? fieldBox.h + gap : 0)) + 'px')
     if (soccer) {
-      scrollTarget(texts[0], true)
-      scrollTarget(mini, true)
+      if (!playPanel) scrollTarget(texts[0], true)
+      scrollTarget(mini, !playPanel)
     }
     const textBox = position(speech, state.text.anchor || [0, 1], width, textHeight)
     const pair = { text: textBox, mini: fieldBox }

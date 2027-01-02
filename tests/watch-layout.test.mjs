@@ -7,7 +7,7 @@ import { separate, fieldLimit } from '../web/watch-layout.mjs'
 
 const watchCSS = readFileSync(new URL('../web/watch.css', import.meta.url), 'utf8')
 
-function room(t, { sport = 'soccer', store, blocked = false, image, styled = false } = {}) {
+function room(t, { sport = 'soccer', store, blocked = false, image, styled = false, ResizeObserver } = {}) {
   const dom = new JSDOM('<main><article><section></section></article></main>', {
     pretendToBeVisual: true,
     url: 'https://test.invalid'
@@ -27,6 +27,7 @@ function room(t, { sport = 'soccer', store, blocked = false, image, styled = fal
   const player = doc.querySelector('article'),
     stage = doc.querySelector('section')
   win.HTMLCanvasElement.prototype.getContext = () => null
+  if (ResizeObserver) win.ResizeObserver = ResizeObserver
   const jumps = []
   const watch = createWatch({ doc, player, stage, sport, image, seek: (time) => jumps.push(time) })
   const hud = $('Broadcast'),
@@ -576,9 +577,10 @@ test('MS-47 · 가로 320×180과 맞춤 배치에서 설명·시각·버튼이 
     w: el.offsetWidth,
     h: el.offsetHeight
   })
-  for (const [width, height, fieldWidth] of [
-    [312, 79, 132],
-    [304, 132, 108],
+  for (const [width, height, fieldWidth, maxNote = 100] of [
+    [312, 79, 132, 55],
+    [304, 132, 108, 68],
+    [359, 163, 108, 87],
     [304, 360, 245],
     [454, 218, 144],
     [352, 508, 228],
@@ -586,7 +588,6 @@ test('MS-47 · 가로 320×180과 맞춤 배치에서 설명·시각·버튼이 
   ]) {
     let annotation = 0
     const deck = height === 79
-    const maxNote = deck ? 55 : height === 132 ? 68 : 100
     measure(hud, { clientWidth: () => width + (deck ? 8 : 16), clientHeight: () => height + (deck ? 38 : 48) })
     measure(lower, { offsetWidth: () => width, offsetHeight: () => height })
     measure(mini, {
@@ -609,6 +610,7 @@ test('MS-47 · 가로 320×180과 맞춤 배치에서 설명·시각·버튼이 
     const check = () => {
       const field = bounds(mini),
         text = bounds(speech)
+      if (height === 163) assert.equal(panel.style.maxHeight, '87px')
       assert.ok(text.w >= 170 && text.h >= (deck ? 20 : 60), JSON.stringify(text))
       const note = {
         w: panel.offsetWidth,
@@ -631,7 +633,7 @@ test('MS-47 · 가로 320×180과 맞춤 배치에서 설명·시각·버튼이 
       }
       return field
     }
-    if (height <= 132) {
+    if (height <= 163) {
       const original = check()
       assert.equal(speech.tabIndex, 0)
       for (annotation of [36, maxNote, 31, 0]) {
@@ -902,4 +904,30 @@ test('MS-109 · 낮은 관전 화면에서 0.5배속 버튼과 복기 도구는 
     assert.ok(panel.clientHeight >= 26 && panel.clientHeight < area.height)
     assert.deepEqual(field(), before)
   }
+})
+
+test('MS-114 · 연속된 크기 알림을 다음 프레임에 한 번 반영하고 종료 시 취소한다', (t) => {
+  let notify
+  class ResizeObserver {
+    constructor(callback) { notify = callback }
+    observe() {}
+    disconnect() {}
+  }
+  const { win, area, lower, watch } = room(t, { sport: 'basketball', ResizeObserver })
+  const frames = new Map()
+  let serial = 0
+  win.requestAnimationFrame = (run) => (frames.set(++serial, run), serial)
+  win.cancelAnimationFrame = (key) => frames.delete(key)
+  Object.assign(area, { width: 280, height: 70 })
+  notify()
+  notify()
+  assert.equal(frames.size, 1)
+  assert.ok(!lower.classList.contains('sv-placed'))
+  frames.get(serial)()
+  frames.clear()
+  assert.ok(lower.classList.contains('sv-placed'))
+  notify()
+  assert.equal(frames.size, 1)
+  watch.dispose()
+  assert.equal(frames.size, 0)
 })

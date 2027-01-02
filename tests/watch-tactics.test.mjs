@@ -851,3 +851,50 @@ test('MS-109 · 에버턴 원본 예시에서도 원투패스 직후 근접 복�
   assert.equal(ui.$('Mini').dataset.rendering, 'real')
   assert.equal(ui.views.at(-1).t, 20.2)
 })
+
+test('MS-114 · 짧은 축구 화면에서 감속·근접·닫기와 크기 변경 중 포커스를 유지한다', (t) => {
+  const r = demo(), ed = empty()
+  const { $, window, update } = viewer(t, r, false, c => soccerMotion(r, ed, c),
+    (canvas, mode, view) => watchPitch(canvas, r, ed, mode, view))
+  const hud = $('Broadcast'), lower = $('Mini').parentElement
+  let width = 640, height = 360
+  Object.defineProperties(hud, {
+    clientWidth: { get: () => width },
+    clientHeight: { get: () => height }
+  })
+  Object.defineProperties(lower, {
+    offsetWidth: { get: () => width - 16 },
+    offsetHeight: { get: () => height - 50 }
+  })
+  Object.defineProperties($('Mini'), { offsetWidth: { value: 108 }, offsetHeight: { value: 118 } })
+  const mode = name => $('Views').querySelector('[data-watch-view=' + name + ']')
+  mode('real').click()
+  for (const at of [18, 19, 19.8, 20]) update(at, { smooth: true })
+  const slow = $('ReviewSlow'), close = $('ReviewPlay')
+  assert.equal(slow.parentElement, $('Mini'))
+  slow.focus()
+  for ([width, height] of [[320, 180], [375, 211]]) {
+    update(20, { force: true, smooth: true })
+    const panel = slow.parentElement
+    assert.ok(panel.classList.contains('sv-side-play'))
+    assert.equal(panel.firstElementChild, slow)
+    assert.ok(panel.contains(close) && panel.contains($('Tactic')))
+    assert.equal(window.document.activeElement, slow)
+    assert.equal($('Conversation').tabIndex, 0)
+    assert.equal($('Views').parentElement, $('Mini'))
+  }
+  slow.click()
+  assert.equal(window.document.activeElement, close)
+  assert.equal(close.textContent, '닫기')
+  mode('follow').click()
+  assert.equal($('Mini').dataset.rendering, 'follow')
+  for ([width, height] of [[320, 568], [640, 360], [320, 180]]) {
+    update(20.1, { force: true, smooth: true })
+    assert.equal($('Tactic').parentElement === $('Map'), height >= 360)
+    assert.equal(window.document.activeElement, close)
+  }
+  close.click()
+  assert.equal($('Mini').dataset.rendering, 'real')
+  assert.ok($('Views').contains(window.document.activeElement))
+  assert.equal(slow.hidden, false)
+})
