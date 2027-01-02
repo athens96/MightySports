@@ -217,11 +217,42 @@ function basketball(rows, time, move, still, demo) {
   return { press: demo ? dribblePress(time, still) : 0.5 }
 }
 
+// CourtHistory emits in observation order, even when contact times differ.
+function lastKnown(events, time) {
+  let lo = 0
+  let hi = events.length
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2)
+    if (events[mid].known <= time) lo = mid + 1
+    else hi = mid
+  }
+  return lo - 1
+}
+
+function rejectedContact(events, last, candidate) {
+  const interval = 0.31 + 1e-9 // Tennis.step contact interval plus timestamp rounding.
+  for (let i = last; i >= 0; i--) {
+    const e = events[i]
+    // A rejection may outlive its pose, but cannot be known before contact.
+    if (e.known < candidate.t - interval) break
+    if (
+      e.verdict === 'reject' &&
+      e.scene === candidate.scene &&
+      e.id === candidate.id &&
+      (e.kind === 'serve' || e.kind === 'stroke') &&
+      Math.abs(e.t - candidate.t) <= interval
+    )
+      return true
+  }
+  return false
+}
+
 function tennis(rows, events, time, still) {
   const { f, p } = rows[0]
   // A nearby ball, a bounce, or an unattributed swing score cannot identify
   // a hitter in doubles. Wait for the analysis to name the player.
-  for (let i = events.length - 1; i >= 0; i--) {
+  const last = lastKnown(events, time)
+  for (let i = last; i >= 0; i--) {
     const e = events[i]
     if (!Number.isFinite(e.known) || e.known > time) continue
     if (time - e.known > 0.39) break
@@ -234,6 +265,8 @@ function tennis(rows, events, time, still) {
       !['serve', 'stroke'].includes(e.kind)
     )
       continue
+    const automatic = !e.manual && e.verdict !== 'keep'
+    if (automatic && rejectedContact(events, last, e)) continue
     const phase = (time - e.known) / 0.39
     if (rows.some(({ f }) => f.t >= e.t && f.untouched)) return {}
     const at = rows.find((row) => row.f.t === e.t)
@@ -242,7 +275,7 @@ function tennis(rows, events, time, still) {
     const volley = !serve && Math.abs(at.p.x - 11.885) < 4
     const key = serve ? 'tennis' : volley ? 'te_volley' : 'te_return'
     // A candidate settles into a ready stance without performing the strike.
-    if (!e.manual && e.verdict !== 'keep') {
+    if (automatic) {
       if (still) return {}
       const ready = Math.sin(Math.PI * phase)
       return { swing: 0.1 * ready, ready: true, motion: motion(key, -0.35, 0.32 * ready) }

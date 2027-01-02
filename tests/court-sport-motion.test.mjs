@@ -56,6 +56,29 @@ test('MS-113 · 훈련 타점과 실제 기록의 확인 지연을 같은 재생
   assert.deepEqual(action({ ...davis, events: [{ ...stroke, verdict: 'reject' }] }, 7.15, 'P04'), {})
 })
 
+test('MS-121 · 제외가 알려진 뒤에만 같은 타점의 자동 준비를 숨기고 역탐색하면 복원한다', () => {
+  const frames = Array.from({ length: 11 }, (_, i) => frame(i / 10, [person('A1', 4, 5)]))
+  const h = chronicle(record(frames, 'tennis', { source: 'file' }))
+  const candidate = { kind: 'stroke', id: 'A1', scene: 1, t: 0.5, known: 0.6, verdict: 'pending' }
+  const reject = { ...candidate, t: 0.3, known: 0.3, verdict: 'reject' }
+  const pose = (events, t = 0.85) => action({ ...h, events }, t, 'A1')
+  const ready = pose([candidate])
+  assert.ok(ready.ready && ready.motion)
+  assert.deepEqual(pose([reject, candidate]), {})
+  assert.deepEqual(pose([{ ...reject, t: 0.19, known: 0.19 }, candidate]), {})
+  assert.deepEqual(pose([candidate, { ...reject, t: 0.5, known: 0.6 }]), {})
+  const delayed = [candidate, { ...reject, t: 0.7, known: 0.8 }]
+  assert.deepEqual(pose(delayed, 0.8), {})
+  assert.deepEqual(pose(delayed, 0.799), pose([candidate], 0.799))
+  for (const change of [{ id: 'B1' }, { scene: 2 }, { t: 0.18 }, { kind: 'bounce' }])
+    assert.deepEqual(pose([{ ...reject, ...change }, candidate]), ready)
+  for (const change of [{ manual: true }, { verdict: 'keep' }]) {
+    const hit = { ...candidate, ...change }
+    assert.equal(pose([reject, hit]).strike, 1)
+    assert.deepEqual(pose([reject, hit, { ...candidate, kind: 'serve', known: 0.7 }]), pose([hit]))
+  }
+})
+
 function layup() {
   const p = person('A1', 25, 7)
   const rows = [
