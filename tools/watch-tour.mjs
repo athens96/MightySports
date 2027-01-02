@@ -1,4 +1,5 @@
 /** One local file. Only explicitly bundled, credited examples are included. */
+import { motionCredits } from '../web/sport-credits.mjs'
 import { createHash } from 'node:crypto'
 import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
@@ -232,6 +233,7 @@ ${await readFile(new URL('./watch-tour.css',import.meta.url),'utf8')}</style></h
 <div id="tourView"></div>
 <div id="tourAbout">
   <p>관측한 위치와 자막을 바탕으로 풀이한 장면입니다. 선수 번호와 경기장 위치는 추정일 수 있습니다. 영상 분석과 실시간 관전은 Mighty Sports 로컬 앱에서 이용할 수 있습니다.</p>
+  ${motionCredits}
   ${sources}
   ${attribution}
   <p><a href="https://github.com/SkillCorner/opendata-basketball/tree/4bbed2e35e8fdd2cf083e8c8b280b3e5381a2c66">SkillCorner</a> · ACB 114086의 일부 추적 좌표입니다. 번호는 장면 안에서만 쓰며 작전은 앱에서 판독합니다.</p>

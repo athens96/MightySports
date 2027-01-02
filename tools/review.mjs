@@ -1,5 +1,6 @@
 /** Single-file offline simulator. Only the three explicitly bundled sample clips
  * can be embedded. User recordings are chosen locally at playback. */
+import { motionCredits } from '../web/sport-credits.mjs'
 import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
 import { readFile, writeFile, mkdir, stat } from 'node:fs/promises'
@@ -130,7 +131,7 @@ export async function review({ examples = false, files = [], practice }) {
 <div class="topline"><div><span>MIGHTY SPORTS · REPLAY</span><h1>경기 복기</h1></div><div id="picks" role="group" aria-label="경기 선택"></div></div>
 <div id="body"></div>
 <details id="outcome"><summary>기록 요약 보기</summary><p id="report"></p></details>
-<p id="source"></p>${examples ? await credits() : ''}
+<p id="source"></p>${motionCredits}${examples ? await credits() : ''}
 </div>
 <script type="application/json" id="games">${safe(games)}</script>
 ${media.join('\n')}

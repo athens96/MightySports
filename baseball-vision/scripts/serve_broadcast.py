@@ -22,6 +22,7 @@ import speech_assets
 
 for prefix in ("/sports-vision/web/", "/web/"):
     for name in (
+        "sport-motion.mjs", "sport-credits.mjs", "sport-soccer.mjs", "sport-baseball.mjs", "sport-basketball.mjs", "sport-tennis.mjs",
         "watch.mjs", "watch-choice.mjs", "watch-repeat.mjs", "watch-map.mjs", "watch-mini.mjs", "watch-lines.mjs", "watch-plays.mjs", "watch-layout.mjs", "watch-motion.mjs",
         "watch-notes.mjs", "watch-response.mjs", "watch-capture.mjs", "watch-voice.mjs", "voice-track.mjs", "voice-input.mjs", "voice-pcm.mjs", "watch.css",
     ):

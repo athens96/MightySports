@@ -1,3 +1,4 @@
+import { motionCredits } from './sport-credits.mjs'
 import { confirmedResult, resultNote } from './court-result.mjs'
 import { matchReport } from './court-report.mjs'
 import { courtDesk } from './court-desk.mjs'
@@ -1588,5 +1589,6 @@ if (typeof window !== 'undefined' && window.document?.getElementById('theatre'))
     direct.scene = findScene(sport, query.get('scene'))?.id
     if (query.get('t') && Number.isFinite(+query.get('t'))) direct.t = +query.get('t')
   }
+  document.querySelector('main')?.insertAdjacentHTML('beforeend', motionCredits)
   window.courtDesk = mountCourt(document, { ...direct, ...cfg, sport })
 }

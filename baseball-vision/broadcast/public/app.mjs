@@ -1,3 +1,4 @@
+import { motionCredits } from '../../../web/sport-credits.mjs'
 import {
   broadcastArea,
   sourceRect,
@@ -38,6 +39,7 @@ import { createKboFinder } from './kbo-finder.mjs'
 import { layoutType, placeBoxes, saveLayout } from './screen-layout.mjs'
 import { compatible, nameReview } from './name-review.mjs'
 
+document.querySelector('main')?.insertAdjacentHTML('beforeend', motionCredits)
 const get = (id) => document.getElementById(id)
 const video = get('video')
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h })

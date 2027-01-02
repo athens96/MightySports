@@ -1,4 +1,5 @@
 /** Build an offline reading of the regular spectator feed, using only observed plays. */
+import { motionCredits } from '../web/sport-credits.mjs'
 import { createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -218,6 +219,7 @@ export async function renderBook(book) {
   const js = bundle.outputFiles[0].text
   const safe = JSON.stringify(book).replaceAll('<', '\\u003c').replaceAll('&', '\\u0026')
   return html
+    .replace('</footer>', () => motionCredits + '</footer>')
     .replace('STYLE_HASH', digest(css).digest('base64'))
     .replace('CODE_HASH', digest(js).digest('base64'))
     .replace('/*STYLE*/', () => css)

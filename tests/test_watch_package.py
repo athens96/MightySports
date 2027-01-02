@@ -37,6 +37,8 @@ def test_watch_in_portable_folder(tmp_path):
     dest = tmp_path / "watch.zip"
     package.build(dest)
     expected = WATCH_MODULES | {
+        "web/sport-motion.mjs", "web/sport-credits.mjs", "tools/convert_sport_motion.py",
+        "web/sport-soccer.mjs", "web/sport-baseball.mjs", "web/sport-basketball.mjs", "web/sport-tennis.mjs",
         "tools/watch-book.mjs", "tools/watch-book-ui.mjs", "tools/watch-book.css", "tools/watch-book.html", "tools/watch-audit.mjs",
         "speech_assets.py", "tools/voice_example.py", "web/watch-voice.mjs", "web/voice-track.mjs",
         "web/voice-input.mjs", "web/voice-worker.mjs", "web/voice-tap.mjs", "web/voice-engine.mjs", "web/voice-pcm.mjs",

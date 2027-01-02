@@ -1,8 +1,10 @@
+import { motionCredits } from './sport-credits.mjs'
 import { sports, rows, clock, library, inspectFile, replayData } from './library.mjs'
 import { parseRoute, workspaces } from './desks.mjs'
 import { moments } from './moments.mjs'
 import { watchBlock } from './ready.mjs'
 
+document.querySelector('#home')?.insertAdjacentHTML('beforeend', motionCredits)
 const $ = (id) => document.getElementById(id)
 const el = (tag, cls = '', text) => {
   const n = document.createElement(tag)

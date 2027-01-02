@@ -550,3 +550,13 @@ def test_court_catalog_has_external_detectors_without_model_paths(request_local)
     assert data["engines"]["tennis"]["engine"] == "tennis"
     assert ".onnx" not in json.dumps(data["engines"])
     assert request_local("/studio/court-geometry.json")[0] == 200
+
+
+def test_sport_motion_assets(request_local):
+    for prefix in ("/web/", "/sports-vision/web/", "/studio/"):
+        for module in ("motion", "credits", "soccer", "baseball", "basketball", "tennis"):
+            name = f"sport-{module}.mjs"
+            status, headers, body = request_local(prefix + name)
+            assert status == 200
+            assert body == (studio.WEB / name).read_bytes()
+            assert b"Content-Type: text/javascript; charset=utf-8" in headers

@@ -1,3 +1,4 @@
+import { motionCredits } from '../../web/sport-credits.mjs'
 import { finishReader } from './finish.mjs'
 import { pictureClock } from '../../web/watch-motion.mjs'
 import { createWatch } from '../../web/watch.mjs'
@@ -66,6 +67,7 @@ import { lineupText, parseLineup, kickRoster, usesKickRoster, lineupName } from 
 import { calibration, fieldTools } from './landmarks.mjs'
 import { clipPlan, reelRequest } from './clips.mjs'
 
+document.querySelector('main')?.insertAdjacentHTML('beforeend', motionCredits)
 const $ = (id) => document.getElementById(id)
 const on = (id, fn) => $(id).addEventListener('click', fn)
 const icon = (id) => `<svg aria-hidden="true"><use href="#i-${id}"/></svg>`
