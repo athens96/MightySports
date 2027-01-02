@@ -1290,6 +1290,39 @@ export function observedBall(view, sample) {
   return { ...view, frame: { ...view.frame, ball: null }, track: [], sight: undefined, rimCue: undefined }
 }
 
+// A singles detector can fill a vacant slot with a spectator near the net.
+// Walk back from the raw sample so seeking and smoothing cannot turn a
+// later return into evidence. Never transfer the missing player's identity.
+function sidelineSubstitute(frames, index, player) {
+  if (!['A', 'B'].includes(player.side) || player.corrected) return false
+  const [length, width] = courtShapes.tennis.size
+  let candidate, first
+  let nextTime = frames[index].t
+  for (let k = index; k >= 0; k--) {
+    const row = frames[k]
+    const dt = nextTime - row.t
+    if (row.reason !== 'auto-tennis' || dt > 0.16 ||
+        (k < index && !connected(row, frames[k + 1]))) break
+    const peers = row.players.filter(p => p.side === player.side)
+    if (!peers.length) continue
+    if (peers.length !== 1) break
+    const p = peers[0]
+    if (!located(p) || !onScreen(p) || p.corrected || p.estimated || p.unstable) break
+    if (p.id !== player.id) {
+      // Require a direct, implausible jump from a measured court position.
+      return !!first && p.y >= 0 && p.y <= width && dist(p, first) > 4 + 11 * dt
+    }
+    // Outside the doubles sideline, well away from baseline defenders.
+    if (Math.abs(p.x - length / 2) > length / 5 || (p.y > -1 && p.y < width + 1)) break
+    candidate ??= p
+    // Allow projection jitter, but keep genuine lateral runs and contacts.
+    if (row.contact?.id === p.id || dist(p, candidate) > 1.2) break
+    first = p
+    nextTime = row.t
+  }
+  return false
+}
+
 export function renderCourt(canvas, history, t, options = {}) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
@@ -1308,9 +1341,9 @@ export function renderCourt(canvas, history, t, options = {}) {
       view = { ...view, frame: empty, track: [], sight: undefined, rimCue: undefined }
     view = observedBall(view, history.frames[view.index])
   }
-  const { event, index, frame: f, decision } = view
-  if (f.status === 'unmapped') {
-    const c=imageChart(sport,w,h,f,options)
+  const { event, index, frame: original, decision } = view
+  if (original.status === 'unmapped') {
+    const c=imageChart(sport,w,h,original,options)
     screenPositions(ctx,c,view,history,options)
     return {...view,chart:c}
   }
@@ -1318,13 +1351,20 @@ export function renderCourt(canvas, history, t, options = {}) {
   const spatial = ['tilt', 'follow', 'real'].includes(options.camera)
   // An invalid raw height can collapse the entire canvas scale before
   // the ball is drawn. Strip it only from the 3D display input.
-  const ball = f.ball
+  const ball = original.ball
   const invalidHeight =
     spatial && sport === 'basketball' && history.record.source === 'coordinates' &&
     ball?.source === 'coordinates' && !ball.aerial && ball.z != null &&
     basketballCoordinateHeight(ball) === undefined
-  const visual = invalidHeight ? { ...view, frame: { ...f, ball: { ...ball, z: undefined } } } : view
+  const visual = invalidHeight ? { ...view, frame: { ...original, ball: { ...ball, z: undefined } } } : view
   const c = spatial ? perspective(sport, w, h, visual, options) : chart(sport, w, h)
+  if (spatial && sport === 'tennis' && cfg.match === 'singles' &&
+      ['file', 'screen'].includes(history.record.source) && !decision && !options.design && !options.place &&
+      original.status === 'play' && observed.reason === 'auto-tennis' && observed.t <= view.time) {
+    const players = original.players.filter(p => !sidelineSubstitute(history.frames, index, p))
+    if (players.length !== original.players.length) view = { ...view, frame: { ...original, players } }
+  }
+  const f = view.frame
   const watching = spatial && c.playback &&
     options.compare === undefined && !options.design && !options.place && !decision && f.status === 'play'
   const measuredTennis = sport === 'tennis' && history.record.source !== 'demo' &&
