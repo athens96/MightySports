@@ -1166,6 +1166,25 @@ export function miniField(frame) {
     p.joints?.slice(15, 17).some(q => q?.c >= 0.3 && q.y >= p.y + 0.65 * p.h))
 }
 
+// A close-up hand can look like a prone player. Only hide a complete
+// pose with wrist evidence alone, and keep miniField unchanged for intake.
+function loneHand(frame) {
+  if (frame.view !== 'field' || frame.people.length !== 1 || frame.ball?.length ||
+      frame.camera?.diamond || !(frame.surface < 0.3)) return false
+  const [p] = frame.people
+  if (p.role !== 'player' || p.runId != null || p.slide || p.dive || p.diamond ||
+      !(p.score < 0.4 && p.h > 0 && p.w > 2 * p.h)) return false
+  const joints = p.joints
+  if (joints?.length !== 17) return false
+  for (const joint of joints) if (!Number.isFinite(joint?.c)) return false
+  return Math.max(joints[9].c, joints[10].c) >= 0.4 &&
+    joints.every(({ c }, i) => {
+      if (i === 9 || i === 10) return true
+      if (i <= 6 || i === 11 || i === 12) return c < 0.05
+      return c < 0.3
+    })
+}
+
 // A runner joining a field shot changes the classifier label without
 // changing cameras. Keep only the normal delayed output, never blend
 // across labels in the recovery buffer.
@@ -1196,7 +1215,7 @@ export function watchPlayers() {
     interrupted = missing = undefined
   }
   function observe(frame, smooth = true) {
-    if (!miniField(frame)) return reset()
+    if (!miniField(frame) || loneHand(frame)) return reset()
     if (start === Infinity) start = frame.ms
     if (!smooth) return
     const prior = buffer.frames.at(-1)

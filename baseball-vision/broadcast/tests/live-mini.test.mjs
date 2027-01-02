@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { LiveScene, watchPlayers, watchReference } from '../public/park-scene.mjs'
+import { LiveScene, miniField, watchPlayers, watchReference } from '../public/park-scene.mjs'
 
 const plate = (ms, patch = {}) => ({
   ms, field: true, view: 'plate', poseSample: true, camera: { start: 0 },
@@ -129,5 +129,47 @@ test('BS018 같은 카메라의 필드에서 주루가 확인돼도 지연 화�
     mini.observe(row)
     const original = field(4833)
     assert.equal(mini.at(4833, original), keep ? original : null)
+  }
+})
+
+function handCandidate() {
+  const joints = Array.from({ length: 17 }, () => ({ c: 0.01 }))
+  joints[9].c = 0.45
+  joints[14].c = 0.25
+  return { id: 1, role: 'player', x: 100, y: 50, w: 230, h: 100, score: 0.37, joints }
+}
+
+test('손목만 뚜렷한 가로로 긴 단독 검출은 입력 처리에 남기고 관전에서만 숨긴다', () => {
+  for (const smooth of [true, false]) {
+    const mini = watchPlayers()
+    const frame = plate(100, { view: 'field', surface: 0.25, people: [handCandidate()] })
+    const copy = structuredClone(frame)
+    assert.equal(miniField(frame), true)
+    mini.observe(frame, smooth)
+    assert.equal(mini.at(100, frame), null)
+    assert.deepEqual(frame, copy)
+  }
+})
+
+test('공·경기장·주루 근거가 있거나 몸이 보이거나 관절 정보가 부족하면 관전을 유지한다', () => {
+  const player = handCandidate()
+  const diamond = [300, 400, 200, -100, -200, -100, 150]
+  const patches = [
+    { ball: [{ ms: 100 }] }, { camera: { start: 0, diamond } }, { surface: 0.65 },
+    { view: 'running' }, { people: [player, { ...player, id: 2 }] },
+    ...[{ runId: 0 }, { slide: 'headSlide' }, { role: 'moving' }, { diamond },
+      { score: 0.8 }, { w: 24, h: 50 }, { joints: undefined }, { joints: [] },
+      { joints: player.joints.slice(0, 11) }].map(p => ({ people: [{ ...player, ...p }] }))
+  ]
+  for (const i of [0, 5, 6, 11, 12, 15]) {
+    const prone = handCandidate()
+    prone.joints[i].c = 0.6
+    patches.push({ people: [prone] })
+  }
+  for (const patch of patches) {
+    const mini = watchPlayers()
+    const frame = plate(100, { view: 'field', surface: 0.25, people: [player], ...patch })
+    mini.observe(frame)
+    assert.equal(mini.at(100, frame), frame)
   }
 })
