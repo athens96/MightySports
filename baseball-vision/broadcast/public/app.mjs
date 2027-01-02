@@ -629,9 +629,9 @@ const watch = createWatch({
     const time = replay && !reviewing ? video.currentTime : t
     // A seek can move the video clock before the next commentary sample.
     const drawTactics = replay && !reviewing && time < cue.t ? undefined : view.drawTactics
-    const blocked = document.hidden || manual || (paused && stream) ||
+    const blocked = document.hidden || manual || video.seeking || (paused && stream) ||
       (reviewing && (running || time > video.currentTime)) ||
-      (replay ? video.seeking || video.ended : cue.wait === '반복 화면 의심')
+      (replay ? video.ended : cue.wait === '반복 화면 의심')
     replayMiniTime = replay && !blocked ? time : null
     if (running) {
       const frame = blocked ? null : watchRead?.frame(time, smooth, watchFrame ?? null)

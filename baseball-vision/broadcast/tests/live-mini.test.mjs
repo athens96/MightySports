@@ -1,0 +1,82 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { LiveScene, watchPlayers, watchReference } from '../public/park-scene.mjs'
+
+const plate = (ms, patch = {}) => ({
+  ms, field: true, view: 'plate', poseSample: true, camera: { start: 0 },
+  people: [{ id: 16, role: 'pitcher', x: 337, y: 220, w: 70, h: 178 }],
+  ball: [], events: [], ...patch
+})
+const miss = ms => plate(ms, { people: [], view: 'field' })
+
+test('BS018 타석에서 100ms 자세 한 번 누락 후 같은 투수만 연결하고 공과 판정을 만들지 않는다', () => {
+  const mini = watchPlayers()
+  const live = new LiveScene({ smooth: true })
+  const rows = [plate(0), plate(100), miss(200), plate(240, { view: 'field', people: [], poseSample: false }),
+    plate(300), plate(400), plate(500)]
+  const copy = structuredClone(rows)
+  for (const row of rows) {
+    mini.observe(row)
+    const scene = live.update(row)
+    if (row.ms === 240) assert.equal(mini.at(200, scene), null)
+    if (row.ms === 500) {
+      assert.equal(scene.people.length, 0)
+      const recovered = mini.at(200, scene)
+      assert.deepEqual(recovered.people.map(p => [p.id, p.role]), [[16, 'pitcher']])
+      assert.deepEqual(recovered.ball, [])
+      assert.equal(recovered.ms, 200)
+      assert.equal(watchReference(recovered).key, watchReference(scene).key)
+    }
+  }
+  assert.deepEqual(rows, copy)
+})
+
+test('컷·시간 역행·장시간 누락·미확인 자세 또는 달라진 투수는 연결하지 않는다', () => {
+  for (const row of [
+    plate(300, { camera: { start: 300 } }), plate(180), plate(401),
+    plate(300, { poseSample: false }), plate(300, { field: false }),
+    ...[{ id: 8 }, { role: 'batter' }, { x: 512 }, { h: 52 }, { estimated: true },
+      { corrected: true }, { unstable: true }].map(p => plate(300, { people: [{ ...plate(0).people[0], ...p }] }))
+  ]) {
+    const mini = watchPlayers()
+    for (const f of [plate(100), miss(200), row]) mini.observe(f)
+    assert.equal(mini.at(220)?.people.length ?? 0, 0, JSON.stringify(row))
+  }
+})
+
+test('BS004 잔디 앞 근접 인물과 BS007 인터뷰 역할 추정은 보간 설정과 무관하게 즉시 숨긴다', () => {
+  for (const smooth of [true, false]) {
+    for (const view of ['field', 'playerClose', 'batterClose', 'pitcherClose', 'other', 'blocked']) {
+      const mini = watchPlayers()
+      const original = plate(300)
+      mini.observe(plate(0), smooth)
+      assert.equal(mini.at(300, original), original)
+      mini.observe(plate(600, { view, people: [{ role: 'player', h: 356 }] }), smooth)
+      assert.equal(mini.at(300, original), null)
+      mini.observe(plate(700), smooth)
+      assert.equal(mini.at(400, original), null)
+      assert.equal(mini.at(700, original), original)
+    }
+  }
+})
+
+test('관전 종료나 정지 뒤에는 이전 타석 관측을 재사용하지 않는다', () => {
+  const mini = watchPlayers()
+  for (const row of [plate(100), miss(200), plate(300)]) mini.observe(row)
+  assert.equal(mini.at(200).people.length, 1)
+  mini.reset()
+  mini.observe(plate(310))
+  assert.equal(mini.at(200, plate(200)), null)
+})
+
+test('빈 검출에서 중복 식별자와 앞뒤의 공은 복사하지 않는다', () => {
+  const mini = watchPlayers()
+  const first = plate(100)
+  const last = plate(300)
+  last.people.push({ ...last.people[0] })
+  for (const row of [first, miss(200), last]) mini.observe(row)
+  assert.equal(mini.at(200, plate(200)), null)
+  mini.reset()
+  for (const row of [first, miss(200), plate(300)]) mini.observe(row)
+  assert.deepEqual(mini.at(200, { ball: [{ ms: 190 }], people: [] }).ball, [])
+})

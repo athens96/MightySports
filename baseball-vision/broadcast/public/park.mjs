@@ -367,7 +367,7 @@ export function createLivePark(parkAt, media = {}) {
     park.render(scene)
     if (delayed) {
       media.liveFrame?.(scene)
-      media.miniFrame?.(live.smooth ? mini.at(scene.ms, scene) : scene)
+      media.miniFrame?.(watching() ? mini.at(scene.ms, scene) : null)
     }
     if (!delayed) book.paint(scene.ms, !sample)
     const note = scene.smooth
@@ -464,8 +464,8 @@ export function createLivePark(parkAt, media = {}) {
       ? { ...scene, people: scene.people.filter((p) => !p.fading), ball: scene.ball.filter((p) => !p.estimated) }
       : scene
     book.observe(evidence, blocked)
-    if (mini && live.smooth) {
-      if (watching()) mini.observe(result)
+    if (mini) {
+      if (watching()) mini.observe(result, live.smooth)
       else mini.reset()
     }
     if (blocked) {
@@ -520,8 +520,9 @@ export function createLivePark(parkAt, media = {}) {
         const still = live.at(frame.ms, false)
         show(still, '일시정지', true)
         media.liveFrame?.(still)
-        media.miniFrame?.(still)
+        media.miniFrame?.(watching() ? mini.at(still.ms, still) : null)
       } else state.textContent = '일시정지'
+      mini?.reset()
     }
   }
 }

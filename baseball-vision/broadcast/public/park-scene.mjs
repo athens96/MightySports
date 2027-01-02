@@ -1080,43 +1080,77 @@ export class LiveScene {
   }
 }
 
+// Turf behind an interview and a close-up role guess do not establish
+// play. On the 960 × 540 detector image require field geometry or an
+// identified play when an anonymous foreground figure fills over half.
+function miniField(frame) {
+  if (!['plate', 'mound', 'field', 'running'].includes(frame.view) || frame.field === false) return false
+  if (!frame.field && frame.view !== 'running') return false
+  if (frame.view !== 'field' || frame.camera?.diamond || frame.ball.length) return true
+  return !frame.people.some(p => p.h > 270) || frame.people.some(p => p.runId != null)
+}
+
 // The ledger drops its window after 250 ms. A 4 Hz feed can cross that
 // boundary on every other packet. Keep a separate, player-only window for
 // the spectator, at the same delayed time as the main park.
 export function watchPlayers() {
   const buffer = new LiveScene({ smooth: true })
-  let start, interrupted
+  let start = Infinity, interrupted, missing
   function reset() {
     buffer.reset()
-    start = interrupted = undefined
+    start = Infinity
+    interrupted = missing = undefined
   }
-  function observe(frame) {
-    if (frame.view === 'blocked' || frame.view === 'other') return reset()
+  function observe(frame, smooth = true) {
+    if (!miniField(frame)) return reset()
+    if (start === Infinity) start = frame.ms
+    if (!smooth) return
     const prior = buffer.frames.at(-1)
     const gap = frame.ms - prior?.ms
+    // With no poses the classifier falls back to a generic field view.
+    // Skip only this empty packet. A return must still pass the usual
+    // two-sided identity check inside the original display delay.
+    if (prior?.view === 'plate' && frame.view === 'field' && !frame.people.length &&
+        frame.field && !frame.ball.length && (frame.poseSample || missing != null) &&
+        Number.isFinite(frame.camera?.start) && frame.camera.start === prior.camera.start &&
+        gap > 0 && gap < displayDelay && (missing == null || frame.ms > missing.last)) {
+      missing = { start: missing?.start ?? frame.ms, last: frame.ms }
+      return
+    }
+    const pose = missing && buffer.frames.findLast(f => f.poseSample)
+    const lostPose = missing && (!pose || !frame.poseSample || frame.ms <= missing.last ||
+      frame.ms - pose.ms > displayDelay)
     if (prior && (prior.camera?.start !== frame.camera?.start || prior.view !== frame.view ||
-        !(gap > 0 && gap <= displayDelay) || (gap > 250 && !Number.isFinite(frame.camera?.start)))) {
+        !(gap > 0 && gap <= displayDelay) || (gap > 250 && !Number.isFinite(frame.camera?.start)) || lostPose)) {
       reset()
       start = frame.ms
     } else if (gap > 250) interrupted = frame.ms
-    const row = { ms: frame.ms, view: frame.view, camera: frame.camera, people: frame.people, ball: [] }
+    const row = { ms: frame.ms, view: frame.view, camera: frame.camera, people: frame.people,
+      poseSample: frame.poseSample, ball: [] }
+    if (missing) row.beforeMiss = { people: pose.people, start: missing.start }
+    missing = undefined
     buffer.references.update(row, bodySample, fieldPoint)
     buffer.append(row)
     while (buffer.frames.length > 64 || frame.ms - buffer.frames[0].ms > 2 * displayDelay) buffer.frames.shift()
   }
   function at(ms, original) {
-    if (start != null && ms < start) return null
-    if (interrupted == null) return original
-    if (ms >= interrupted && !original?.people.some(p => p.layout === 'relative')) return original
-    const left = buffer.frames.findLast(f => f.ms <= ms)
+    if (ms < start || (missing && ms >= missing.start)) return null
     const right = buffer.frames.find(f => f.ms > ms)
-    if (!left || !right) return original
+    if (!right) return original
+    const missed = right.beforeMiss && ms >= right.beforeMiss.start
+    if (!missed) {
+      if (interrupted == null) return original
+      if (ms >= interrupted && !original?.people.some(p => p.layout === 'relative')) return original
+    }
+    const left = buffer.frames.findLast(f => f.ms <= ms)
+    if (!left) return original
     // Require matching, unique detections bracketing this instant. No
     // fading, missing identities or new ball flights in this fallback.
     const stable = p => {
       if (p.id == null || p.estimated) return false
       const matches = f => f.people.filter(q => q.id === p.id)
-      const a = matches(left), b = matches(right)
+      if (missed && !['pitcher', 'catcher', 'batter'].includes(p.role)) return false
+      const a = matches(missed ? right.beforeMiss : left), b = matches(right)
       if (a.length !== 1 || b.length !== 1 || a[0].role !== b[0].role) return false
       const [u] = a, [v] = b
       if (u.unstable || v.unstable || u.corrected || v.corrected || u.estimated || v.estimated ||
@@ -1126,10 +1160,22 @@ export function watchPlayers() {
       if (!!first.diamond !== !!last.diamond) return false
       const dx = last.x - first.x - (last.pan[0] - first.pan[0])
       const dy = last.y - first.y - (last.pan[1] - first.pan[1])
-      return Math.hypot(dx, dy) <= Math.max(44, 1.6 * Math.min(u.h, v.h))
+      const height = Math.min(u.h, v.h)
+      if (missed)
+        return p.role === u.role && Math.max(u.h, v.h) <= 1.5 * height && Math.hypot(dx, dy) <= 0.6 * height
+      return Math.hypot(dx, dy) <= Math.max(44, 1.6 * height)
     }
     const frame = buffer.at(ms)
     const people = frame.people.filter(stable)
+    if (missed) {
+      if (!people.length) return null
+      // The empty field packet has no batter side, but its source key
+      // still belongs to the same camera. Avoid restarting the 3D lens.
+      const scene = { ...frame, people, ball: [] }
+      const source = watchReference(original) ?? watchReference(frame)
+      watchReferences.set(scene, { key: source.key, side: watchReference(frame)?.side })
+      return scene
+    }
     if (!people.length) return original
     if (ms < interrupted)
       return referenceFrame({ ...frame, people, ball: original?.ball ?? [] }, buffer.references, watchReference(frame)?.side)
