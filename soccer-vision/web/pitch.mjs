@@ -959,6 +959,7 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     actors &&
     playerMotions(r, ed, t, actors.bodies, {
       anchors: opts.replayAnchors,
+      pose: opts.pose,
       checking: opts.checking,
       suppressActions: opts.suppressActions || opts.reduced
     })
@@ -989,7 +990,9 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
       const pose = opts.pose === false ? null : frame.joints?.find((q) => q[0] === idx)
       const actor = actors?.bodies.get(idx)
       const skeleton = rigs?.get(idx)
-      const model = skeleton ? { ...actor, skeleton, pose: opts.pose === false ? null : actor.pose } : body
+      const model = skeleton
+        ? { ...actor, skeleton, pose: opts.pose === false ? null : (skeleton.pose ?? actor.pose) }
+        : body
       const rig = opts.real
         ? footballer(ctx, project, p, color, ring, model, location)
         : playerRig(ctx, project, p, pose, color, ring, model, opts.pose !== false)

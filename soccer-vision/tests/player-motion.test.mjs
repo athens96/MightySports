@@ -173,3 +173,96 @@ test('60Hz 복기에서 접촉 전후 발목은 같은 동작을 따라 움직�
     previous = ankle
   }
 })
+
+test('2.9초에는 직전과 같은 오른발 관측만 회복하고 공의 다음 경로나 킥 판정을 쓰지 않는다', () => {
+  const r = read('kick'),
+    ed = empty(),
+    t = 2.9
+  const { bodies } = fieldMotion(r, ed, t),
+    body = bodies.get(2),
+    before = structuredClone(body)
+  const rig = playerMotions(r, ed, t, bodies).get(2)
+  assert.equal(rig.strike, null)
+  assert.ok(rig.pose[11][2] > 0.9)
+  assert.ok(rig.pose[11][2] > body.pose[11][2])
+  assert.deepEqual(rig.pose.slice(0, 11), body.pose.slice(0, 11))
+  assert.deepEqual(body, before)
+  assert.equal(rigs(r, 2.8).get(2).pose, undefined)
+  assert.equal(rigs(r, 3).get(2).pose, undefined)
+  assert.ok(rigs(r, 2.98).get(2).pose[11][2] < rig.pose[11][2])
+  assert.equal(rigs(r, 3.1).get(2).strike.key, 'torschuss')
+  const prefix = { ...r, complete: false, events: [], frames: r.frames.slice(0, 30) }
+  const same = playerMotions(prefix, ed, t, bodies).get(2)
+  assert.deepEqual(same.pose, rig.pose)
+  assert.deepEqual(at(same, 13), at(rig, 13))
+  const measured = fieldMotion(prefix, ed, t)
+  assert.ok(measured.bodies.get(2).pose[11][2] > 0.9)
+  assert.equal(playerMotions(prefix, ed, t, measured.bodies).get(2).pose, undefined)
+  const noTouch = read('kick')
+  delete noTouch.frames[29].contact
+  const normal = rigs(noTouch, t).get(2)
+  assert.deepEqual(at(normal, 12), at(rig, 12))
+  assert.notDeepEqual(at(normal, 13), at(rig, 13))
+  assert.equal(rigs(r, t, review).get(2).pose, undefined)
+})
+
+test('접촉 보완과 드리블은 보정·누락·경합·관전 보류를 건너뛰고 실제 이동은 유지한다', () => {
+  const r = read('kick')
+  for (const options of [{ suppressActions: true }, { checking: true }])
+    assert.equal(rigs(r, 2.9, options).get(2).pose, undefined)
+  for (const change of [
+    (f) => (f.contact.weight = 0.2),
+    (f) => (f.owner = 4),
+    (f) => (f.contact.foot = 'L'),
+    (f) => (f.contact.state = 'duel'),
+    (f) => (f.ballReviewed = true),
+    (f) => (f.b = []),
+    (f) => (f.b[3] = 'manual'),
+    (f) => (f.b[3] = 'flow'),
+    (f) => f.scene++
+  ]) {
+    const record = read('kick')
+    change(record.frames[28])
+    assert.equal(rigs(record, 2.9).get(2)?.pose, undefined)
+  }
+  const d = read('demo'),
+    t = 8.6
+  const hand = (r, options, ed) => at(rigs(r, t, options, ed).get(2), 4)
+  const run = hand(d, { suppressActions: true })
+  assert.notDeepEqual(hand(d), run)
+  assert.deepEqual(hand(d, { checking: true }), run)
+  const f = d.frames.findLast((q) => q.t <= t)
+  assert.deepEqual(hand(d, {}, { ...empty(), balls: { [f.t]: [] } }), run)
+  for (const patch of [
+    { b: [] },
+    { b: f.b.with(3, 'flow') },
+    { b: f.b.with(3, 'manual') },
+    { ballReviewed: true },
+    { contact: { state: 'duel' } },
+    { owner: null },
+    { owner: 3 }
+  ]) {
+    const record = read('demo')
+    Object.assign(
+      record.frames.find((q) => q.t === f.t),
+      patch
+    )
+    assert.deepEqual(hand(record), run)
+  }
+})
+
+test('프리킥 일반 재생에서 2.9초 발목 보완은 3D에만 보이며 동작 줄이기에서는 생략한다', () => {
+  const r = read('kick'),
+    ed = empty(),
+    noTouch = read('kick')
+  delete noTouch.frames[29].contact
+  for (const mode of ['tilt', 'real', 'flat']) {
+    const paint = (record, reduced = false) => {
+      const canvas = createCanvas(684, 444)
+      assert.ok(watchPitch(canvas, record, ed, mode, { t: 2.9, playing: true, smooth: true, reduced }))
+      return canvas.toBuffer('image/png')
+    }
+    assert.equal(paint(r).equals(paint(noTouch)), mode === 'flat', mode)
+    assert.ok(paint(r, true).equals(paint(noTouch, true)))
+  }
+})

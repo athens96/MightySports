@@ -679,23 +679,108 @@ const bones = ['Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot', 'ToeBase'].flat
   joint['Right' + name] * 3
 ])
 
+const measuredBall = (f, ed) =>
+  pitchBall(f) && !['flow', 'manual'].includes(f.b[3]) && !ed.balls?.[f.t] && !f.ballReviewed
+
+// A contact is not a departure. Recover a sharp ankle observation lost to
+// temporal averaging only when the preceding sample corroborates that foot.
+function observedFoot(r, ed, view, t, body) {
+  const f = view.frame,
+    id = body.point[0]
+  if (view.index === view.l || f.owner !== id || f.contact?.state !== 'touch') return
+  const prev = r.frames[view.index - 1]
+  const now = usableContact(f, ed),
+    prior = usableContact(prev, ed)
+  if (
+    !now ||
+    !prior ||
+    now.prior !== prev.t ||
+    prev.owner !== id ||
+    prior.foot !== now.foot ||
+    !['single', 'touch'].includes(prior.state) ||
+    !['L', 'R'].includes(now.foot) ||
+    ![now, prior].every((c) => c.track === id && c.weight >= 0.75 && c.gap <= 0.14) ||
+    !measuredBall(prev, ed) ||
+    !measuredBall(f, ed)
+  )
+    return
+  const foot = now.foot === 'L' ? 10 : 11
+  const smooth = body.pose?.[foot]
+  if (smooth?.[2] >= 0.9) return
+  const track = view.people.get(id)
+  const index = track.findIndex((q) => q.i === view.index)
+  const row = track[index]
+  const k = 1 + foot * 3
+  if (
+    !row ||
+    row.cut ||
+    track[index - 1]?.i !== view.index - 1 ||
+    !(track[index - 1].joints?.[k + 2] >= 70) ||
+    !(row.joints?.[k + 2] >= 70) ||
+    row.joints[k + 2] / 100 <= (smooth?.[2] ?? 0)
+  )
+    return
+  const { p, joints } = row,
+    h = p[6] - p[4]
+  const dx = (joints[k] - (p[3] + p[5]) / 2) / h,
+    z = (p[6] - joints[k + 1]) / h
+  if (
+    h < 18 ||
+    Math.abs(dx) > 0.86 ||
+    z < -0.1 ||
+    z > 1.15 ||
+    Math.hypot(joints[k] - f.b[0], joints[k + 1] - f.b[1]) > 0.14 * h
+  )
+    return
+  const fade = ease(1 - (t - f.t) / Math.min(0.15, 1 / r.fps))
+  const strength = fade * now.weight * ease((0.9 - (smooth?.[2] ?? 0)) / 0.15)
+  if (!strength) return
+  // Replace a single pose entry. Both painters apply its confidence once.
+  const pose = body.pose?.slice() ?? []
+  const target = [1.85 * dx, Math.max(0.06, 1.85 * z), joints[k + 2] / 100]
+  pose[foot] = target.map((v, i) => lerp(smooth?.[i] ?? (i === 2 ? 0 : v), v, strength))
+  return { pose, foot, strength, angle: Math.atan2(f.b[5] - p[8], f.b[4] - p[7]) }
+}
+
+function dribbleWeight(r, ed, view, t, id) {
+  const track = view.people.get(id)
+  let i = track.findLastIndex((q) => q.i <= view.index)
+  let first, last
+  for (let n = view.index; n >= view.l && i >= 0; n--) {
+    const f = r.frames[n]
+    if (
+      t - f.t > 0.65 ||
+      f.owner !== id ||
+      !measuredBall(f, ed) ||
+      (f.contact && (f.contact.state === 'duel' || f.contact.track !== id || !usableContact(f, ed)))
+    )
+      break
+    // A hidden player can retain the existing rhythm through a brief gap
+    // while ownership and the ball are still observed.
+    if (track[i].i !== n) continue
+    const q = track[i--]
+    if (Math.hypot(f.b[4] - q.x, f.b[5] - q.y) >= 1.8) break
+    last ??= q.t
+    first = q.t
+    if (q.cut) break
+  }
+  return last > first
+    ? ease((last - first) / 0.22) * ease((t - first) / 0.32) * ease((0.42 - (t - last)) / 0.28)
+    : 0
+}
+
 // A measured departure, not a predicted event. In ordinary playback even a
 // completed file must wait for the ball to leave. A confirmed route in slow
 // review also admits the plant and backswing before that departure.
 function departure(r, ed, view, t, anchors) {
   const frames = r.frames
-  for (let i = view.l + 1; i < view.h; i++) {
+  for (let i = view.l + 1; i < (anchors?.length ? view.h : view.index); i++) {
     const f = frames[i],
       before = frames[i - 1],
       next = frames[i + 1]
     const age = t - f.t
     if (age > 0.58 || age < -0.38 || (next.t > t && !anchors)) continue
-    if (
-      ![before, f, next].every(
-        (q) => pitchBall(q) && !['flow', 'manual'].includes(q.b[3]) && !ed.balls?.[q.t] && !q.ballReviewed
-      )
-    )
-      continue
+    if (![before, f, next].every((q) => measuredBall(q, ed) && q.contact?.state !== 'duel')) continue
     const dx = next.b[4] - f.b[4],
       dy = next.b[5] - f.b[5]
     const review = anchors?.some(([x, y], n) => {
@@ -788,9 +873,15 @@ function header(r, ed, view, t) {
 
 // The two renderers have different proportions, but share the anatomical
 // order of the measured pose. On a y-down pitch local left is (sin,-cos).
-export function playerMotions(r, ed, t, bodies, { anchors, checking, suppressActions } = {}) {
+export function playerMotions(r, ed, t, bodies, { anchors, checking, suppressActions, pose = true } = {}) {
   const view = windowAt(r, ed, frameIndex(r.frames, t), 1 / (r.fps || 10))
-  const action = !checking && !suppressActions && (departure(r, ed, view, t, anchors) ?? header(r, ed, view, t))
+  const enabled =
+    !checking &&
+    !suppressActions &&
+    !ed.balls?.[view.frame.t] &&
+    !view.frame.ballReviewed &&
+    view.frame.contact?.state !== 'duel'
+  const action = enabled && (departure(r, ed, view, t, anchors) ?? header(r, ed, view, t))
   const result = new Map()
   for (const [id, body] of bodies) {
     const { point, moving, speed, phase } = body
@@ -803,7 +894,7 @@ export function playerMotions(r, ed, t, bodies, { anchors, checking, suppressAct
     const turn = (target, w) => (angle += w * Math.atan2(Math.sin(target - angle), Math.cos(target - angle)))
     const f = view.frame
     if (keeper) {
-      const ball = !checking && pitchBall(f) && !ed.balls?.[f.t]
+      const ball = !checking && measuredBall(f, ed)
       turn(ball ? Math.atan2(f.b[5] - point[8], f.b[4] - point[7]) : point[7] < 52.5 ? 0 : Math.PI, 1 - moving)
     }
     // These three clips start at right-foot support. Share the integrated
@@ -814,25 +905,11 @@ export function playerMotions(r, ed, t, bodies, { anchors, checking, suppressAct
     const out = gait(run === 1 ? 'la_lauf' : 'la_traben')
     if (run > 0 && run < 1) gait('la_lauf', { out, weight: run })
     if (keeper) sampleMotion('tw_bereit', t, { out, weight: 1 - moving })
-    else if (!checking && !ed.balls?.[f.t] && (f.owner == null || f.owner === id)) {
-      const track = view.people.get(id)
-      let first, last
-      for (let i = track.findLastIndex((q) => q.i <= view.index); i >= 0; i--) {
-        const q = track[i],
-          obs = r.frames[q.i]
-        if (t - q.t > 0.65 || ed.balls?.[q.t] || obs.contact?.state === 'duel') break
-        if (q.owner && pitchBall(obs) && obs.b[3] !== 'flow' && Math.hypot(obs.b[4] - q.x, obs.b[5] - q.y) < 1.8) {
-          last ??= q.t
-          first = q.t
-        }
-        if (q.cut) break
-      }
-      if (last > first)
-        gait('la_dribbeln', {
-          out,
-          weight: ease((last - first) / 0.22) * ease((t - first) / 0.32) * ease((0.42 - (t - last)) / 0.28)
-        })
+    else if (enabled && f.owner === id) {
+      const dribble = dribbleWeight(r, ed, view, t, id)
+      if (dribble) gait('la_dribbeln', { out, weight: dribble })
     }
+    const touch = enabled && pose && !keeper && !strike && observedFoot(r, ed, view, t, body)
     if (strike) {
       const { key, age, mirror, weight: w } = strike
       sampleMotion(key, motionInfo(key).contact + age, { out, mirror, weight: w / weight })
@@ -848,6 +925,7 @@ export function playerMotions(r, ed, t, bodies, { anchors, checking, suppressAct
       angle,
       weight,
       strike,
+      pose: touch?.pose,
       project(project, scale, i, x, y) {
         const j = bones[i],
           left = out[j],
@@ -855,6 +933,16 @@ export function playerMotions(r, ed, t, bodies, { anchors, checking, suppressAct
           forward = out[j + 2]
         let u = c * forward + s * left,
           v = s * forward - c * left
+        if (touch && i === touch.foot + 2) {
+          // Only the shoe turns toward the present ball. Keep the ankle,
+          // heading and gait independent of the eventual outgoing path.
+          const ankle = bones[touch.foot]
+          const ax = c * out[ankle + 2] + s * out[ankle],
+            ay = s * out[ankle + 2] - c * out[ankle]
+          const length = Math.hypot(u - ax, v - ay)
+          u = lerp(u, ax + length * Math.cos(touch.angle), touch.strength)
+          v = lerp(v, ay + length * Math.sin(touch.angle), touch.strength)
+        }
         if (contact && (i === foot || i === foot + 2 || i === foot - 2)) {
           const ankle = bones[foot]
           const dx = (strike.ball[4] - x) / scale - (c * out[ankle + 2] + s * out[ankle])
