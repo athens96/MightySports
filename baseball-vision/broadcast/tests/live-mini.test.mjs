@@ -173,3 +173,66 @@ test('공·경기장·주루 근거가 있거나 몸이 보이거나 관절 정�
     assert.equal(mini.at(100, frame), frame)
   }
 })
+
+const field = (ms, people = [], patch = {}) => plate(ms, { view: 'field', surface: 0.25, people, ...patch })
+
+test('BS008 지연 화면에서 빈 관측 뒤 제외한 손의 잔상만 가리고 원본은 보존한다', () => {
+  for (const mixed of [false, true]) {
+    const live = new LiveScene({ smooth: true })
+    const mini = watchPlayers()
+    const runner = { id: 2, role: 'moving', x: 620, y: 210, w: 40, h: 120, runId: 1 }
+    const ball = [2910, 2955, 2988].map(ms => ({ ms, x: 400 + (ms - 2910) / 5, y: 250 }))
+    const rows = [
+      field(2789, [handCandidate()]), field(2838, [handCandidate()]),
+      ...[2910, 2955, 2988, 3090, 3189, 3222, 3289].map(ms => mixed
+        ? field(ms, [{ ...runner }], { ballKind: 'flight', ball: ball.filter(p => p.ms <= ms) })
+        : field(ms))
+    ]
+    const copy = structuredClone(rows)
+    for (const row of rows) {
+      const scene = live.update(row)
+      mini.observe(row, live.smooth)
+      const ms = row.ms - 300
+      if (ms < 2910) continue
+      for (const original of [scene, live.at(ms)]) {
+        assert.ok(original.people.some(p => p.id === 1 && p.fading))
+        const shown = mini.at(ms, original)
+        assert.deepEqual(shown.people.map(p => p.id), mixed ? [2] : [])
+        assert.equal(shown.ball, original.ball)
+        if (mixed) assert.ok(shown.ball.length)
+        assert.equal(watchReference(shown), watchReference(original))
+        assert.ok(original.people.some(p => p.id === 1 && p.fading))
+      }
+    }
+    assert.deepEqual(rows, copy)
+  }
+})
+
+test('같은 ID의 정상 복귀와 이후 짧은 누락은 원래 지연 화면을 유지한다', () => {
+  const live = new LiveScene({ smooth: true })
+  const mini = watchPlayers()
+  const player = { ...handCandidate(), score: 0.92, w: 45, h: 145 }
+  for (const row of [field(0, [handCandidate()]), field(50, [handCandidate()]), field(100),
+    field(150, [player]), field(200, [{ ...player }]), field(250), field(350), field(450), field(550)]) {
+    live.update(row)
+    mini.observe(row, live.smooth)
+    const ms = row.ms - 300
+    if (ms < 150) continue
+    const original = live.at(ms)
+    assert.equal(original.people[0].id, 1)
+    assert.equal(!!original.people[0].fading, ms === 250)
+    assert.equal(mini.at(ms, original), original)
+  }
+})
+
+test('카메라 전환·시각 역행·리셋 뒤에는 같은 시각과 ID의 정상 잔상을 가리지 않는다', () => {
+  for (const change of ['camera', 'rewind', 'reset']) {
+    const mini = watchPlayers()
+    mini.observe(field(100, [handCandidate()]))
+    if (change === 'reset') mini.reset()
+    if (change === 'rewind') mini.observe(field(50))
+    mini.observe(field(150, [], { camera: { start: change === 'camera' ? 50 : 0 } }))
+    const original = field(150, [{ id: 1, ms: 100, role: 'player', fading: true }])
+    assert.equal(mini.at(150, original), original)
+  }
+})

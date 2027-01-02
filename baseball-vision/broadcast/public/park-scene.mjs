@@ -1208,14 +1208,21 @@ function sameFieldShot(prior, frame) {
 // the spectator, at the same delayed time as the main park.
 export function watchPlayers() {
   const buffer = new LiveScene({ smooth: true })
-  let start = Infinity, interrupted, missing
+  let start = Infinity, interrupted, missing, hiddenHand
   function reset() {
     buffer.reset()
     start = Infinity
-    interrupted = missing = undefined
+    interrupted = missing = hiddenHand = undefined
   }
   function observe(frame, smooth = true) {
-    if (!miniField(frame) || loneHand(frame)) return reset()
+    if (!miniField(frame)) return reset()
+    if (loneHand(frame)) {
+      reset()
+      hiddenHand = { id: frame.people[0].id, ms: frame.ms, shot: frame.camera?.start }
+      return
+    }
+    if (hiddenHand && (frame.camera?.start !== hiddenHand.shot || frame.ms <= hiddenHand.ms ||
+        frame.ms - hiddenHand.ms > 2 * displayDelay)) hiddenHand = undefined
     if (start === Infinity) start = frame.ms
     if (!smooth) return
     const prior = buffer.frames.at(-1)
@@ -1249,6 +1256,16 @@ export function watchPlayers() {
   }
   function at(ms, original) {
     if (ms < start || (missing && ms >= missing.start)) return null
+    // A fade holds the last measured timestamp. Match that sample only,
+    // even if the same ID has already returned in the look-ahead buffer.
+    if (hiddenHand && original) {
+      const people = original.people.filter(p => !(p.fading && p.id === hiddenHand.id && p.ms === hiddenHand.ms))
+      if (people.length !== original.people.length) {
+        const scene = { ...original, people }
+        watchReferences.set(scene, watchReference(original))
+        original = scene
+      }
+    }
     const right = buffer.frames.find(f => f.ms > ms)
     if (!right) return original
     const missed = right.beforeMiss && ms >= right.beforeMiss.start
