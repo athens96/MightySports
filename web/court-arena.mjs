@@ -1,5 +1,6 @@
 // A metre-based surface, arena furniture and player rigs. The court plane
 // is shared with tactical overlays and pointer picking, including on zoom.
+import { joint, sampleMotion } from './sport-motion.mjs'
 import { basketballDisplay, basketballScale, courtPose, tennisArm, basketballArm } from './court-poses.mjs'
 import { tennisDisplay, tennisScale } from './court-tennis-display.mjs'
 import { clamp, connected, located, one } from './court-math.mjs'
@@ -904,6 +905,60 @@ function portrait(c, head, r, skin, seed, facing, front, tennis, pale, mini) {
   } else if (mini) oval(c, point(-0.36, -0.84), r * 0.28, r * 0.084, '#ffffff35', null, 1, -0.22)
 }
 
+// Local x points to the player's left (dy, -dx). The existing racket and
+// shooting hand are on that side, so mirror the right-handed source once.
+// Blend in metres before projection, including the joints used for shadows.
+function capture(pose, mini) {
+  const { key, seconds, weight } = pose.motion
+  const data = sampleMotion(key, seconds, { mirror: true })
+  const jump = pose.jump || 0
+  const mix = (name, x, y, z, strength = 1) => {
+    const i = joint[name] * 3
+    const w = weight * strength
+    const head = name === 'Head' ? (mini ? 0.21 : 0.1) : 0
+    return {
+      x: x + (data[i] - x) * w,
+      y: y + (data[i + 2] - y) * w,
+      z: z + (data[i + 1] + head - jump - z) * w
+    }
+  }
+  return mix
+}
+
+const localPoint = (x, y, z) => ({ x, y, z })
+
+function capturedArm(mix, pos, arm, side, pose, tennis) {
+  const active = side === 'Left'
+  const lock = tennis
+    ? Math.max(active ? pose.target?.weight || 0 : pose.hold || 0, pose.side < 0 ? pose.swing : 0)
+    : pose.grip
+      ? 1
+      : pose.gather || pose.follow || 0
+  // Keep the same grip for two-handed backhands and for the serve toss.
+  const { hand, elbow } = arm
+  const wrist = mix(side + 'Hand', hand.x, hand.y, hand.z, (1 - lock) * 0.88)
+  const bend = mix(side + 'ForeArm', elbow.x, elbow.y, elbow.z, 0.87 - 0.39 * lock)
+  const target = active && pose.measured
+  if (target && !tennis) {
+    wrist.x = target.x
+    wrist.y = target.y - 0.055
+    wrist.z = target.z - 0.105
+    arm.fingers = target
+  }
+  const result = { elbow: pos(bend.x, bend.y, bend.z), hand: pos(wrist.x, wrist.y, wrist.z) }
+  // Translate every point of the rigid racket with the grip. The string
+  // centre remains on the supplied target at impact.
+  for (const key of ['shaft', 'centre', 'tip', 'fingers']) {
+    const point = arm[key]
+    if (!point) continue
+    result[key] =
+      point === target
+        ? pos(point.x, point.y, point.z)
+        : pos(wrist.x + point.x - hand.x, wrist.y + point.y - hand.y, wrist.z + point.z - hand.z)
+  }
+  return result
+}
+
 function playerRig(b, p, view, path, history, still, display) {
   const { frame, time } = view
   const mini = b.playback && !b.real
@@ -914,10 +969,12 @@ function playerRig(b, p, view, path, history, still, display) {
   const wave = quiet ? 0 : strideNow.wave
   const lift = quiet ? 0 : strideNow.lift
   let { dx, dy } = strideNow
-  const pose = b.playback ? courtPose(history, view, p, move, still, display, mini) : {}
+  const action = b.playback || b.deskMotion ? courtPose(history, view, p, move, still, display, mini) : {}
+  const pose = b.playback || action.motion ? action : {}
+  const mix = pose.motion && capture(pose, mini)
   // The ball and hands share the same local units in both views.
   const scale = tennis ? tennisScale(mini) : basketballScale(mini)
-  const grip = display?.grip
+  const grip = (b.playback || mix) && display?.grip
   if (pose.pass) {
     dx = 1
     dy = 0
@@ -935,8 +992,11 @@ function playerRig(b, p, view, path, history, still, display) {
     const aim = angle + Math.atan2(Math.sin(turn), Math.cos(turn)) * pose.extend
     dx = Math.cos(aim)
     dy = Math.sin(aim)
-  } else if (pose.extend && frame.attack && p.side !== '?') {
-    const target = (p.side === 'A' ? frame.attack : -frame.attack) > 0 ? b.w - 1.575 : 1.575
+  } else if (pose.extend && (mix || (frame.attack && p.side !== '?'))) {
+    // With no attack direction, face the near basket only for an observed shot.
+    const end =
+      frame.attack && p.side !== '?' ? (p.side === 'A' ? frame.attack : -frame.attack) : Math.sign(p.x - b.w / 2)
+    const target = end > 0 ? b.w - 1.575 : 1.575
     const aim = Math.atan2(b.h / 2 - p.y, target - p.x)
     dx = Math.cos(aim)
     dy = Math.sin(aim)
@@ -1006,6 +1066,29 @@ function playerRig(b, p, view, path, history, still, display) {
       weight: Math.max(reach, weight * pose.strike * (1 - pose.finish))
     }
   }
+  // Only constrain a reachable measured contact. A floor-ray intersection
+  // or a ball that has already left the player is never a wrist target.
+  const ball = frame.ball
+  if (
+    mix &&
+    !pose.ready &&
+    !display?.staged &&
+    !display?.actor &&
+    frame.contact?.id === p.id &&
+    !frame.untouched &&
+    observed(ball) &&
+    !ball.imageEstimated &&
+    !ball.obscured
+  ) {
+    const height = ball.aerial ? ball.z : b.playback ? display?.z : undefined
+    const x = (ball.x - p.x) / scale,
+      y = (ball.y - p.y) / scale
+    const target = { x: x * dy - y * dx, y: x * dx + y * dy, z: height / scale - (pose.jump || 0), weight: 1 }
+    if (target.y >= -0.28 && target.z >= 0.5 && target.z <= 2.85) {
+      if (tennis && Math.hypot(x, y, target.z - 1.42) < 1.42) pose.target = target
+      if (!tennis && Math.hypot(x, y, target.z - 1.48) < 1.05) pose.measured = target
+    }
+  }
   const pos = (x, y, z, ax = dx, ay = dy) => {
     x -= across
     y -= back
@@ -1014,6 +1097,12 @@ function playerRig(b, p, view, path, history, still, display) {
     const joint = b.project(floor, height)
     if (b.real) joint.shadow = b.place({ x: floor.x + 0.68 * height, y: floor.y + 0.42 * height })
     return joint
+  }
+  const bone = (name, x, y, z, ax, ay) => {
+    if (!mix) return pos(x, y, z, ax, ay)
+    // Leave some of the wider miniature stance and enlarged proportions.
+    const point = mix(name, x, y, z, 0.78)
+    return pos(point.x, point.y, point.z, ax, ay)
   }
   const bend = pose.bend || 0
   const lean =
@@ -1064,9 +1153,11 @@ function playerRig(b, p, view, path, history, still, display) {
       const swing = run ? Math.max(0, lift * sign) * run.lift : Math.max(0, -lift * sign) * move
       const rise =
         swing * (1 - weight) + (pose.jump || 0) * (sign > 0 ? 0.7 : 0.32) + push * (pose.serve ? 0.56 : 0.24)
-      const hip = pos(sign * 0.135 + sway, -0.066 * step, 0.894 + bounce)
+      const side = sign > 0 ? 'Left' : 'Right'
+      const hip = bone(side + 'UpLeg', sign * 0.135 + sway, -0.066 * step, 0.894 + bounce)
       const bent = 0.07 + 0.255 * rise
-      const knee = pos(
+      const knee = bone(
+        side + 'Leg',
         sign * (0.174 + spread * 0.6 + bend * 0.29) + sway * 0.71,
         0.116 + 0.273 * leg + bent * 0.4 + bend * 0.88,
         0.48 + bent * 0.51 - bend * 0.32,
@@ -1074,33 +1165,40 @@ function playerRig(b, p, view, path, history, still, display) {
         ay
       )
       const toeRoll = run ? 0.145 * wave * sign * swing * (1 - weight) : 0
-      const foot = pos(
+      const foot = bone(
+        side + 'Foot',
         sign * (0.206 + spread - 0.068 * move),
         leg * 0.505 - 0.12 * rise,
         0.093 + 0.305 * rise,
         ax,
         ay
       )
-      const toe = pos(
+      const toe = bone(
+        side + 'ToeBase',
         sign * (0.223 + spread - 0.068 * move),
         leg * 0.505 + (mini ? 0.245 : 0.155) - 0.12 * rise,
         0.069 + 0.238 * rise + toeRoll,
         ax,
         ay
       )
-      const shoulder = pos(
+      const shoulder = bone(
+        side + 'Arm',
         0.218 * sign + sway,
         lean + 0.127 * step + sign * weight * ((pose.finish ?? 0) - 0.5) * 0.27,
         1.487 + bounce + sign * drive * (pose.serve ? 0.15 : 0.05)
       )
       const elbow = pos(0.333 * sign + sway, lean - 0.062 - 0.285 * step, 1.2 + bounce + Math.abs(step) * 0.082)
       const hand = pos(0.313 * sign + sway, lean + 0.23 - 0.34 * step, 1.092 + bounce - step * 0.23)
-      const arm = b.playback && (tennis ? tennisArm : basketballArm)(pos, sign, lean, bounce, pose, mini)
+      const sampled = mix && !pose.ready
+      let arm =
+        (b.playback || sampled) &&
+        (tennis ? tennisArm : basketballArm)(sampled ? localPoint : pos, sign, lean, bounce, pose, mini)
+      if (sampled && arm) arm = capturedArm(mix, pos, arm, side, pose, tennis)
       return { sign, hip, shoulder, knee, foot, toe, elbow, hand, ...arm }
     })
     .sort((a, d) => a.hip.y - d.hip.y)
   const angle = Math.atan2(dy, dx) - (b.bearing * Math.PI) / 180
-  const head = pos(sway, lean + 0.06, (mini ? 1.823 : 1.717) + bounce)
+  const head = bone('Head', sway, lean + 0.06, (mini ? 1.823 : 1.717) + bounce)
   return { legs, head, angle, seed, mini, tennis, pose, pos, sway, lean, bounce }
 }
 
@@ -1216,7 +1314,7 @@ function athlete(c, b, p, model) {
     const belt = mid(waist, neck, 0.09)
     stroke({ ...belt, x: belt.x - k * 0.16 * bulk }, { ...belt, x: belt.x + k * 0.16 * bulk }, pale, 0.04 * bulk)
   }
-  const raised = pose.extend && Math.sin(angle) > -0.4
+  const raised = b.playback && pose.extend && Math.sin(angle) > -0.4
   if (!raised) arm(legs[1])
   stroke(neck, head, skin, 0.158)
   if (b.playback) {
@@ -1235,11 +1333,11 @@ function athlete(c, b, p, model) {
     if (raised) arm(legs[1])
   } else {
     oval(c, head, k * 0.142, k * 0.169, skin, ink, k * 0.031)
-    const top = pos(sway, lean + 0.025, 1.8 + bounce)
+    const top = pose.motion ? { ...head, y: head.y - k * 0.085 } : pos(sway, lean + 0.025, 1.8 + bounce)
     oval(c, top, k * 0.153, k * 0.116, '#302a28')
   }
   if (tennis) {
-    if (!b.playback)
+    if (!b.playback && !pose.motion)
       stroke(
         pos(sway - 0.125, lean + 0.092, 1.762 + bounce),
         pos(sway + 0.125, lean + 0.092, 1.762 + bounce),
@@ -1458,7 +1556,10 @@ function spotlight(c, b, rows, p, handler, projection, opacity = 1) {
 export function arenaPlay(c, b, view, paths, history, focus, still) {
   const { frame: f } = view
   const tennis = b.sport === 'tennis'
-  const display = b.playback && (tennis ? tennisDisplay : basketballDisplay)(history, view, !b.real, still)
+  const rigDisplay =
+    (b.playback || b.deskMotion) &&
+    (tennis ? tennisDisplay : basketballDisplay)(history, view, b.playback && !b.real, still)
+  const display = b.playback && rigDisplay
   const watching = b.playback && b.sport === 'basketball' && !view.decision
   const current = watching && f.status === 'play' && f.t <= view.time
   // A drill's last contact can still be current at the start of the outgoing trail.
@@ -1474,7 +1575,7 @@ export function arenaPlay(c, b, view, paths, history, focus, still) {
       if (!located(p)) continue
       const q = b.place(p)
       if (q.x < -0.7 * q.k || q.y < -0.3 * q.k || q.x > b.width + 0.7 * q.k || q.y > b.height + 2.1 * q.k) continue
-      const model = !p.outside && playerRig(b, p, view, paths.get(p.id) || [], history, still, display)
+      const model = !p.outside && playerRig(b, p, view, paths.get(p.id) || [], history, still, rigDisplay)
       if (model && b.real) castShadow(c, p, model)
       const showTouch = !tennis || !b.playback || model?.pose?.contact
       if (watching) ground(c, b, p, focus, handler?.id, null)

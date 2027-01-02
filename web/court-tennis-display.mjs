@@ -101,6 +101,7 @@ export function tennisDisplay(history, view, mini, still) {
   const finish = still ? 0 : ease(delta / (volley(index) ? 0.14 : 0.22))
   const jump = serve && !still ? 0.21 * ease(1 + delta / 0.18) * (1 - ease(delta / 0.21)) : 0
   display.actor = id
+  display.impact = times[index]
   display.pose = {
     swing,
     serve,

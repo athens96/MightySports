@@ -1,5 +1,6 @@
 // Poses are local to the player rig. They never move a track or create a ball.
 // Read only the contiguous, already observed part of the current scene.
+import { motionInfo } from './sport-motion.mjs'
 import { drillOffset } from './court-demos.mjs'
 import { tennisDisplay } from './court-tennis-display.mjs'
 import { clamp, connected, dist, located, one } from './court-math.mjs'
@@ -160,27 +161,48 @@ function recent(frames, index, time, player) {
     const f = frames[i]
     if (f.t > time || time - f.t > 0.75 || (i < index && !connected(f, frames[i + 1]))) break
     const p = one(f, player.id)
-    if (!located(p) || p.estimated || p.side !== player.side) break
+    if (!p && i < index && rows.at(-1).f.t - f.t < 0.12 && !f.untouched && !f.contact && !f.control) continue
+    if (!observed(p) || p.side !== player.side) break
+    if (rows.length && rows.at(-1).f.t - f.t > 0.24) break
     rows.push({ f, p })
   }
   return rows
 }
 
+// Sample from the match clock, including delayed confirmations. Never rewind a
+// player to contact when the analysis becomes available during follow-through.
+function motion(key, delta, weight) {
+  const seconds = motionInfo(key).contact + delta
+  return { key, seconds: Math.round(seconds * 1e9) / 1e9, weight }
+}
+
+function observed(p) {
+  return located(p) && !p.estimated && !p.corrected && !p.unstable && !p.outside && !p.occluded && !p.obscured
+}
+
 function basketball(rows, time, move, still, demo) {
   const { f, p } = rows[0]
-  let start
+  let start, action
   for (const row of rows) {
     const { f, p } = row
-    if (start === undefined && time - f.t > 0.44) break
+    if (start === undefined && time - f.t > (demo ? 0.44 : 0.51)) break
     if (f.untouched || (f.control && f.control !== p.id) || (f.contact && f.contact.id !== p.id)) break
     const shot = ['shot', 'layup'].includes(p.action) && (f.control === p.id || f.contact?.id === p.id)
-    if (shot) start = f.t
-    else if (start !== undefined) break
+    if (shot) {
+      start = f.t
+      action = p.action
+    } else if (start !== undefined && (start - f.t > 0.12 || f.contact || f.control || p.action)) break
   }
   if (start !== undefined) {
     const u = still ? 0.45 : clamp((time - start) / 0.51, 0, 1)
     const extend = Math.min(1, 0.32 + u * 2.8, (1 - u) * 2.4)
-    return { jump: shotJump(u, still), extend, flick: still ? 0 : ease((u - 0.39) / 0.16) * extend }
+    const pose = { jump: shotJump(u, still), extend, flick: still ? 0 : ease((u - 0.39) / 0.16) * extend }
+    if (!still && (!demo || action === 'layup') && u < 1) {
+      const delta = time - start
+      const weight = (0.45 + 0.55 * ease(delta / 0.085)) * (1 - ease((delta - 0.24) / 0.27))
+      pose.motion = motion(action === 'layup' ? 'korbleger' : 'basketball', delta, weight)
+    }
+    return pose
   }
   if (demo && !f.untouched && !f.control && !f.contact && f.ball?.source === 'synthetic' && !still) {
     const last = rows.find(({ f }) => f.contact || f.untouched || !located(f.ball))?.f
@@ -213,54 +235,89 @@ function tennis(rows, events, time, still) {
     )
       continue
     const phase = (time - e.known) / 0.39
-    // A named candidate can settle into ready stance, never a hit or a reach.
-    if (!e.manual && e.verdict !== 'keep') return still ? {} : { swing: 0.1 * Math.sin(Math.PI * phase) }
+    if (rows.some(({ f }) => f.t >= e.t && f.untouched)) return {}
     const at = rows.find((row) => row.f.t === e.t)
-    const ball = at?.f.ball
-    const reliable = located(ball) && !ball.estimated && !ball.corrected && !ball.unstable
+    if (!at || (at.f.contact && at.f.contact.id !== p.id)) return {}
+    const serve = e.kind === 'serve'
+    const volley = !serve && Math.abs(at.p.x - 11.885) < 4
+    const key = serve ? 'tennis' : volley ? 'te_volley' : 'te_return'
+    // A candidate settles into a ready stance without performing the strike.
+    if (!e.manual && e.verdict !== 'keep') {
+      if (still) return {}
+      const ready = Math.sin(Math.PI * phase)
+      return { swing: 0.1 * ready, ready: true, motion: motion(key, -0.35, 0.32 * ready) }
+    }
+    const ball = at.f.ball
+    const reliable = observed(ball) && dist(at.p, ball) < 1.6
     const side = reliable && (at.p.y - ball.y) * (at.p.x < 11.885 ? 1 : -1) < 0 ? -1 : 1
+    const delta = time - e.t
+    const swing = still ? 1 : 1 - ease((phase - 0.42) / 0.58)
     return {
-      swing: still ? 1 : 1 - ease((phase - 0.42) / 0.58),
+      swing,
+      motion: still ? undefined : motion(key, delta, swing * (0.55 + 0.45 * ease(delta / 0.075))),
       strike: 1,
-      finish: still ? 0 : ease(phase / 0.54),
+      finish: still ? 0 : ease(delta / (volley ? 0.14 : 0.22)),
       side,
-      serve: e.kind === 'serve',
-      volley: Math.abs(p.x - 11.885) < 4
+      serve,
+      volley
     }
   }
   return {}
 }
 
 export function courtPose(history, view, player, move, still, display, mini = false) {
-  if (player.outside || player.estimated || view.frame.status !== 'play' || view.decision) return {}
+  if (!observed(player) || view.frame.status !== 'play' || view.decision) return {}
   const demo = history.record.source === 'demo'
   // An accumulated drill clock can fall one floating-point step short of
   // the selected frame. Keep the pose on that frame through the rounding.
-  const rounding = demo && mini ? Number.EPSILON * Math.max(1, view.time) : 0
+  const rounding = demo ? Number.EPSILON * Math.max(1, view.time) : 0
   const rows = recent(history.frames, view.index, view.time + rounding, player)
-  if (!rows.length || rows[0].f.scene !== view.frame.scene) return {}
+  if (!rows.length || rows[0].f.scene !== view.frame.scene || view.time - rows[0].f.t > 0.35) return {}
   if (history.record.sport !== 'tennis') {
     const pose = basketball(rows, view.time, move, still, demo)
     if (
-      mini &&
+      pose.motion &&
+      history.events?.some(
+        (e) =>
+          e.kind === 'shot' &&
+          e.verdict === 'reject' &&
+          e.scene === view.frame.scene &&
+          e.id === player.id &&
+          e.known <= view.time &&
+          view.time - e.t <= 0.51
+      )
+    )
+      return {}
+    if (
       demo &&
       !still &&
-      display?.staged &&
       pose.extend !== undefined &&
       view.frame.scene === 1 &&
       player.id === 'A3' &&
-      !player.corrected &&
-      !player.unstable &&
       view.time >= 5.95 &&
-      view.time < release + 0.42
-    )
-      return shootingForm(view.time - release)
+      view.time < release + 0.42 &&
+      (display ?? basketballDisplay(history, view, mini, still))?.staged
+    ) {
+      const delta = view.time - release
+      const form = mini ? shootingForm(delta) : { ...pose, aim: shotAngle }
+      if (!mini && delta >= 0) form.follow = 1 - ease(delta / 0.18)
+      form.motion = motion('basketball', delta, ease(1 + delta / 0.2) * (1 - ease((delta - 0.09) / 0.22)))
+      return form
+    }
     return pose
   }
-  if (player.corrected || player.unstable) return {}
   if (history.record.source !== 'demo') return tennis(rows, history.events, view.time, still)
   const drill = display ?? tennisDisplay(history, view, false, still)
-  if (drill?.actor === player.id) return { ...drill.pose }
+  if (drill?.actor === player.id) {
+    if (drill.impact <= view.time && !rows.some(({ f }) => f.t === drill.impact && f.contact?.id === player.id))
+      return {}
+    const pose = { ...drill.pose }
+    if (!still) {
+      const key = pose.serve ? 'tennis' : pose.volley ? 'te_volley' : 'te_return'
+      pose.motion = motion(key, view.time - drill.impact, pose.swing)
+    }
+    return pose
+  }
   if (drill?.split && drill.receiving === player.side) return { split: drill.split, jump: drill.split * 0.082 }
   return {}
 }
@@ -345,6 +402,14 @@ export function tennisArm(pos, sign, lean, bounce, pose) {
 }
 
 export function basketballArm(pos, sign, lean, bounce, pose, mini) {
+  if (pose.follow && !pose.grip) {
+    const u = pose.follow
+    return {
+      elbow: pos(sign * 0.32, lean + 0.15, 1.21 + bounce + 0.55 * u),
+      hand: pos(sign * 0.17, lean + 0.49, 1.12 + 1.04 * u),
+      fingers: sign > 0 ? pos(0, lean + 0.55, 1.12 + 1.13 * u) : undefined
+    }
+  }
   if (pose.gather !== undefined) {
     const guide = sign < 0
     const lift = guide || pose.grip ? pose.gather : pose.extend
