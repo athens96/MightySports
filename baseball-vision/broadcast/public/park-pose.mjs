@@ -1,3 +1,9 @@
+import { joint as index, motionInfo, sampleMotion } from '../../../web/sport-motion.mjs'
+import { afterCameraCut } from './plate-window.mjs'
+import { actorPath } from './pitcher-tail.mjs'
+
+const clip = motionInfo('baseball')
+
 // Coordinates are local to the figure, in units of standing height. None
 // of these joints are observations, field positions or play decisions.
 const unit = (v) => Math.max(0, Math.min(1, v))
@@ -154,6 +160,138 @@ function pitcher(p, height) {
   return { belt, chest, head, twist, limb }
 }
 
+// The pitch timestamp is a release cue only for an observed delivery.
+// In particular, plate-only flights may start several hundred ms late.
+// Determine the lead leg before crossover, when pose labels can swap.
+export function pitchCue(event, ms) {
+  if (
+    event.kind !== 'pitch' ||
+    event.preview ||
+    event.review === 'reject' ||
+    !['plate', 'mound'].includes(event.view) ||
+    !event.signals?.includes('arms') ||
+    !event.signals.includes('followThrough') ||
+    afterCameraCut(event) ||
+    !clip
+  )
+    return
+  const elapsed = (ms - event.ms) / 1000
+  const end = clip.duration - clip.contact
+  if (!(elapsed > -clip.contact && elapsed < end)) return
+  const since = Math.max(event.startMs, event.shotStart ?? 0, event.ms - clip.contact * 1000)
+  let start,
+    last,
+    direction,
+    opened,
+    minReach = Infinity,
+    peak = 0,
+    minLift = Infinity
+  for (const q of actorPath(event)) {
+    if (q.ms > ms) break
+    if (q.ms < since) continue
+    if (q.cut || q.ms - last > 250) {
+      start = direction = opened = undefined
+      peak = 0
+      minLift = minReach = Infinity
+    }
+    last = q.ms
+    if (q.ms > event.ms) continue
+    const j = q.joints
+    if (!j || !(j[1] >= 0 && j[13] > j[1])) continue
+    const torso = Math.max(12, j[13] - j[1])
+    const lift = j[17] >= 0 && j[19] >= 0 ? (j[19] - j[17]) / torso : null
+    const reach = j[8] >= 0 && j[10] >= 0 ? (j[8] - j[10]) / torso : null
+    if (reach != null) minReach = Math.min(minReach, Math.abs(reach))
+    if (lift != null) {
+      minLift = Math.min(minLift, Math.abs(lift))
+      peak = Math.max(peak, Math.abs(lift) * smooth(ms - q.ms, 0, 90))
+    }
+    // Use changes in torso units, so a static stance or an isolated
+    // missing wrist cannot supply the stride and opening.
+    const raised = lift != null && Math.abs(lift) - minLift > 0.24
+    if (q.ms >= event.ms - 600 && Math.abs(reach) > 0.85 && Math.abs(reach) - minReach > 0.45) opened ??= q.ms
+    if (start == null && (raised || opened != null)) {
+      start = q.ms
+      direction = Math.sign(raised ? lift : reach)
+    }
+  }
+  if (start == null || ms - last > 250) return
+  // Without a measured arm opening, fade a lifted knee back to the
+  // measured rig before the clip can accelerate the throwing arm.
+  const arms = opened == null ? 0 : smooth(ms - opened, 0, 100)
+  const weight =
+    smooth(ms - start, 0, 175) *
+    (1 - (1 - arms) * smooth(elapsed, -0.38, -0.16)) *
+    (1 - smooth(elapsed, 0.75, end))
+  if (weight > 0) return { elapsed, direction, weight, lift: unit(peak) }
+}
+
+// Keep the rig's side convention (+1 throws, -1 wears the mitt). The
+// mirrored clip supplies the opposite anatomical joints for a lefty.
+function delivery(p, height, base) {
+  const { elapsed, direction, weight, lift } = p.pitchCue
+  // The filmed windup is longer than the clip's. Stretch the load while
+  // preserving the original 60 Hz arm acceleration and follow-through.
+  const time = clip.contact + elapsed + 0.18 * smooth(-elapsed, 0.12, 0.78)
+  const frame = sampleMotion(clip.key, time, { mirror: direction < 0 })
+  if (!frame) return base
+  const plant = smooth(time, 1.05, clip.contact)
+  const stride = plant - smooth(time, 1.85, 2.55)
+  const forward = 0.135 * stride - 0.07 * smooth(time, 0.35, 0.8) * (1 - plant)
+  const scale = height / 0.92
+  const pelvis = frame[1]
+  const point = (name) => {
+    const i = index[name] * 3
+    // Clip +X is anatomical left. Shorten only the mini's legs.
+    const y = frame[i + 1]
+    return [
+      -frame[i] * 0.56,
+      y * scale + Math.max(0, y - pelvis) * (0.59 - scale),
+      forward + frame[i + 2] * 0.59
+    ]
+  }
+  const mix = (a, b) => a.map((x, i) => blend(x, b[i], weight))
+  const left = point('LeftArm'),
+    right = point('RightArm')
+  const chest = left.map((x, i) => (x + right[i]) / 2)
+  const twist = Math.atan2(direction * (left[2] - right[2]), right[0] - left[0])
+  const limb = (side) => {
+    const anatomical = side * direction
+    const prefix = anatomical > 0 ? 'Right' : 'Left'
+    const parts = base.limb(anatomical)
+    const ankle = point(prefix + 'Foot')
+    const toe = point(prefix + 'ToeBase')
+    const knee = point(prefix + 'Leg')
+    if (side < 0) {
+      // A slide step must not inherit the clip's chest-high kick.
+      const load = smooth(time, 0.38, 0.8) * (1 - smooth(time, 1.05, 1.4))
+      const amount = load * (1 - lift)
+      for (const part of [ankle, toe, knee]) {
+        part[0] = blend(part[0], -0.08 * direction, amount)
+        part[1] = blend(part[1], part === knee ? height / 2 : 0.05, amount)
+      }
+    }
+    toe[1] = Math.max(0.036, toe[1])
+    return {
+      hip: mix(parts.hip, point(prefix + 'UpLeg')),
+      knee: mix(parts.knee, knee),
+      ankle: mix(parts.ankle, ankle),
+      toe: mix(parts.toe, toe),
+      shoulder: mix(parts.shoulder, anatomical > 0 ? right : left),
+      elbow: mix(parts.elbow, point(prefix + 'ForeArm')),
+      hand: mix(parts.hand, point(prefix + 'Hand'))
+    }
+  }
+  return {
+    belt: mix(base.belt, point('Hips')),
+    chest: mix(base.chest, chest),
+    head: mix(base.head, point('Head')),
+    twist: blend(base.twist * direction, twist, weight),
+    direction,
+    limb
+  }
+}
+
 function catcher(p, height) {
   const reach = p.reach ?? -0.3
   const glove = p.glove ?? -0.4
@@ -197,5 +335,5 @@ export function platePose(p, height) {
     parts.knee = bend(parts.hip, parts.ankle, parts.knee, height * 0.475)
     return parts
   }
-  return pose
+  return p.role === 'pitcher' && p.pitchCue ? delivery(p, height, pose) : pose
 }

@@ -1011,7 +1011,7 @@ export function watchParkAt(canvas, mode, reader, view, sequence) {
   const smooth = !reduced && (view.smooth || !!hold)
   const frame = reader?.frame(t, smooth)
   const playback = { source, mode, width, height, t, smooth }
-  const caption = watchPark(canvas, mode, frame, pointed, { drawTactics, playing, smooth, hold, playback })
+  const caption = watchPark(canvas, mode, frame, pointed, { drawTactics, playing, smooth, hold, playback, reduced })
   // An empty sample releases the park. Only its detached, unmarked floor
   // can decorate the wait. A blocked reader or a stop returns no sample.
   if (view.onParkSample && playing && smooth && !review && sequence != null &&
@@ -1148,7 +1148,7 @@ function drawWatchPark(canvas, mode, frame, scene, pointed, options) {
     const focus = mixed && role && scene.people.filter(role).length !== 1 ? null : pointed
     const inset = mixed && relativeWindow(ctx, next, field, group(true), mode, focus, options.lines)
     ringRole(ctx, next, field.people, focus)
-    paintPlay(ctx, next, field, options.names, { watch: mode, inset, tactics, lines: options.lines })
+    paintPlay(ctx, next, field, options.names, { watch: mode, inset, tactics, lines: options.lines, reduced: options.reduced })
   }
   const basis = relative ? '상대 위치 추정' : '선수·심판'
   return [basis + ' ' + scene.people.length + '명', scene.ball.length ? '공 표시' : '공 미확인'].join(' · ')
@@ -1188,7 +1188,7 @@ function watchSize(scale, real) {
     : Math.min(77, Math.max(28, Math.min(scale * 6, 25 + scale * 2.35)))
 }
 
-function player(c, project, p, watch) {
+function player(c, project, p, watch, reduced) {
   // Oversize the rig for a small inset. Feet stay at the field coordinates.
   // Rotate each joint around the athlete's vertical axis before projection.
   const foot = project(p.x, 0, p.z)
@@ -1241,7 +1241,8 @@ function player(c, project, p, watch) {
             ? 0.045
             : 0.05 + Math.abs(p.lean ?? 0) * 0.18 + 0.12 * drive + 0.19 * gather + 0.13 * receive
   const arms = p.arms ?? 0
-  const pose = watch ? platePose(p, mini ? 0.4 : 0.47) : null
+  const rig = reduced && p.pitchCue ? { ...p, pitchCue: null } : p
+  const pose = watch || (pitcher && rig.pitchCue) ? platePose(rig, mini ? 0.4 : 0.47) : null
   const head = pose ? at(...pose.head) : at(0, hips + (mini ? 0.44 : 0.404), lean * 1.25)
   const shoulder = pose ? at(...pose.chest) : at(0, hips + 0.29, lean)
   const belt = pose ? at(...pose.belt) : at(0, hips, 0)
@@ -1250,7 +1251,7 @@ function player(c, project, p, watch) {
   const offense = attack || hitter
   const kit = watch && watchKit({
     umpire, offense, catcher, real, defense: pitcher || catcher || p.squad === 'defense',
-    facing: dir + (pose?.twist ?? 0) - project.lens.angle
+    facing: dir + (pose?.twist ?? 0) * (pose?.direction ?? 1) - project.lens.angle
   })
   const shade = kit ? kit.shade : umpire ? '#38445d' : attack ? '#c04144' : catcher ? '#9361c4' : blue ? '#117fc2' : '#08776e'
   const jersey = kit ? kit.jersey : umpire ? '#eff3ff' : attack ? '#ff967a' : catcher ? '#e3c6ff' : blue ? '#6fddff' : '#a2ffcd'
@@ -1431,18 +1432,20 @@ function player(c, project, p, watch) {
     return
   }
   limb(belt, shoulder, 0.181, shade, 0.032)
-  limb(at(0, hips + 0.08, lean * 0.35), shoulder, 0.172, jersey, 0.011)
-  limb(at(-0.08, hips + 0.01, 0), at(0.08, hips + 0.01, 0), 0.036, cap, 0.009)
+  limb(pose ? belt : at(0, hips + 0.08, lean * 0.35), shoulder, 0.172, jersey, 0.011)
+  const waist = (side) => pose ? at(...pose.limb(side).hip) : at(side * 0.08, hips + 0.01, 0)
+  limb(waist(-1), waist(1), 0.036, cap, 0.009)
   if (catcher) limb(at(0, hips + 0.1, 0.06), at(0, hips + 0.26, lean + 0.06), 0.169, cap, 0.02)
   parts.sort((a, b) => b.depth - a.depth)
   for (const part of parts) part.paint()
   dot(c, head, 0.082 * s, ink, 1.18)
   dot(c, head, 0.069 * s, skin, 1.15)
-  const hat = at(0, hips + 0.454, lean * 1.25)
+  const crown = pose?.head ?? [0, hips + 0.404, lean * 1.25]
+  const hat = at(crown[0], crown[1] + 0.05, crown[2])
   const radius = hitter || catcher ? 0.099 : 0.089
   dot(c, hat, (radius + 0.012) * s, ink, 0.88)
   dot(c, hat, radius * s, cap, 0.83)
-  const brim = at(0, hips + 0.438, lean * 1.25 + 0.086)
+  const brim = at(crown[0], crown[1] + 0.034, crown[2] + 0.086)
   if (brim[3] < head[3] + 0.032) dot(c, brim, 0.078 * s, cap, 0.43)
   dot(c, [hat[0] - 0.018 * s, hat[1] - 0.023 * s], 0.057 * s, shade, 0.68)
   dot(c, [hat[0] - 0.029 * s, hat[1] - 0.035 * s], 0.022 * s, jersey, 0.58)
@@ -1610,8 +1613,9 @@ function markDeparture(c, points) {
   c.fillRect(x - 2, y - 2, 4, 4)
 }
 
-export function paintPlay(c, project, scene, names, { lines = true, watch, inset, tactics } = {}) {
+export function paintPlay(c, project, scene, names, { lines = true, watch, inset, tactics, reduced } = {}) {
   setup(c)
+  reduced ??= globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
   const onScreen = (p) => project(p.x, p.y, p.z)
   const people = [...scene.people].sort((a, b) => onScreen(b)[3] - onScreen(a)[3])
   for (const p of people) {
@@ -1661,7 +1665,7 @@ export function paintPlay(c, project, scene, names, { lines = true, watch, inset
   for (const p of people) {
     c.save()
     c.globalAlpha *= p.opacity ?? 1
-    player(c, project, p, watch)
+    player(c, project, p, watch, reduced)
     c.restore()
   }
   if (tactics?.departure) markDeparture(c, tactics.departure)

@@ -9,6 +9,7 @@ import {
 } from './park-motion.mjs'
 import { boxLayout } from './box-path.mjs'
 import { feetSlide } from './slide-pose.mjs'
+import { pitchCue } from './park-pose.mjs'
 import { actorPath, motionEnd } from './pitcher-tail.mjs'
 import { flightGap } from './return-path.mjs'
 import { afterCameraCut, windowPosition } from './plate-window.mjs'
@@ -805,6 +806,10 @@ export function replayScene(events, ms, { smooth = false } = {}) {
         origin ? plateSide(departure, departure.player) : role === 'batter' ? plateSide(e, e.player) : undefined,
         e.kind === 'moundMotion'
       )
+      if (subject && role === 'pitcher') {
+        const cue = pitchCue(e, subject.ms)
+        if (cue) subject.pitchCue = cue
+      }
       const side = sideAt(e.uniform, ms)
       if (subject && role === 'baseUmpire' && ms >= e.ms)
         subject.gesture = e.signals.includes('spreadCall') ? '양팔 펼침' : '한 팔 올림'
@@ -1035,6 +1040,26 @@ export class LiveScene {
         item.estimated = true
         item.opacity = fading.get(p.id) ?? 0.78
         if (fading.has(p.id)) item.fading = true
+      }
+      if (item && role === 'pitcher' && p.id != null && !item.fading) {
+        // A delayed confirmation must match this shirt in the current shot.
+        for (let k = frames.length - 1; k >= 0; k--) {
+          const f = frames[k]
+          if (f.view !== current.view) break
+          const event = f.events?.find(
+            (e) =>
+              e.kind === 'pitch' &&
+              e.view === current.view &&
+              e.startMs >= (current.camera?.start ?? 0) &&
+              e.startMs <= item.ms &&
+              e.player?.some((q) => q.ms <= item.ms &&
+                samples.some((a) => a.ms === q.ms && Math.hypot(a.x - q.x, a.y - q.y) < 3))
+          )
+          if (!event) continue
+          const cue = pitchCue(event, item.ms)
+          if (cue) item.pitchCue = cue
+          break
+        }
       }
       if (item && p.second === 'towardSecond') item.approaching = true
       if (item && (role === 'moving' || role === 'player')) {
