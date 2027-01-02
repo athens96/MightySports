@@ -247,3 +247,33 @@ test('MS-46 · 체험판의 세 훈련은 첫 장면부터 다시 열면 새로 
     assert.ok(!reviewing())
   }
 })
+
+for (const [i, [id, , , rest]] of drills.entries()) {
+  test('MS-109 · ' + id + ' 휴식 중 근접으로 바꿔도 0.5배속에서만 적용된다', async t => {
+    const { $, at, until, pixels, reviewing } = await open(t, parseRoute(links[i].hash))
+    const camera = mode => $('watchViews').querySelector('[data-watch-view=' + mode + ']').click()
+    camera('real')
+    $('play').click()
+    until(rest + 0.2)
+    const main = pixels('court')
+    assert.ok(reviewing() && !$('watchReviewSlow').hidden)
+    const start = at()
+    $('watchReviewSlow').click()
+    assert.equal($('watchMini').dataset.rendering, 'real')
+    const real = pixels('watchScene')
+    camera('follow')
+    assert.equal(at(), start)
+    assert.equal($('watchMini').dataset.rendering, 'follow')
+    const close = pixels('watchScene')
+    assert.ok(!close.equals(real))
+    until(start + 0.4)
+    assert.ok(!close.equals(pixels('watchScene')))
+    camera('tilt')
+    assert.equal($('watchMini').dataset.rendering, 'tilt')
+    assert.deepEqual(main, pixels('court'))
+    until(rest + 4.2)
+    assert.ok(!reviewing())
+    assert.equal($('watchMini').dataset.camera, 'real')
+    assert.equal($('watchMini').dataset.rendering, 'real')
+  })
+}

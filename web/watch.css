@@ -3477,7 +3477,8 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
 .sv-play-panel #watchTacticTime:empty {display:none;}
 .sv-play-panel #watchTacticTime:not(:empty) {letter-spacing:-.03em;}
 #watchBroadcast .sv-play-panel #watchReviewTools button {font-size:clamp(11px,6cqw,14px);}
-.sv-play-panel #watchTactic[hidden] + #watchReviewTools {margin-top:0;}
+.sv-play-panel #watchReviewTools {margin-top:0;}
+.sv-play-panel #watchReviewTools:not([hidden]) + #watchTactic {margin-top:3px;}
 @container watch-play (min-width:160px) {
   .sv-play-panel #watchTactic {display:flex;flex-wrap:wrap;justify-content:center;column-gap:5px;}
   .sv-play-panel #watchTacticTime:not(:empty) {margin:0;padding-inline:3px;}
@@ -3549,3 +3550,22 @@ dialog.sv-report #reportContent .sv-overview .resultScore + p strong {color:#ffd
   touch-action:manipulation;
 }
 #watchBroadcast #watchReviewSlow:focus-visible {outline:2px solid white;outline-offset:-2px;}
+
+#watchBroadcast #watchViews[data-slow] [data-watch-view=follow][aria-pressed=false] {
+  box-shadow:inset 0 0 0 1px #ffe09c;
+  color:#ffe09c;
+}
+#watchBroadcast .sv-play-panel #watchReviewSlow {margin:0 0 3px;}
+/* Leave the mini canvas in its own row even above the playback deck. */
+@container svHud (max-height:370px) {
+  .sv-play-panel:has(#watchReviewSlow:not([hidden]) + #watchReviewTools:not([hidden])) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,2fr);
+    column-gap:3px;
+  }
+  .sv-play-panel #watchTactic {grid-column:1/-1;}
+  #watchBroadcast .sv-play-panel #watchReviewSlow {font-size:11px;min-width:0;margin:0;}
+  .sv-play-panel #watchReviewSlow span {display:none;}
+  .sv-play-panel #watchReviewTools {min-width:0;}
+  #watchBroadcast .sv-play-panel #watchReviewTools button {white-space:normal;}
+}

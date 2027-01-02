@@ -199,7 +199,7 @@ const hudHTML = `
       <strong id="watchTacticTime"></strong>
       <b id="watchTacticName"></b> <span id="watchTacticNote"></span>
     </div>
-    <button type="button" id="watchReviewSlow" hidden title="마지막 구간만 느리게 · 2D에서 경로에 맞춰 확대" aria-label="앞선 작전 마지막 구간 0.5배속 다시보기">작전 0.5배속</button>
+    <button type="button" id="watchReviewSlow" hidden title="마지막 구간만 느리게 · 근접 또는 2D 확대 선택" aria-label="앞선 작전 마지막 구간 0.5배속 다시보기"><span>작전 </span>0.5배속</button>
     <div id="watchReviewTools" hidden role="group" aria-label="앞선 작전 하이라이트">
       <button type="button" id="watchReviewPlay"></button>
       <button type="button" id="watchReviewAuto" aria-label="작전 자동 다시보기"></button>
@@ -1116,7 +1116,7 @@ function tacticView($, text, motion, refresh, sport) {
   const panel = observed && tactic.ownerDocument.createElement('div')
   if (panel) {
     panel.className = 'sv-play-panel'
-    panel.append(tactic, slow, tools)
+    panel.append(slow, tools, tactic)
     $('Mini').append(panel)
   } else {
     $('Mini').append(slow, tools)
@@ -1125,7 +1125,7 @@ function tacticView($, text, motion, refresh, sport) {
   function showSlow(show) {
     if (slow.hidden === !show) return
     if (!show && slow.ownerDocument.activeElement === slow) {
-      const target = tools.hidden ? $('Views').querySelector('[aria-pressed=true]') : $('ReviewPlay')
+      const target = tools.hidden || !panel ? $('Views').querySelector('[aria-pressed=true]') : $('ReviewPlay')
       target?.focus({preventScroll:true})
     }
     slow.hidden = !show
@@ -1161,6 +1161,9 @@ function tacticView($, text, motion, refresh, sport) {
     if (slow.hidden || !available) return
     start(true)
     refresh(true)
+    // The button can be reached by scrolling down a short soccer pitch.
+    // Bring the camera row and moving picture back into view.
+    if (replay?.slow) (panel || $('Mini')).scrollTop = 0
   }
   $('ReviewPlay').onclick = $('ReviewManual').onclick = () => {
     if (replay) replay = null
@@ -1394,6 +1397,7 @@ export function createWatch({
   const replayClock = miniClock(win,$('Mini'))
   let replayTick
   function stopReplay() {
+    if (replayTick?.replay.slow) mini.slowView(false)
     if (replayTick) replayClock.reset()
     replayTick = null
   }
@@ -2984,7 +2988,7 @@ export function createWatch({
   }
   // Drive both cameras from one received interval. Only the mini pitch
   // is redrawn between source ticks, never commentary or the media clock.
-  function showReplay(replay, time, mode, playing, reduced) {
+  function showReplay(replay, time, playing, reduced) {
     const {clip,t,paused} = replay
     const runTime = (replay.duration ?? 4) - .6
     const previous = replayTick
@@ -2998,6 +3002,7 @@ export function createWatch({
       displayDirection('MapDirection',null)
       $('Canvas').setAttribute('aria-label','앞선 작전 · '+instant(clip.play.at))
     }
+    const mode = mini.slowView(!!replay.slow)
     const same = previous?.replay === replay && previous.mode === mode && previous.reduced === reduced
     // The interpolation clock may still owe part of the last interval.
     // Freeze the actual paint and its lens, even across a paused view switch.
@@ -3123,7 +3128,7 @@ export function createWatch({
       canReview && source && !suspended && !anchor && !hold && !doc.hidden && !source.options.endLabel &&
       !logOpen && !whyOpen && level !== 'off' && cue.t <= source.t, playing, reduced || source?.options.smooth === false,
       !source?.options.live && source?.options.seekable !== false)
-    if (replay) return showReplay(replay,cue.t,mode,playing,reduced || !!replay.reduced)
+    if (replay) return showReplay(replay,cue.t,playing,reduced || !!replay.reduced)
     stopReplay()
     let parkSample
     // Only a tracked play can start the brief wait. Commentary may change

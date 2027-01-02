@@ -874,3 +874,32 @@ test('MS-80 · 야구·농구·테니스의 고정 지도에는 축구 폭 대�
     assert.equal(parseFloat(lower.style.getPropertyValue('--sv-field-max')), fieldLimit(528, 210, 54, true, 180))
   }
 })
+
+test('MS-109 · 낮은 관전 화면에서 0.5배속 버튼과 복기 도구는 지도 밖에서 함께 스크롤된다', t => {
+  for (const sport of ['tennis', 'baseball', 'basketball']) {
+    const { $, area, win, lower, adjust } = room(t, { sport, styled: true })
+    area.width = 280
+    area.height = 70
+    const panel = $('Tactic').parentElement
+    const mini = $('Mini')
+    Object.defineProperties(mini, { offsetWidth: { value: 108 }, offsetHeight: { value: 68 } })
+    Object.defineProperties(panel, {
+      offsetHeight: { get: () => Math.min(parseFloat(panel.style.maxHeight) || 0, panel.scrollHeight) },
+      clientHeight: { get: () => panel.offsetHeight },
+      scrollHeight: { get: () => $('ReviewSlow').hidden ? 0 : 120 }
+    })
+    $('Layout').click()
+    const field = () => [mini.style.left, mini.style.top, lower.style.getPropertyValue('--sv-field-max')]
+    const before = field()
+    for (const id of ['ReviewSlow', 'ReviewTools', 'Tactic']) $(id).hidden = false
+    adjust('Transparency', 5)
+    assert.equal(panel.firstElementChild, $('ReviewSlow'))
+    assert.equal(panel.parentElement, mini)
+    assert.equal($('Map').parentElement, mini)
+    assert.equal(win.getComputedStyle(panel).position, 'absolute')
+    assert.equal(win.getComputedStyle(panel).overflow, 'auto')
+    assert.equal(panel.tabIndex, 0)
+    assert.ok(panel.clientHeight >= 26 && panel.clientHeight < area.height)
+    assert.deepEqual(field(), before)
+  }
+})

@@ -881,6 +881,11 @@ for (const [sport, start] of [['basketball', 4.95], ['tennis', 3.2], ['baseball'
     ui.mode('real')
     assert.equal(ui.frames.at(-1).t, next.t)
     assert.match(ui.$('MapCaption').textContent, /2D로 확대/)
+    const real = ui.pixels()
+    ui.mode('follow')
+    assert.equal(ui.$('Mini').dataset.rendering, 'follow')
+    assert.equal(ui.frames.at(-1).t, next.t)
+    if (!h) assert.ok(!real.equals(ui.pixels()))
     const canvas = ui.$('Canvas')
     const ctx = canvas.getContext('2d')
     const scale = ctx.scale.bind(ctx)
@@ -904,6 +909,8 @@ for (const [sport, start] of [['basketball', 4.95], ['tennis', 3.2], ['baseball'
     }
     ui.$('ReviewPlay').click()
     assert.ok(!ui.reviewing() && slow.hidden)
+    assert.equal(ui.$('Mini').dataset.camera, 'tilt')
+    assert.ok(!ui.$('Views').hasAttribute('data-slow'))
     ui.reduce()
     show(start + 0.3)
     assert.ok(slow.hidden)
@@ -927,4 +934,34 @@ test('MS-109 · 누락 표본·정지·생중계·동작 줄이기에는 느린 
   ui.reduce()
   ui.update(ui.cue(5.1))
   assert.ok(!ui.reviewing() && ui.$('ReviewSlow').hidden)
+})
+
+test('MS-109 · 리그 기록 카운트 확인 뒤 근접 0.5배속 구간에서 투구가 보인다', async test => {
+  const g = await game()
+  const read = diamondWatch({ ...g, actions: g.analysis.vision.events })
+  const ui = viewer(test, 'baseball', read.motion, read)
+  const at = 484.25
+  ui.update(read(at))
+  ui.mode('real')
+  assert.ok(!ui.$('Mini').hidden && !ui.$('ReviewSlow').hidden)
+  ui.$('ReviewSlow').click()
+  ui.mode('follow')
+  const [release, arrival] = read(at).priorPlay.playEvidence.times
+  const first = ui.frames.at(-1).t
+  const before = ui.pixels()
+  let during = 0
+  for (let i = 1; i <= 26; i++) {
+    ui.update(read(at + i / 8))
+    const frame = ui.frames.at(-1)
+    if (frame.t > release && frame.t < arrival) {
+      assert.equal(ui.$('Mini').dataset.rendering, 'follow')
+      assert.ok(frame.replay && Math.abs(frame.t - first - i / 16) < 0.0011)
+      assert.ok(!before.equals(ui.pixels()))
+      during++
+    }
+  }
+  assert.ok(during > 1)
+  ui.update(read(at + 4))
+  assert.ok(!ui.reviewing())
+  assert.equal(ui.$('Mini').dataset.camera, 'real')
 })

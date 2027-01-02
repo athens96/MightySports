@@ -244,22 +244,42 @@ export function miniControls($, text, sport, refresh, initial = 'flat') {
   let automatic = sport === 'soccer'
   const flat = buttons.find(b => b.dataset.watchView === 'flat')
   const title = flat.title
-  if (automatic) flat.title = '한쪽에 모이면 자동 확대 · 눌러서 경기장 전체 보기'
-  for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.watchView === camera))
+  const follow = buttons.find(b => b.dataset.watchView === 'follow')
+  const followTitle = follow.title
+  let reviewCamera
+  function select(mode) {
+    frame.dataset.camera = mode
+    flat.title = !reviewCamera && automatic ? '한쪽에 모이면 자동 확대 · 눌러서 경기장 전체 보기' : title
+    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.watchView === mode))
+  }
+  select(camera)
   $('Empty').innerHTML = outlines[sport] || ''
-  frame.dataset.camera = camera
   for (const button of buttons)
     button.onclick = () => {
       const mode = button.dataset.watchView
-      if (mode === camera && !automatic) return
-      flat.title = title
-      automatic = false
-      camera = mode
-      frame.dataset.camera = mode
-      for (const b of buttons) b.setAttribute('aria-pressed', String(b === button))
+      if (reviewCamera) {
+        if (mode === reviewCamera) return
+        reviewCamera = mode
+      } else {
+        if (mode === camera && !automatic) return
+        automatic = false
+        camera = mode
+      }
+      select(mode)
       refresh()
     }
   return {
+    // Keep the live camera and its automatic crop intact during slow motion.
+    slowView(active) {
+      if (active !== !!reviewCamera) {
+        reviewCamera = active ? camera : undefined
+        views.toggleAttribute('data-slow', active)
+        views.setAttribute('aria-label', active ? '0.5배속 복기 시점 · 종료하면 원래 시점으로 복귀' : '미니 경기장 시점')
+        follow.title = active ? '이 작전만 근접 보기 · 종료하면 원래 시점으로 복귀' : followTitle
+        select(camera)
+      }
+      return reviewCamera ?? camera
+    },
     get automatic() { return automatic },
     get camera() {
       return camera
