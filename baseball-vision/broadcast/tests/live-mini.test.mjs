@@ -80,3 +80,54 @@ test('빈 검출에서 중복 식별자와 앞뒤의 공은 복사하지 않는�
   for (const row of [first, miss(200), plate(300)]) mini.observe(row)
   assert.deepEqual(mini.at(200, { ball: [{ ms: 190 }], people: [] }).ball, [])
 })
+
+test('BS005 큰 타자와 베이스의 선수는 넓은 땅과 실제 발목이 함께 보이면 유지한다', () => {
+  const joints = []
+  joints[15] = { c: 0.95, y: 449 }
+  const player = { id: 1, x: 356, y: 63, h: 427, w: 212, role: 'player', joints }
+  for (const view of ['field', 'mound', 'running', 'playerClose', 'pitcherClose']) {
+    for (const surface of [0.85, 0.89]) {
+      const mini = watchPlayers()
+      for (const ms of [0, 100, 200, 300, 400]) {
+        const frame = plate(ms, { view, people: [player], surface })
+        mini.observe(frame, false)
+        assert.equal(mini.at(ms, frame), frame)
+      }
+    }
+  }
+})
+
+test('BS004 인터뷰 뒤 한 번의 마운드 분류나 발목이 안 보이는 BS007 근접 화면은 표시하지 않는다', () => {
+  for (const smooth of [true, false]) {
+    const mini = watchPlayers()
+    const p = { role: 'player', h: 371, y: 110, joints: [] }
+    p.joints[16] = { c: 0.99, y: 450 }
+    const interview = (ms, view) => plate(ms, { view, surface: 0.36, people: [p] })
+    for (let ms = 0; ms <= 1000; ms += 100) {
+      mini.observe(interview(ms, ms >= 500 && ms <= 800 ? 'mound' : 'field'), smooth)
+      assert.equal(mini.at(ms - 300, plate(ms - 300)), null)
+    }
+    const close = plate(1200, { view: 'batterClose', surface: 0.7, people: [{ ...p, joints: [] }] })
+    mini.observe(close, smooth)
+    assert.equal(mini.at(1200, close), null)
+  }
+})
+
+test('BS018 같은 카메라의 필드에서 주루가 확인돼도 지연 화면을 다시 비우지 않는다', () => {
+  const people = [18, 17].map((id, i) => ({ id, role: 'player', x: 200 + i * 240, y: 150, h: 166, w: 60 }))
+  const field = ms => plate(ms, { view: 'field', people })
+  const run = plate(5133, { view: 'running', people: [...people, { ...people[0], id: 19, role: 'moving' }] })
+  for (const [row, keep] of [
+    [run, true],
+    [{ ...run, people: [people[0]] }, false],
+    [{ ...run, camera: { start: 5133 } }, false],
+    [{ ...run, ms: 5500 }, false],
+    [{ ...run, people: people.map(p => ({ ...p, x: p.x + 300 })) }, false]
+  ]) {
+    const mini = watchPlayers()
+    for (const ms of [4700, 4800, 4900, 5000, 5087]) mini.observe(field(ms))
+    mini.observe(row)
+    const original = field(4833)
+    assert.equal(mini.at(4833, original), keep ? original : null)
+  }
+})

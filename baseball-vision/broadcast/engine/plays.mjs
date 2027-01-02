@@ -3947,6 +3947,7 @@ export class PlayDetector {
       ms: frame.ms,
       view,
       field: frame.field,
+      surface: frame.grass + frame.clay,
       camera: { start: this.shotStart, ...frame.shift, diamond: frame.diamond },
       poseSample: this.lastPose === frame.ms,
       shirt:

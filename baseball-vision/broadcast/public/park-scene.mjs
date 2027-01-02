@@ -1080,14 +1080,39 @@ export class LiveScene {
   }
 }
 
-// Turf behind an interview and a close-up role guess do not establish
-// play. On the 960 × 540 detector image require field geometry or an
-// identified play when an anonymous foreground figure fills over half.
-function miniField(frame) {
-  if (!['plate', 'mound', 'field', 'running'].includes(frame.view) || frame.field === false) return false
-  if (!frame.field && frame.view !== 'running') return false
-  if (frame.view !== 'field' || frame.camera?.diamond || frame.ball.length) return true
-  return !frame.people.some(p => p.h > 270) || frame.people.some(p => p.runId != null)
+// A close field-level shot can show the batter and catcher or a runner
+// on dirt without a diamond fit. Require both a broad playing surface and
+// a visible ankle on the foreground person, not just a close-up role guess.
+export function miniField(frame) {
+  const { view, field, people, surface } = frame
+  if (view === 'running' && field == null) return people.some(p => p.role === 'moving')
+  if (!field) return false
+  if (view === 'plate') return true
+  const close = ['playerClose', 'pitcherClose', 'batterClose'].includes(view)
+  if (!close && !['field', 'mound', 'running'].includes(view)) return false
+  if (!close && frame.camera?.diamond) return true
+  const foreground = people.filter(p => p.h > 270)
+  if (!foreground.length) return !close
+  return surface >= 0.55 && foreground.some(p =>
+    p.joints?.slice(15, 17).some(q => q?.c >= 0.3 && q.y >= p.y + 0.65 * p.h))
+}
+
+// A runner joining a field shot changes the classifier label without
+// changing cameras. Keep only the normal delayed output, never blend
+// across labels in the recovery buffer.
+function sameFieldShot(prior, frame) {
+  if (!Number.isFinite(frame.camera?.start) || prior.camera?.start !== frame.camera.start ||
+      !(frame.ms > prior.ms && frame.ms - prior.ms <= 100) ||
+      !((prior.view === 'field' && frame.view === 'running') ||
+        (prior.view === 'running' && frame.view === 'field'))) return false
+  const matches = new Set()
+  for (const p of frame.people) {
+    if (p.role !== 'player' || p.id == null || p.estimated || p.unstable || p.corrected) continue
+    const q = prior.people.find(q => q.id === p.id && q.role === p.role)
+    if (q && !q.estimated && !q.unstable && !q.corrected &&
+        Math.hypot(p.x - q.x, p.y - q.y) < 0.3 * Math.min(p.h, q.h)) matches.add(p.id)
+  }
+  return matches.size >= 2
 }
 
 // The ledger drops its window after 250 ms. A 4 Hz feed can cross that
@@ -1122,8 +1147,9 @@ export function watchPlayers() {
       frame.ms - pose.ms > displayDelay)
     if (prior && (prior.camera?.start !== frame.camera?.start || prior.view !== frame.view ||
         !(gap > 0 && gap <= displayDelay) || (gap > 250 && !Number.isFinite(frame.camera?.start)) || lostPose)) {
+      const since = sameFieldShot(prior, frame) ? start : frame.ms
       reset()
-      start = frame.ms
+      start = since
     } else if (gap > 250) interrupted = frame.ms
     const row = { ms: frame.ms, view: frame.view, camera: frame.camera, people: frame.people,
       poseSample: frame.poseSample, ball: [] }

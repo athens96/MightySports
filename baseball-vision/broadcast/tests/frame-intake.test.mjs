@@ -138,3 +138,47 @@ test('only the inspection window near a release is marked, never an invented pit
   }
   assert.deepEqual(lossSummary([{ start: 10, ms: 100, reason: 'delivery', count: 4 }], []).nearby, [])
 })
+
+test('BS018 60Hz 입력에서 타석이 안정되면 분석 대기가 컷으로 이어지는 연속 누락을 줄인다', () => {
+  function playback(field) {
+    const queue = new FrameIntake(), pending = []
+    let previous = 0, shot = 0, gaps = 0, accepted = 0
+    for (let i = 0; i < 60 * 12; i++) {
+      const ms = Math.round(i * 1000 / 60)
+      while (pending[0]?.end <= ms) queue.done(pending.shift())
+      if (queue.full(true, ms, ms)) continue
+      if (ms - previous > 280) {
+        shot = ms
+        gaps++
+      }
+      // BS018 worker replies at source times 8886, 8906 and 8954 ms.
+      const end = Math.max(ms, pending.at(-1)?.end ?? 0) + [81, 30, 30][accepted % 3]
+      pending.push({ ms, field, camera: { start: shot }, end })
+      queue.push(ms)
+      previous = ms
+      accepted++
+    }
+    return { gaps, accepted }
+  }
+  const before = playback(false), after = playback(true)
+  assert.ok(before.gaps > 0)
+  assert.equal(after.gaps, 0)
+  assert.ok(after.accepted >= before.accepted * 0.96)
+})
+
+test('필드가 끊기거나 시각이 역행하면 대기 제한을 이월하지 않고 파일 입력은 그대로 둔다', () => {
+  for (const next of [
+    null, { ms: 200, field: false }, { ms: 200, field: true, camera: { start: 200 } },
+    { ms: 80, field: true, camera: { start: 0 } }, { ms: 390, field: true, camera: { start: 0 } }
+  ]) {
+    const q = new FrameIntake()
+    for (let i = 0; i < 6; i++) q.push(i)
+    for (const ms of [0, 100]) q.done({ ms, field: true, camera: { start: 0 } })
+    assert.equal(q.full(true, 120, 120), true)
+    assert.equal(q.full(false, 120, 120), false)
+    assert.equal(q.full(true, 120, 90), false)
+    assert.equal(q.full(true, 120, 400), false)
+    q.done(next)
+    assert.equal(q.full(true, 140, (next?.ms ?? 130) + 10), false)
+  }
+})

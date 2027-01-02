@@ -21,7 +21,7 @@ import { states } from './record.mjs'
 import { sourceRect } from './vision.mjs'
 import { createLivePark, createPark, motionEnabled } from './park.mjs'
 import { parkForRecording } from './park-names.mjs'
-import { batAt, replayScene, roleOf } from './park-scene.mjs'
+import { batAt, miniField, replayScene, roleOf } from './park-scene.mjs'
 import { InputTimes } from './time-index.mjs'
 import { FilePace, FrameIntake } from './frame-intake.mjs'
 import { sampleMoments, atSample, replayMedia } from './sim-source.mjs'
@@ -823,8 +823,8 @@ export function createLive({
           return
         }
         if (msg.type !== 'observed') return
-        intake.done()
         const { result } = msg
+        intake.done(data.screen && active && result.ms > barrierMs && miniField(result) ? result : null)
         const received = performance.now()
         const picture = picturesByTime.get(result.ms)
         picturesByTime.delete(result.ms)
@@ -1320,7 +1320,7 @@ export function createLive({
         if (video.playbackRate !== next) video.playbackRate = next
       }
       last = ms
-      if (intake.full(isLive)) {
+      if (intake.full(isLive, performance.now(), ms)) {
         miss('queue', ms, 1)
         return
       }
@@ -1389,6 +1389,7 @@ export function createLive({
     active = false
     inputTimes.reset()
     mode = 'paused'
+    intake.field = null
     park.pause()
     cancelSampling()
     updateState()
@@ -1398,6 +1399,7 @@ export function createLive({
     inputTimes.reset()
     picturesByTime.clear()
     barrierMs = last
+    intake.field = null
     follow.reset()
     park.reset('분석 보류')
     worker.postMessage({ type: 'break', epoch: run, ms: last, blocked: reason })

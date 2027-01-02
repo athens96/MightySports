@@ -3,20 +3,36 @@
 // pending images so a slow worker cannot form an unbounded live delay.
 export class FrameIntake {
   sent = []
+  field = null
   skipped = 0
   losses = []
   get pending() {
     return this.sent.length
   }
-  full(live, now = performance.now()) {
+  full(live, now = performance.now(), ms) {
     const count = this.pending
+    // At 40–60 ms per picture a backlog of seven can repeatedly hit
+    // the age limit, starving the sampler long enough to force a cut.
+    // Keep up to three (~180 ms) only on a recently confirmed field.
+    const field = this.field
+    if (live && count >= 3 && field?.stable &&
+        ms > field.ms && ms - field.ms <= 280) return true
     return count >= (live ? 7 : 12) || (count > 0 && now - this.sent[0] >= (live ? 235 : 400))
   }
   push(now = performance.now()) {
     this.sent.push(now)
   }
-  done() {
+  done(observation) {
     this.sent.shift()
+    const shot = observation?.camera?.start
+    if (!observation?.field || !Number.isFinite(shot)) {
+      this.field = null
+      return
+    }
+    const { ms } = observation
+    const prior = this.field
+    const same = prior?.shot === shot && ms > prior.ms && ms - prior.ms <= 280
+    this.field = { shot, ms, stable: same }
   }
   miss(reason, start, ms, count = 1) {
     if (!Number.isSafeInteger(count) || count <= 0 || ms < 0 || !Number.isSafeInteger(ms)) return
