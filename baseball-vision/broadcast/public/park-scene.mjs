@@ -873,12 +873,47 @@ function bodySample(p, frame) {
   }
 }
 
+// A pose-only plate event can precede the first ball by several frames.
+// Ease into the load, leaving the fast arm swing for the observed flight.
+function liveDelivery(event, item, prior) {
+  const cue = pitchCue(event, item.ms)
+  if (!cue) return
+  const id = event.id ?? event.startMs
+  const dt = item.ms - prior?.ms
+  const same = prior?.id === id && prior.view === event.view && dt >= 0 && dt <= 250
+  const waiting = event.view === 'plate' && !event.ball?.length
+  let blend
+  if (waiting) {
+    if (cue.elapsed > -0.38) cue.elapsed = -0.16 - 0.22 * Math.exp(-(cue.elapsed + 0.38) / 0.22)
+    cue.weight *= 0.55
+  } else if (same) {
+    // Join the measured clock within 90 ms, by release if still ahead.
+    // A late first sighting already in follow-through skips the swing.
+    blend = prior.waiting ? { ms: prior.ms, cue: prior.cue } : prior.blend
+    if (blend) {
+      const age = item.ms - blend.ms
+      cue.weight = lerp(blend.cue.weight, cue.weight, Math.min(1, age / 90))
+      if (cue.elapsed < 0) {
+        const duration = Math.min(90, event.ms - blend.ms)
+        cue.elapsed = lerp(blend.cue.elapsed, cue.elapsed, Math.min(1, age / duration))
+      }
+      if (age >= 90) blend = undefined
+    }
+  }
+  // Even a short early ball path can be replaced. Let the corrected
+  // clock catch up to the last pose, never keep the old release time.
+  if (same) cue.elapsed = Math.max(prior.cue.elapsed, cue.elapsed)
+  item.pitchCue = cue
+  return { id, view: event.view, ms: item.ms, waiting, blend, cue }
+}
+
 // Track confirmation needs several consecutive images. Buffer a short interval
 // of metadata so the first visible part of a throw also moves in the inset.
 // The worker, video, observations and saved timestamps never wait for this.
 export const displayDelay = 300
 export class LiveScene {
   frames = []
+  #deliveries = new Map()
   #opening = new WeakMap()
 
   // Store the opening direction with each buffered frame. It must survive
@@ -909,6 +944,7 @@ export class LiveScene {
     if (smooth) for (const frame of this.frames) this.references.update(frame, bodySample, fieldPoint)
   }
   reset() {
+    this.#deliveries.clear()
     this.lastShown = null
     this.references = new LiveReferences()
     this.frames = []
@@ -922,6 +958,7 @@ export class LiveScene {
     }
     if (prev && (prev.camera?.start !== frame.camera?.start || frame.ms <= prev.ms || frame.ms - prev.ms > 250))
       frames.length = 0
+    if (!frames.length) this.#deliveries.clear()
     if (this.smooth) {
       if (!frames.length) {
         this.lastShown = null
@@ -944,6 +981,8 @@ export class LiveScene {
   }
   at(ms, smooth = this.smooth) {
     const { frames } = this
+    const previous = this.#deliveries
+    this.#deliveries = new Map()
     const current = frames.findLast((f) => f.ms <= ms)
     const people = []
     if (!current) return { ms: Math.max(0, ms), people, ball: [] }
@@ -1042,22 +1081,27 @@ export class LiveScene {
         if (fading.has(p.id)) item.fading = true
       }
       if (item && role === 'pitcher' && p.id != null && !item.fading) {
-        // A delayed confirmation must match this shirt in the current shot.
+        // Match this shirt only against the newest version of each pitch.
+        // An unmatched correction must not revive its provisional copy.
+        const seen = new Set()
         for (let k = frames.length - 1; k >= 0; k--) {
           const f = frames[k]
           if (f.view !== current.view) break
-          const event = f.events?.find(
-            (e) =>
-              e.kind === 'pitch' &&
-              e.view === current.view &&
+          const event = f.events?.find((e) => {
+            if (e.kind !== 'pitch' || e.view !== current.view) return false
+            const id = e.id ?? e.startMs
+            if (seen.has(id)) return false
+            seen.add(id)
+            return (
               e.startMs >= (current.camera?.start ?? 0) &&
               e.startMs <= item.ms &&
               e.player?.some((q) => q.ms <= item.ms &&
                 samples.some((a) => a.ms === q.ms && Math.hypot(a.x - q.x, a.y - q.y) < 3))
-          )
+            )
+          })
           if (!event) continue
-          const cue = pitchCue(event, item.ms)
-          if (cue) item.pitchCue = cue
+          const delivery = liveDelivery(event, item, previous.get(p.id))
+          if (delivery) this.#deliveries.set(p.id, delivery)
           break
         }
       }

@@ -136,3 +136,87 @@ test('실시간 지연 창에서 확인된 같은 투수만 투구하고 다른 
     assert.deepEqual(live.at(3500).people, [])
   }
 })
+
+// Shift the measured poses so the opening at 3200 precedes both BS018
+// releases. Feed separate worker snapshots through the 300 ms live delay.
+function livePitch(smooth, early, release, before, after) {
+  const live = new LiveScene({ smooth })
+  const shift = (rows, offset) => rows.map((q) => ({ ...q, ms: q.ms + offset }))
+  const player = shift(pitch.player, early - 3200)
+  const ball = shift(pitch.ball, release - pitch.ball[0].ms)
+  const provisional = { ...pitch, player, startMs: player[0].ms, endMs: player.at(-1).ms, ms: early, ball: [] }
+  const confirmed = { ...provisional, ms: release, ball }
+  function frame(ms, event, id = 1) {
+    const q = player.findLast((q) => q.ms <= ms)
+    const joints = Array.from({ length: 17 }, (_, i) => {
+      const x = q.joints[2 * i - 10], y = q.joints[2 * i - 9]
+      return { x, y, c: x >= 0 && y >= 0 ? 1 : 0 }
+    })
+    return {
+      ms, view: 'plate', camera: { start: 0 },
+      people: [{ id, role: 'pitcher', x: q.x - 40, y: q.y - 80, w: 80, h: 160, joints }],
+      events: event ? [event] : [], ball: event?.ball ?? [], ballKind: 'pitch'
+    }
+  }
+  const times = [before, after, release, ...player.map((q) => q.ms)]
+  for (const ms of [...new Set(times)].sort((a, b) => a - b)) {
+    if (ms >= early - 400 && ms < before + 300) live.update(frame(ms))
+  }
+  return { live, provisional, confirmed, frame }
+}
+
+test('BS018 실시간 두 투구의 임시 시각을 정정해도 팔은 한 번만 나가고 공 시각에 맞는다', () => {
+  for (const smooth of [true, false]) {
+    for (const [early, release, before, after] of [
+      [9530, 9830, 9657, 9663],
+      [31080, 31430, 31285, 31311]
+    ]) {
+      const { live, provisional, confirmed, frame } = livePitch(smooth, early, release, before, after)
+      const snapshot = structuredClone(confirmed)
+      const a = pitcher(live.update(frame(before + 300, provisional)))
+      const b = pitcher(live.update(frame(after + 300, confirmed)))
+      assert.equal(a.ms, before)
+      assert.equal(b.ms, after)
+      assert.ok(a.pitchCue.elapsed < 0 && a.pitchCue.weight > 0 && a.pitchCue.weight < 1)
+      assert.ok(b.pitchCue.elapsed >= a.pitchCue.elapsed && b.pitchCue.elapsed < 0)
+      assert.equal(a.pitchCue.direction, b.pitchCue.direction)
+      const hand = (p) => platePose(p, 0.47).limb(1).hand
+      assert.ok(Math.hypot(...hand(a).map((x, i) => x - hand(b)[i])) < 0.1)
+      const contact = live.present(release)
+      assert.equal(pitcher(contact).pitchCue.elapsed, 0)
+      assert.equal(pitcher(contact).pitchCue.weight, 1)
+      const follow = live.present(release + 50)
+      assert.ok(pitcher(follow).pitchCue.elapsed > 0)
+      assert.ok(follow.ball.length)
+      const fresh = livePitch(smooth, early, release, before, after).live
+      fresh.update(frame(before + 300))
+      fresh.update(frame(after + 300, confirmed))
+      assert.deepEqual(follow, fresh.present(release + 50))
+      assert.deepEqual(confirmed, snapshot)
+      assert.deepEqual(live.at(after), fresh.at(after))
+    }
+  }
+})
+
+test('공이 늦게 처음 보이면 현재 자세로 합류하고 정정된 선수와 맞지 않으면 이전 투구를 버린다', () => {
+  const { live, provisional, confirmed, frame } = livePitch(true, 9530, 9830, 9890, 9900)
+  const first = pitcher(live.update(frame(10190, provisional)))
+  assert.ok(first.pitchCue.elapsed < 0)
+  const late = pitcher(live.update(frame(10200, confirmed)))
+  assert.equal(late.pitchCue.elapsed, 0.07)
+  assert.equal(pitcher(live.present(10000)).pitchCue.elapsed, 0.17)
+  const other = { ...confirmed, player: confirmed.player.map((q) => ({ ...q, x: q.x + 200 })) }
+  assert.ok(!pitcher(live.update(frame(10310, other))).pitchCue)
+})
+
+test('기존 공 경로까지 교체하면 마지막 자세에서 새 시각을 기다리되 다른 투구에는 적용하지 않는다', () => {
+  for (const same of [true, false]) {
+    const { live, provisional, confirmed, frame } = livePitch(false, 9530, 9830, 9657, 9663)
+    const initial = { ...provisional, ball: confirmed.ball.slice(0, 3).map((q) => ({ ...q, ms: q.ms - 300 })) }
+    assert.equal(pitcher(live.update(frame(9957, initial))).pitchCue.elapsed, 0.127)
+    const next = same ? confirmed : { ...confirmed, id: confirmed.id + 1 }
+    assert.equal(pitcher(live.update(frame(9963, next))).pitchCue.elapsed, same ? 0.127 : -0.167)
+    for (const ms of [10000, 10100, 10200]) live.update(frame(ms, next))
+    assert.equal(pitcher(live.present(10030)).pitchCue.elapsed, 0.2)
+  }
+})
