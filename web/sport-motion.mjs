@@ -4,18 +4,33 @@ import basketball from './sport-basketball.mjs'
 import tennis from './sport-tennis.mjs'
 
 export { joints }
-export const joint = Object.freeze(Object.fromEntries(joints.map((name, i) => [name, i])))
-const opposite = joints.map(
-  (name) => joint[name.replace(/^(Left|Right)/, (side) => (side === 'Left' ? 'Right' : 'Left'))]
-)
-const clips = new Map()
-for (const [sport, group] of Object.entries({ soccer, baseball, basketball, tennis })) {
-  for (const [key, [frames, contact, loop, data]] of Object.entries(group)) {
-    const period = loop ? frames / 60 : null
-    const duration = period ?? (frames - 1) / 60
-    const info = Object.freeze({ key, sport, frames, fps: 60, contact, loop, period, duration })
-    clips.set(key, { info, data })
+// The vision worker imports field geometry through the scene module.
+// These lookups only build local tables and can be dropped with the renderer.
+export const joint = /* @__PURE__ */ createJointIndex()
+const opposite = /* @__PURE__ */ mirrorIndices()
+const clips = /* @__PURE__ */ createClips()
+
+function createJointIndex() {
+  return Object.freeze(Object.fromEntries(joints.map((name, i) => [name, i])))
+}
+
+function mirrorIndices() {
+  return joints.map(
+    (name) => joint[name.replace(/^(Left|Right)/, (side) => (side === 'Left' ? 'Right' : 'Left'))]
+  )
+}
+
+function createClips() {
+  const clips = new Map()
+  for (const [sport, group] of Object.entries({ soccer, baseball, basketball, tennis })) {
+    for (const [key, [frames, contact, loop, data]] of Object.entries(group)) {
+      const period = loop ? frames / 60 : null
+      const duration = period ?? (frames - 1) / 60
+      const info = Object.freeze({ key, sport, frames, fps: 60, contact, loop, period, duration })
+      clips.set(key, { info, data })
+    }
   }
+  return clips
 }
 
 export function motionInfo(key) {

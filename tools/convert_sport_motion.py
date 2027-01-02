@@ -105,11 +105,11 @@ def convert(source):
             clips[key] = [meta["n"], meta.get("kontakt"), "kreis" in meta, encode(xyz)]
         text = "// Booca All Sports © 2026 Booca, Inc. CC BY 4.0 · see sport-credits.mjs\n"
         if sport == "soccer":
-            text += "export const joints = Object.freeze(" + json.dumps(joints) + ")\n"
-        text += "export default Object.freeze({\n"
+            text += "export const joints = /* @__PURE__ */ Object.freeze(" + json.dumps(joints) + ")\n"
+        text += "export default /* @__PURE__ */ (() => Object.freeze({\n"
         for key, clip in clips.items():
             text += f"  {key}: Object.freeze({json.dumps(clip)}),\n"
-        (WEB / f"sport-{sport}.mjs").write_text(text + "})\n")
+        (WEB / f"sport-{sport}.mjs").write_text(text + "}))()\n")
 
 
 if __name__ == "__main__":

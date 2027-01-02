@@ -2,8 +2,6 @@ import { joint as index, motionInfo, sampleMotion } from '../../../web/sport-mot
 import { afterCameraCut } from './plate-window.mjs'
 import { actorPath } from './pitcher-tail.mjs'
 
-const clip = motionInfo('baseball')
-
 // Coordinates are local to the figure, in units of standing height. None
 // of these joints are observations, field positions or play decisions.
 const unit = (v) => Math.max(0, Math.min(1, v))
@@ -171,10 +169,11 @@ export function pitchCue(event, ms) {
     !['plate', 'mound'].includes(event.view) ||
     !event.signals?.includes('arms') ||
     !event.signals.includes('followThrough') ||
-    afterCameraCut(event) ||
-    !clip
+    afterCameraCut(event)
   )
     return
+  const clip = motionInfo('baseball')
+  if (!clip) return
   const elapsed = (ms - event.ms) / 1000
   const end = clip.duration - clip.contact
   if (!(elapsed > -clip.contact && elapsed < end)) return
@@ -229,6 +228,7 @@ export function pitchCue(event, ms) {
 // Keep the rig's side convention (+1 throws, -1 wears the mitt). The
 // mirrored clip supplies the opposite anatomical joints for a lefty.
 function delivery(p, height, base) {
+  const clip = motionInfo('baseball')
   const { elapsed, direction, weight, lift } = p.pitchCue
   // The filmed windup is longer than the clip's. Stretch the load while
   // preserving the original 60 Hz arm acceleration and follow-through.
