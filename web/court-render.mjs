@@ -1517,7 +1517,10 @@ export function renderCourt(canvas, history, t, options = {}) {
   if (options.design && f.status === 'play') paintTargets(ctx, c, options.design, f, r)
   let ballPoint
   if (spatial) {
-    if (f.status === 'play' && (options.playing || (sport === 'tennis' && c.playback)) &&
+    // The normal 3D desk keeps its own projection, labels and picking.
+    c.deskMotion = !c.playback && !options.compare && !options.design && !options.place && !decision
+    // Rebuild the same stride when paused or seeking with trails hidden.
+    if (f.status === 'play' && (options.playing || c.playback || c.deskMotion) &&
         options.smooth !== false && !decision) {
       for (const q of f.players)
         if (!paths.has(q.id)) paths.set(q.id, playerTrail(history.frames, index, view.time, q, 0.32, sport))
@@ -1536,8 +1539,6 @@ export function renderCourt(canvas, history, t, options = {}) {
     // The commentary ring belongs on the floor, behind the rigs, equipment and ball.
     if (watching && options.playback && !options.replay && options.pointed && f.t <= view.time)
       ringPlayer(canvas, { frame: f, chart: c }, options.pointed)
-    // The normal 3D desk keeps its own projection, labels and picking.
-    c.deskMotion = !c.playback && !options.compare && !options.design && !options.place && !decision
     const point = arenaPlay(ctx, c, view, paths, history, focus, options.smooth === false) ?? c.rimPoint
     ballPoint = c.ballEdge || point
     if (c.ballEdge) ballDirection(ctx, c, f.ball, measuredTennis)

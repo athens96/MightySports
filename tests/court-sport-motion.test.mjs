@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { foot } from '../tools/sources.mjs'
 import { chronicle } from '../web/court-analysis.mjs'
 import { courtMiniOptions } from '../web/court-app.mjs'
-import { arenaPlay } from '../web/court-arena.mjs'
+import { arenaPlay, courtRun } from '../web/court-arena.mjs'
 import { courtDemo } from '../web/court-demos.mjs'
 import { one, dist } from '../web/court-math.mjs'
 import { courtPose } from '../web/court-poses.mjs'
@@ -182,6 +182,90 @@ test('MS-113 · 같은 위치와 타점에서 점프슛과 레이업은 양쪽 3
         const difference = a[i].reduce((sum, v, j) => sum + Math.abs(v - b[i][j]), 0)
         assert.ok(smooth ? difference > 1000 : difference === 0, [camera, smooth, i, difference].join(' '))
       }
+    }
+  }
+})
+
+test('MS-113 · 달리기는 같은 선수의 연속 전진만 허용하고 옆걸음·후진·떨림·급변·경계를 거른다', () => {
+  const track = (xs) => xs.map((x, i) => frame(i / 10, [person('A1', x, 5)]))
+  const run = (frames, dx = 1, dy = 0, patch = {}) => {
+    const f = frames[3]
+    return courtRun(frames, { frame: f, index: 3, time: f.t, ...patch }, f.players[0], dx, dy)
+  }
+  const slow = track([4, 4.23, 4.46, 4.69])
+  const fast = track([4, 4.6, 5.2, 5.8])
+  assert.ok(Math.abs(run(slow).speed - 2.3) < 1e-8)
+  assert.ok(Math.abs(run(fast).speed - 6) < 1e-8)
+  assert.deepEqual(run([...fast, frame(0.4, [])]), run(fast))
+  assert.equal(run(fast, 0, 1), undefined)
+  assert.equal(run(fast, -1, 0), undefined)
+  assert.equal(run(fast, 1, 0, { decision: true }), undefined)
+  assert.equal(run(fast, 1, 0, { time: 0.51 }), undefined)
+  for (const xs of [
+    [4, 4, 4, 4],
+    [4, 4.5, 4.1, 4.55],
+    [4, 4, 4, 4.8],
+    [4, 4.2, 6.1, 6.3],
+    [4, 4.4, 4.9, 4.9]
+  ])
+    assert.equal(run(track(xs)), undefined)
+  for (const patch of [
+    { status: 'cut' },
+    { scene: 2 },
+    { players: [] },
+    { players: [person('A2', 5.2, 5)] },
+    { players: [{ ...person('A1', 5.2, 5), estimated: true }] }
+  ]) {
+    const broken = fast.slice()
+    broken[2] = { ...fast[2], ...patch }
+    assert.equal(run(broken), undefined)
+  }
+})
+
+test('MS-113 · 슛 없는 실측 이동은 3D에서만 하체가 바뀌고 정지·복기와 라켓 위치가 재현된다', () => {
+  for (const [h, t, id] of [
+    [teamtrack, 18.0847, 'P05'],
+    [davis, 14.8, 'P02']
+  ]) {
+    for (const camera of ['tilt', 'follow', 'real', 'flat']) {
+      const canvas = createCanvas(245, 159)
+      canvas.ownerDocument = { createElement: () => createCanvas(1, 1) }
+      const opts = { ...moving, camera, focus: id, trails: false }
+      const settings = courtMiniOptions(h, t, viewAt(h, t, opts), opts)
+      const { index, frame } = settings.view
+      const p = one(frame, id)
+      assert.equal(courtPose(h, settings.view, p, 0, false).motion, undefined)
+      // Keep the exact same frame and trail geometry. Only break the
+      // reliability of the preceding observation for the lower body.
+      const frames = h.frames.slice()
+      const prior = frames[index - 1]
+      frames[index - 1] = {
+        ...prior,
+        players: prior.players.map((q) => (q.id === id ? { ...q, obscured: true } : q))
+      }
+      const interrupted = { ...h, frames }
+      const ctx = canvas.getContext('2d')
+      const ellipses = []
+      const ellipse = ctx.ellipse.bind(ctx)
+      ctx.ellipse = (...args) => {
+        ellipses.push(args)
+        ellipse(...args)
+      }
+      const draw = (history, options = {}) => {
+        ellipses.length = 0
+        const v = renderCourt(canvas, history, t, { ...settings, ...options })
+        assert.deepEqual(v.frame, frame)
+        return canvas.toBuffer('image/png')
+      }
+      const original = draw(h)
+      const marks = ellipses.slice()
+      assert.equal(original.equals(draw(interrupted)), camera === 'flat', camera + ' ' + id)
+      if (h === davis) assert.deepEqual(ellipses, marks)
+      renderCourt(canvas, h, t + 1, opts)
+      assert.ok(original.equals(draw(h, { replay: true })))
+      const paused = draw(h, { playing: false })
+      assert.ok(paused.equals(draw(h, { playing: false })))
+      assert.ok(draw(h, { smooth: false }).equals(draw(interrupted, { smooth: false })))
     }
   }
 })

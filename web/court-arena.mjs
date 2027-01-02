@@ -1,6 +1,6 @@
 // A metre-based surface, arena furniture and player rigs. The court plane
 // is shared with tactical overlays and pointer picking, including on zoom.
-import { joint, sampleMotion } from './sport-motion.mjs'
+import { joint, motionInfo, sampleMotion } from './sport-motion.mjs'
 import { basketballDisplay, basketballScale, courtPose, tennisArm, basketballArm } from './court-poses.mjs'
 import { tennisDisplay, tennisScale } from './court-tennis-display.mjs'
 import { clamp, connected, located, one } from './court-math.mjs'
@@ -870,6 +870,94 @@ function runningStep(path, time, dx, dy, scale, wave, width, tennis) {
   }
 }
 
+const ramp = (x) => {
+  const u = clamp(x, 0, 1)
+  return u * u * (3 - 2 * u)
+}
+
+// Require two successive forward displacements. The smoothed drawing trail
+// can bridge gaps and jitter, so use only raw observations to qualify a run.
+export function courtRun(frames, view, p, dx, dy) {
+  const last = frames[view.index]
+  if (
+    !observed(p) ||
+    p.obscured ||
+    view.decision ||
+    view.frame.status !== 'play' ||
+    last?.status !== 'play' ||
+    last.scene !== view.frame.scene ||
+    last.t > view.time ||
+    view.time - last.t > 0.18
+  )
+    return
+  const end = one(last, p.id)
+  if (!observed(end) || end.obscured || end.side !== p.side) return
+  let start = end,
+    since = last.t,
+    middle,
+    distance = 0
+  for (let i = view.index - 1; i >= 0 && last.t - since < 0.28; --i) {
+    const f = frames[i]
+    const dt = since - f.t
+    if (!connected(f, frames[i + 1]) || dt > 0.21) break
+    const q = one(f, p.id)
+    if (!observed(q) || q.obscured || q.side !== p.side) break
+    const step = Math.hypot(start.x - q.x, start.y - q.y)
+    if (step > 10 * dt + 0.06) return
+    distance += step
+    start = q
+    since = f.t
+    if (!middle && last.t - since >= 0.09) middle = { q, t: since }
+  }
+  const span = last.t - since
+  if (!middle || middle.t - since < 0.065 || span < 0.16) return
+  const x = end.x - start.x,
+    y = end.y - start.y
+  const length = Math.hypot(x, y)
+  const speed = length / span
+  if (speed < 1.35 || speed > 8.8) return
+  const along = (a, b, dt) => ((b.x - a.x) * x + (b.y - a.y) * y) / (dt * length)
+  const sustained = Math.min(along(start, middle.q, middle.t - since), along(middle.q, end, last.t - middle.t))
+  // Speed, straightness, persistence and body alignment fade independently.
+  const weight =
+    ramp((span - 0.16) / 0.12) *
+    ramp((speed - 1.35) / 1.2) *
+    ramp((8.8 - speed) / 1.2) *
+    ramp((length / distance - 0.72) / 0.2) *
+    ramp((sustained / speed - 0.3) / 0.45) *
+    ramp(((x * dx + y * dy) / length - 0.68) / 0.25) *
+    ramp((0.18 - (view.time - last.t)) / 0.07)
+  if (weight > 0) return { weight, speed }
+}
+
+// Both loops pass the left foot through recovery about 1/16 cycle in.
+// The existing step supplies phase and stride length so changing clips
+// never restarts a step or displaces a planted shoe.
+function runningLegs(gait, wave, lift, scale, strength) {
+  const cycle = (1 + 1 / 16 + Math.atan2(wave, lift) / tau) % 1
+  const fast = ramp((gait.speed - 3.2) / 1.6)
+  const sample = (key, out, weight) => sampleMotion(key, cycle * motionInfo(key).period, { out, weight })
+  const data = fast === 1 ? sample('la_lauf') : sample('la_traben')
+  if (fast > 0 && fast < 1) sample('la_lauf', data, fast)
+  const stride = Math.min(1, gait.speed / (scale * strideHz * tau * 0.36))
+  const amount = gait.weight * strength
+  return (side, part, x, y, z) => {
+    const i = joint[side + part] * 3
+    const ankle = part === 'Foot' || part === 'ToeBase'
+    const hip = part === 'UpLeg'
+    const swing = Math.max(0, side === 'Left' ? lift : -lift)
+    const w = amount * (ankle ? swing : hip ? 0.48 : 0.8)
+    const reach = (data[i + 2] + (ankle ? 0.15 : 0)) * stride
+    // Keep the recovery foot inside the rig's toe and ankle height range.
+    const high = ankle ? z + (clamp(data[i + 1], 0.069, 0.398) - z) * stride : data[i + 1]
+    return {
+      x: x + (data[i] - x) * w * 0.22,
+      y: y + (reach - y) * w * (ankle ? 0.48 : 1),
+      z: z + (high - z) * w
+    }
+  }
+}
+
 function portrait(c, head, r, skin, seed, facing, front, tennis, pale, mini) {
   const hair = ['#382523', '#182236', '#653b26', '#30232a'][seed % 4]
   const point = (x, y) => ({ x: head.x + r * x, y: head.y + r * y })
@@ -1136,45 +1224,72 @@ function playerRig(b, p, view, path, history, still, display) {
     ax = x / length
     ay = y / length
   }
-  const run = mobile && path.length > 1 && runningStep(path, time, ax, ay, scale, wave, width, tennis)
+  const moving = (b.playback || b.deskMotion) && !still && !view.decision && path.length > 1
+  // Also require the visible stride to be moving forward after stabilization.
+  const forwardSpeed = move * (strideNow.vx * ax + strideNow.vy * ay)
+  const strength =
+    ramp((forwardSpeed - 0.12) / 0.22) *
+    (1 - (pose.motion?.weight || 0)) *
+    (1 - weight) *
+    (1 - split) *
+    (1 - (pose.extend || 0))
+  // The desk can turn a tennis player's gaze all the way into a shuffle.
+  // Qualify those steps against the net, as on the watch court.
+  const deskTennis = tennis && b.deskMotion
+  const gait =
+    moving &&
+    strength > 0 &&
+    courtRun(history.frames, view, p, deskTennis ? Math.sign(b.w / 2 - p.x) : ax, deskTennis ? 0 : ay)
+  const running = gait && runningLegs(gait, wave, lift, scale, strength)
+  const run = (mobile || gait) && path.length > 1 && runningStep(path, time, ax, ay, scale, wave, width, tennis)
+  // Watch rigs already use the trail step. Ease the desk's shorter step into
+  // that same rhythm as the captured gait gains weight.
+  const support = mobile ? 1 : gait ? gait.weight * strength : 0
+  const strideBlend = (base, tracked) => base * (1 - support) + tracked * support
   // Blend the moving feet into the authored strike. Keep the upper body
   // on its original rhythm so the hands and racket meet the same ball.
   const plant = (pose.side || 0) * weight * (pose.volley ? 0.79 : 0.55)
-  const shuffleStep = run ? run.spread * (1 - weight) : slide * wave * 0.18
+  const shuffleStep = run ? strideBlend(slide * wave * 0.18, run.spread * (1 - weight)) : slide * wave * 0.18
   const spread =
     stanceWidth + shuffleStep + (mini ? 0.05 : 0) + 0.14 * split + weight * (pose.serve ? -0.08 : 0.15)
   const legs = [-1, 1]
     .map((sign) => {
       const step = wave * (tennis ? move - Math.abs(slide) : forward) * sign * (1 - weight) + sign * plant
-      const leg = run ? sign * ((run.travel / 0.505) * (1 - weight) + plant) : step
+      const leg = run ? strideBlend(step, sign * ((run.travel / 0.505) * (1 - weight) + plant)) : step
       const push = sign === -pose.side ? drive : 0
       // The recovering leg moves in the direction of travel (positive
       // derivative), with the toe trailing the heel just after push-off.
-      const swing = run ? Math.max(0, lift * sign) * run.lift : Math.max(0, -lift * sign) * move
+      const free = Math.max(0, -lift * sign) * move
+      const swing = run ? strideBlend(free, Math.max(0, lift * sign) * run.lift) : free
       const rise =
         swing * (1 - weight) + (pose.jump || 0) * (sign > 0 ? 0.7 : 0.32) + push * (pose.serve ? 0.56 : 0.24)
       const side = sign > 0 ? 'Left' : 'Right'
-      const hip = bone(side + 'UpLeg', sign * 0.135 + sway, -0.066 * step, 0.894 + bounce)
+      const lower = (part, x, y, z, fx, fy) => {
+        if (!running) return bone(side + part, x, y, z, fx, fy)
+        const point = running(side, part, x, y, z)
+        return bone(side + part, point.x, point.y, point.z, fx, fy)
+      }
+      const hip = lower('UpLeg', sign * 0.135 + sway, -0.066 * step, 0.894 + bounce)
       const bent = 0.07 + 0.255 * rise
-      const knee = bone(
-        side + 'Leg',
+      const knee = lower(
+        'Leg',
         sign * (0.174 + spread * 0.6 + bend * 0.29) + sway * 0.71,
         0.116 + 0.273 * leg + bent * 0.4 + bend * 0.88,
         0.48 + bent * 0.51 - bend * 0.32,
         ax,
         ay
       )
-      const toeRoll = run ? 0.145 * wave * sign * swing * (1 - weight) : 0
-      const foot = bone(
-        side + 'Foot',
+      const toeRoll = run ? 0.145 * wave * sign * swing * (1 - weight) * support : 0
+      const foot = lower(
+        'Foot',
         sign * (0.206 + spread - 0.068 * move),
         leg * 0.505 - 0.12 * rise,
         0.093 + 0.305 * rise,
         ax,
         ay
       )
-      const toe = bone(
-        side + 'ToeBase',
+      const toe = lower(
+        'ToeBase',
         sign * (0.223 + spread - 0.068 * move),
         leg * 0.505 + (mini ? 0.245 : 0.155) - 0.12 * rise,
         0.069 + 0.238 * rise + toeRoll,
