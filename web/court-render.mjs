@@ -136,6 +136,9 @@ function markedPair(samples, start, i, stop, p, q) {
   return separate(-1) && separate(1)
 }
 
+// Keep short bridges rejected by the roster cap private to the 3D renderer.
+const singlesBridges = new WeakMap()
+
 // During recorded play the decoder already supplies the presentation clock.
 // Interpolate positions only. The contact, team, event and decision always
 // belong to the picture at or before that clock, including all saved edits.
@@ -184,7 +187,8 @@ export function courtPlayback(samples, t, sport, match, pan = false) {
     return point
   }
   const players = [],
-    gaps = []
+    gaps = [],
+    bridges = []
   const steady = steadyPlayers(samples, sport, sameView)
   for (const [id, { p: raw, k }] of previous) {
     const p = steady(k, raw)
@@ -199,7 +203,11 @@ export function courtPlayback(samples, t, sport, match, pan = false) {
     const gap = next.k - k > 1 && u > 1e-6
     const player = between(p, next.p, u, gap)
     if (k === i) players.push(player)
-    else gaps.push(player)
+    else {
+      gaps.push(player)
+      if (sport === 'tennis' && match === 'singles' && !screen && i - k <= 2 && dt <= .13)
+        bridges.push(player)
+    }
   }
   // A slot has to be genuinely vacant. Avoid painting a second silhouette
   // on the same person after a temporary ID change or a substitution.
@@ -282,7 +290,10 @@ export function courtPlayback(samples, t, sport, match, pan = false) {
       else addMissing(p)
     }
   }
-  return { ...now, players: visibleRoster(players, now.players, limit), ball }
+  const frame = { ...now, players: visibleRoster(players, now.players, limit), ball }
+  if (bridges.length && frame.players.length < players.length)
+    singlesBridges.set(frame.players, bridges.filter(p => players.includes(p) && !frame.players.includes(p)))
+  return frame
 }
 
 function observations(samples, start, end, screen, steady) {
@@ -629,6 +640,8 @@ export function viewAt(history, t, opts = {}) {
     opts.playback && lag && opts.previous
       ? followUpdate(history.frames, time, preview, opts.previous, history.record.sport)
       : preview
+  if (frame !== preview && singlesBridges.has(preview.players))
+    singlesBridges.set(frame.players, singlesBridges.get(preview.players))
   const index = currentFrame(history.frames, frame.t)
   const q = event?.exchange
   const arrival =
@@ -1294,14 +1307,15 @@ export function observedBall(view, sample) {
 // Walk back from the raw sample so seeking and smoothing cannot turn a
 // later return into evidence. Never transfer the missing player's identity.
 function sidelineSubstitute(frames, index, player) {
-  if (!['A', 'B'].includes(player.side) || player.corrected) return false
+  if (!['A', 'B'].includes(player.side) || player.corrected) return null
   const [length, width] = courtShapes.tennis.size
-  let candidate, first
+  const beyondBaseline = p => (p.x < -5 || p.x > length + 5) && p.y >= 0 && p.y <= width
+  let candidate, first, firstTouch
   let nextTime = frames[index].t
   for (let k = index; k >= 0; k--) {
     const row = frames[k]
     const dt = nextTime - row.t
-    if (row.reason !== 'auto-tennis' || dt > 0.16 ||
+    if (row.reason !== 'auto-tennis' || dt > 0.16 + 1e-7 ||
         (k < index && !connected(row, frames[k + 1]))) break
     const peers = row.players.filter(p => p.side === player.side)
     if (!peers.length) continue
@@ -1309,18 +1323,36 @@ function sidelineSubstitute(frames, index, player) {
     const p = peers[0]
     if (!located(p) || !onScreen(p) || p.corrected || p.estimated || p.unstable) break
     if (p.id !== player.id) {
-      // Require a direct, implausible jump from a measured court position.
-      return !!first && p.y >= 0 && p.y <= width && dist(p, first) > 4 + 11 * dt
+      if (!first || firstTouch) break
+      if (beyondBaseline(first)) {
+        // A deep defender needs stronger evidence: a jump from inside
+        // the court in both metres and image space. Skip only a proven
+        // net-side substitution, keeping the original time bound.
+        if (p.y < 0 || p.y > width) {
+          if (Math.abs(p.x - length / 2) > length / 5) break
+          const skipped = sidelineSubstitute(frames, k, p)
+          if (!skipped) break
+          k = skipped.k + 1
+          continue
+        }
+        if (p.x < 0 || p.x > length || Math.abs(p.u - first.u) < .15) break
+      }
+      if (p.y >= 0 && p.y <= width && dist(p, first) > 4 + 11 * dt) return { k, prior: p }
+      break
     }
-    // Outside the doubles sideline, well away from baseline defenders.
-    if (Math.abs(p.x - length / 2) > length / 5 || (p.y > -1 && p.y < width + 1)) break
+    const deep = beyondBaseline(p)
+    if (deep && frames[index].t - row.t > .16) break
+    if (!deep && (Math.abs(p.x - length / 2) > length / 5 || (p.y > -1 && p.y < width + 1))) break
     candidate ??= p
-    // Allow projection jitter, but keep genuine lateral runs and contacts.
-    if (row.contact?.id === p.id || dist(p, candidate) > 1.2) break
+    // Only a later proximity guess on an already rejected net-side track
+    // may be ignored. A contact on entry still protects the whole track.
+    firstTouch = row.contact?.id === p.id
+    if (firstTouch && (deep || row.contact.evidence !== 'reach' || row.stroke)) break
+    if (dist(p, candidate) > 1.2) break
     first = p
     nextTime = row.t
   }
-  return false
+  return null
 }
 
 export function renderCourt(canvas, history, t, options = {}) {
@@ -1361,8 +1393,21 @@ export function renderCourt(canvas, history, t, options = {}) {
   if (spatial && sport === 'tennis' && cfg.match === 'singles' &&
       ['file', 'screen'].includes(history.record.source) && !decision && !options.design && !options.place &&
       original.status === 'play' && observed.reason === 'auto-tennis' && observed.t <= view.time) {
-    const players = original.players.filter(p => !sidelineSubstitute(history.frames, index, p))
-    if (players.length !== original.players.length) view = { ...view, frame: { ...original, players } }
+    const players = original.players.flatMap(p => {
+      const substitute = sidelineSubstitute(history.frames, index, p)
+      if (!substitute) return [p]
+      const { k, prior } = substitute
+      const bridge = singlesBridges.get(original.players)?.find(q => q.id === prior.id && q.side === p.side)
+      if (!bridge || !options.playing || options.smooth === false) return []
+      // A lone observation at the start of a shot cannot establish identity.
+      for (let j = k - 1; j >= 0 && history.frames[k].t - history.frames[j].t <= memory; j--) {
+        const row = history.frames[j]
+        if (!connected(row, history.frames[j + 1]) || row.reason !== 'auto-tennis') break
+        if (row.players.some(q => q.id === prior.id && q.side === p.side && !q.estimated)) return [bridge]
+      }
+      return []
+    })
+    view = { ...view, frame: { ...original, players } }
   }
   const f = view.frame
   const watching = spatial && c.playback &&
