@@ -13,7 +13,7 @@ import { visibleRoster } from '../../web/watch-motion.mjs'
 import { pointRing, drawWatchMap, mapFlow } from '../../web/watch-map.mjs'
 import { sample, atPlayhead, frameIndex, sideOf, playerOf, sideColor, kitColors } from './match.mjs'
 import { reviewedFrame } from './ball.mjs'
-import { fieldMotion, motionBreak, pictureMotion, compatibleBoxes, pitchView } from './motion.mjs'
+import { playerMotions, fieldMotion, motionBreak, pictureMotion, compatibleBoxes, pitchView } from './motion.mjs'
 import { drawJoints } from './pose.mjs'
 
 export function transform(width, height, tilt = true, centre = null) {
@@ -724,6 +724,8 @@ export function watchPitch(canvas, record, edits, mode, {
   }
   drawPitch(canvas, record, ed, t, frame, {
     finish,
+    replayAnchors: replay && live ? drawTactics?.anchors : undefined,
+    suppressActions: !live || checking,
     reduced,
     runs,
     checking,
@@ -946,6 +948,20 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     }
     obstacles.push({ x: ball[0] - 9, y: ball[1] - 9, w: 18, h: 18 })
   }
+  // A paused watch can disable interpolation. Sample the same skeleton
+  // without replacing its measured rows, picking positions or camera inputs.
+  const still = opts.smooth && !opts.animate
+  const actors =
+    opts.tilt && !recent && (!opts.reduced || still) && frame?.map && frame.state === 'play'
+      ? (motion ?? fieldMotion(r, ed, t))
+      : null
+  const rigs =
+    actors &&
+    playerMotions(r, ed, t, actors.bodies, {
+      anchors: opts.replayAnchors,
+      checking: opts.checking,
+      suppressActions: opts.suppressActions || opts.reduced
+    })
   for (const p of points) {
     const idx = p[0],
       [x, y, k] = project(p[7], p[8])
@@ -971,9 +987,12 @@ export function drawPitch(canvas, r, ed, t, frame, opts) {
     }
     if (opts.tilt) {
       const pose = opts.pose === false ? null : frame.joints?.find((q) => q[0] === idx)
+      const actor = actors?.bodies.get(idx)
+      const skeleton = rigs?.get(idx)
+      const model = skeleton ? { ...actor, skeleton, pose: opts.pose === false ? null : actor.pose } : body
       const rig = opts.real
-        ? footballer(ctx, project, p, color, ring, body, location)
-        : playerRig(ctx, project, p, pose, color, ring, body, opts.pose !== false)
+        ? footballer(ctx, project, p, color, ring, model, location)
+        : playerRig(ctx, project, p, pose, color, ring, model, opts.pose !== false)
       ;[cx, cy] = rig.mid
       top = rig.top
       rad = rig.radius

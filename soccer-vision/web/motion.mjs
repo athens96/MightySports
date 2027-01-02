@@ -1,6 +1,8 @@
 // Virtual field only. Nothing in this module writes a position, owner, pose or
 // event back to the record. Derive each pose from media time so that pausing,
 // seeking, a different playback speed and video export show the same movement.
+import { joint, motionInfo, sampleMotion } from '../../web/sport-motion.mjs'
+import { usableContact } from './pose.mjs'
 import { frameIndex } from './match.mjs'
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
@@ -668,6 +670,205 @@ export function fieldMotion(r, ed, t, live) {
     }
   const ball = ballAt(r, ed, view, t, dt)
   return { bodies, ball, scene: f.scene }
+}
+
+// Only the 3D painters consume this layer. It never supplies positions to a
+// camera, a hit test, the ball model or a possession/shot detector.
+const bones = ['Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot', 'ToeBase'].flatMap((name) => [
+  joint['Left' + name] * 3,
+  joint['Right' + name] * 3
+])
+
+// A measured departure, not a predicted event. In ordinary playback even a
+// completed file must wait for the ball to leave. A confirmed route in slow
+// review also admits the plant and backswing before that departure.
+function departure(r, ed, view, t, anchors) {
+  const frames = r.frames
+  for (let i = view.l + 1; i < view.h; i++) {
+    const f = frames[i],
+      before = frames[i - 1],
+      next = frames[i + 1]
+    const age = t - f.t
+    if (age > 0.58 || age < -0.38 || (next.t > t && !anchors)) continue
+    if (
+      ![before, f, next].every(
+        (q) => pitchBall(q) && !['flow', 'manual'].includes(q.b[3]) && !ed.balls?.[q.t] && !q.ballReviewed
+      )
+    )
+      continue
+    const dx = next.b[4] - f.b[4],
+      dy = next.b[5] - f.b[5]
+    const review = anchors?.some(([x, y], n) => {
+      const end = anchors[n + 1]
+      if (!end || Math.hypot(x - f.b[4], y - f.b[5]) >= 1) return false
+      const u = end[0] - x,
+        v = end[1] - y
+      return u * dx + v * dy > 0.7 * Math.hypot(u, v) * Math.hypot(dx, dy)
+    })
+    if (next.t > t && !review) continue
+    const id = f.owner
+    if (
+      id == null ||
+      before.owner !== id ||
+      next.owner === id ||
+      f.contact?.state === 'duel' ||
+      (f.contact && f.contact.track !== id)
+    )
+      continue
+    const track = view.people.get(id)
+    const k = track?.findIndex((q) => q.i === i)
+    if (!(k > 0) || track[k].cut || track[k - 1].i !== i - 1) continue
+    const a = track[k],
+      p = a.p
+    if (p[2] !== 'player' || Math.hypot(a.x - f.b[4], a.y - f.b[5]) > 1.65) continue
+    const current = track.findLastIndex((q) => q.i <= view.index)
+    if (current < 0 || track.slice(Math.min(k, current) + 1, Math.max(k, current) + 1).some((q) => q.cut)) continue
+    const speed = Math.hypot(dx, dy) / (next.t - f.t)
+    const incoming = Math.hypot(before.b[4] - f.b[4], before.b[5] - f.b[5]) / (f.t - before.t)
+    if (Math.hypot(dx, dy) < 1.45 || speed < Math.max(9, incoming + 5)) continue
+    const contact = usableContact(f, ed)
+    if (f.contact && !contact) continue
+    const touch = contact && ['single', 'touch'].includes(contact.state)
+    if (
+      !touch &&
+      (incoming > 7 ||
+        Math.hypot(a.x - f.b[4], a.y - f.b[5]) > 1 ||
+        before.owner !== frames[i - 2]?.owner ||
+        i - 2 < view.l)
+    )
+      continue
+    // Speed selects a compact or full swing. No inference about goal,
+    // receiver or result, and no use of a future shot/pass classification.
+    const key = speed < 21 ? 'bg_pass' : 'torschuss'
+    const weight = ease(review ? (age + 0.38) / 0.23 : (t - next.t) / 0.13) * ease((0.58 - age) / 0.32)
+    if (weight > 0)
+      return {
+        id,
+        key,
+        weight,
+        angle: Math.atan2(dy, dx),
+        age,
+        ball: f.b,
+        mirror: touch ? contact.foot === 'L' : (f.b[4] - a.x) * dy - (f.b[5] - a.y) * dx > 0
+      }
+  }
+}
+
+// An airborne detection alone cannot identify a header. Require an explicit
+// reviewed description, a matching track and a ball beside that player's head.
+function header(r, ed, view, t) {
+  for (let i = view.index; i >= view.l; i--) {
+    const f = r.frames[i],
+      age = t - f.t
+    if (age > 0.55) break
+    if (f.b?.[3] !== 'air' || f.contact || ed.balls?.[f.t]) continue
+    for (const event of [...(ed.patches ?? []), ...(r.events ?? [])]) {
+      if (
+        event.t !== f.t ||
+        event.scene !== f.scene ||
+        (event.known ?? f.t) > t ||
+        !(event.reviewed || event.source === 'manual') ||
+        ed.hidden?.includes(event.id) ||
+        ed.patches?.some((e) => e.id === event.id && e !== event) ||
+        !['shot', 'pass'].includes(event.type) ||
+        !/^(헤딩( 슛| 패스)?|header)$/i.test(event.note)
+      )
+        continue
+      const id = event.track,
+        track = view.people.get(id)
+      const p = track?.find((q) => q.i === i)?.p
+      if (!p || p[2] !== 'player' || track.some((q) => q.i > i && q.i <= view.index && q.cut)) continue
+      const h = p[6] - p[4]
+      if (h < 18 || Math.hypot(f.b[0] - (p[3] + p[5]) / 2, f.b[1] - p[4] - 0.08 * h) > 0.21 * h) continue
+      const weight = ease((t - (event.known ?? f.t)) / 0.09) * ease((0.55 - age) / 0.3)
+      if (weight) return { id, key: 'kopfball', age, weight }
+    }
+  }
+}
+
+// The two renderers have different proportions, but share the anatomical
+// order of the measured pose. On a y-down pitch local left is (sin,-cos).
+export function playerMotions(r, ed, t, bodies, { anchors, checking, suppressActions } = {}) {
+  const view = windowAt(r, ed, frameIndex(r.frames, t), 1 / (r.fps || 10))
+  const action = !checking && !suppressActions && (departure(r, ed, view, t, anchors) ?? header(r, ed, view, t))
+  const result = new Map()
+  for (const [id, body] of bodies) {
+    const { point, moving, speed, phase } = body
+    if (point[2] === 'ref' || body.brief) continue
+    const strike = action?.id === id ? action : null
+    const keeper = point[2] === 'keeper'
+    const weight = keeper ? 1 : moving + (1 - moving) * (strike?.weight ?? 0)
+    if (!weight) continue
+    let angle = Math.atan2(body.vy, body.vx)
+    const turn = (target, w) => (angle += w * Math.atan2(Math.sin(target - angle), Math.cos(target - angle)))
+    const f = view.frame
+    if (keeper) {
+      const ball = !checking && pitchBall(f) && !ed.balls?.[f.t]
+      turn(ball ? Math.atan2(f.b[5] - point[8], f.b[4] - point[7]) : point[7] < 52.5 ? 0 : Math.PI, 1 - moving)
+    }
+    // These three clips start at right-foot support. Share the integrated
+    // cycle count across speed changes and brief occlusions.
+    const cycles = phase / (2 * Math.PI)
+    const gait = (key, options) => sampleMotion(key, cycles * motionInfo(key).period, options)
+    const run = ease((speed - 3) / 3)
+    const out = gait(run === 1 ? 'la_lauf' : 'la_traben')
+    if (run > 0 && run < 1) gait('la_lauf', { out, weight: run })
+    if (keeper) sampleMotion('tw_bereit', t, { out, weight: 1 - moving })
+    else if (!checking && !ed.balls?.[f.t] && (f.owner == null || f.owner === id)) {
+      const track = view.people.get(id)
+      let first, last
+      for (let i = track.findLastIndex((q) => q.i <= view.index); i >= 0; i--) {
+        const q = track[i],
+          obs = r.frames[q.i]
+        if (t - q.t > 0.65 || ed.balls?.[q.t] || obs.contact?.state === 'duel') break
+        if (q.owner && pitchBall(obs) && obs.b[3] !== 'flow' && Math.hypot(obs.b[4] - q.x, obs.b[5] - q.y) < 1.8) {
+          last ??= q.t
+          first = q.t
+        }
+        if (q.cut) break
+      }
+      if (last > first)
+        gait('la_dribbeln', {
+          out,
+          weight: ease((last - first) / 0.22) * ease((t - first) / 0.32) * ease((0.42 - (t - last)) / 0.28)
+        })
+    }
+    if (strike) {
+      const { key, age, mirror, weight: w } = strike
+      sampleMotion(key, motionInfo(key).contact + age, { out, mirror, weight: w / weight })
+      if (strike.angle != null) turn(strike.angle, w / weight)
+    }
+    const c = Math.cos(angle),
+      s = Math.sin(angle)
+    // Pull only the striking foot toward the measured ball, bounded to keep
+    // the leg within reach even when the distant character is enlarged.
+    const foot = strike?.mirror ? 10 : 11
+    const contact = strike?.ball ? strike.weight * ease(1 - Math.abs(strike.age) / 0.13) : 0
+    result.set(id, {
+      angle,
+      weight,
+      strike,
+      project(project, scale, i, x, y) {
+        const j = bones[i],
+          left = out[j],
+          up = out[j + 1],
+          forward = out[j + 2]
+        let u = c * forward + s * left,
+          v = s * forward - c * left
+        if (contact && (i === foot || i === foot + 2 || i === foot - 2)) {
+          const ankle = bones[foot]
+          const dx = (strike.ball[4] - x) / scale - (c * out[ankle + 2] + s * out[ankle])
+          const dy = (strike.ball[5] - y) / scale - (s * out[ankle + 2] - c * out[ankle])
+          const pull =
+            contact * (i === foot - 2 ? 0.4 : 1) * Math.min(1, 0.32 / Math.max(0.001, Math.hypot(dx, dy)))
+          u += pull * dx
+          v += pull * dy
+        }
+        return project(x + scale * u, y + scale * v, scale * up)
+      }
+    })
+  }
+  return result
 }
 
 // Camera pixels remain meaningful during an uncalibrated shot. Keep these

@@ -451,12 +451,16 @@ function playerFrame(project, p, row, body, pose) {
   const speed = body?.speed || 0
   const moving = speed ? body.moving : 0
   const run = moving * clamp(speed / 6, 0, 1)
-  const side = moving ? (moving * (body.vx * a + body.vy * b)) / speed : 0
-  const front = moving ? (moving * (body.vy * a - body.vx * b)) / speed : 0
+  const rig = body?.skeleton
+  const amount = rig?.weight ?? moving
+  const dx = rig ? Math.cos(rig.angle) : moving ? body.vx / speed : 0
+  const dy = rig ? Math.sin(rig.angle) : moving ? body.vy / speed : 0
+  const side = amount * (dx * a + dy * b)
+  const front = amount * (dy * a - dx * b)
   // Keep the stance open as a slow runner blends back to rest. In
   // particular, opposing forward vectors can cancel at half speed.
-  const across = 1 - moving + front
-  const breadth = Math.abs(front) + 1 - moving
+  const across = 1 - amount + front
+  const breadth = Math.abs(front) + 1 - amount
   const lateral = front < 0 ? -breadth : breadth
   const phase = moving ? (body.phase ?? 0) : 0
   const wave = Math.sin(phase),
@@ -466,7 +470,8 @@ function playerFrame(project, p, row, body, pose) {
   const lean = 0.05 + 0.19 * run
   const pos = (l, z, d = 0) => project(x + scale * (a * l - b * d), y + scale * (b * l + a * d), scale * z)
   function joint(i, l, z, along) {
-    const natural = pos(l * lateral + side * along, z, across * along - l * side)
+    let natural = pos(l * lateral + side * along, z, across * along - l * side)
+    if (rig) natural = mix(natural, rig.project(project, scale, i, x, y), rig.weight)
     if (!pose) return natural
     const measured = body?.pose?.[i]
     if (measured) return mix(natural, pos(measured[0], measured[1]), measured[2] * (i >= 8 ? 0.89 : 0.8))
@@ -479,7 +484,7 @@ function playerFrame(project, p, row, body, pose) {
     }
     return natural
   }
-  const limbs = [-1, 1].map((s, i) => {
+  const limbs = (rig ? [1, -1] : [-1, 1]).map((s, i) => {
     const swing = -s * wave * moving
     const step = moving ? (-s * wave * body.stride) / scale : 0
     const recovery = Math.max(0, -s * lift)
@@ -615,7 +620,15 @@ export function playerRig(c, project, p, row, color, ring, body, pose = true) {
     limb(knee, mix(knee, ankle, 0.32), 0.183, color)
     limb(hip, knee, 0.197, skin)
     limb(hip, mix(hip, knee, 0.57), 0.268, shorts)
-    const toe = offset(ankle, 0.181 * side + s * 0.072 * lateral, 0.035 + 0.085 * across + 0.082 * recovery)
+    let toe = offset(ankle, 0.181 * side + s * 0.072 * lateral, 0.035 + 0.085 * across + 0.082 * recovery)
+    if (body?.skeleton) {
+      const rig = body.skeleton
+      const i = s === 1 ? 10 : 11
+      const at = (j) => rig.project(project, px / base[2], j, p[7], p[8])
+      const a = at(i),
+        b = at(i + 2)
+      toe = mix(toe, [ankle[0] + 1.3 * (b[0] - a[0]), ankle[1] + 1.3 * (b[1] - a[1])], rig.weight)
+    }
     limb(ankle, toe, 0.183, ink)
     poly(c, [offset(ankle, 0, 0.052), offset(toe, 0, 0.052)], null, '#ff9752', px * 0.055)
     if (px > 13)

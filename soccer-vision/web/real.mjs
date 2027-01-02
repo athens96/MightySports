@@ -348,7 +348,8 @@ export function footballer(ctx, p, row, kit, ring, body, ball) {
   const scale = clamp(15 / k, 1, 1.48)
   const unit = k * scale
   const moving = body?.moving ?? 0
-  const heading = p.facing(
+  const rig = body?.skeleton
+  const facing = p.facing(
     id,
     moving > 0.15
       ? Math.atan2(body.vy, body.vx)
@@ -358,6 +359,9 @@ export function footballer(ctx, p, row, kit, ring, body, ball) {
           ? 0.28
           : Math.PI - 0.28
   )
+  const heading = rig
+    ? facing + rig.weight * Math.atan2(Math.sin(rig.angle - facing), Math.cos(rig.angle - facing))
+    : facing
   const c = Math.cos(heading),
     s = Math.sin(heading)
   const joint = (f, l, z) => p(x + (c * f - s * l) * scale, y + (s * f + c * l) * scale, z * scale)
@@ -435,6 +439,38 @@ export function footballer(ctx, p, row, kit, ring, body, ball) {
     const hand = joint(lean + 0.033 + ready * 0.12 - 0.264 * drive, sign * (0.333 + ready * 0.25), shoulder - 0.54 + ready * 0.24 + moving * 0.163 - 0.15 * drive)
     return { a, b, hand }
   })
+  if (rig) {
+    const at = (i) => rig.project(p, scale, i, x, y)
+    function bone(i, fallback) {
+      const target = between(fallback, at(i), rig.weight)
+      const measured = body.pose?.[i]
+      if (!measured) return target
+      const [dx, z, confidence] = measured
+      const observed = p(x + scale * p.right[0] * dx, y + scale * p.right[1] * dx, scale * z)
+      return between(target, observed, confidence * (i >= 8 ? 0.89 : 0.8))
+    }
+    for (let n = 0; n < 2; n++) {
+      const i = sides[n] === -1 ? 0 : 1
+      const arm = arms[n],
+        leg = legs[n]
+      arm.a = bone(i, arm.a)
+      arm.b = bone(i + 2, arm.b)
+      arm.hand = bone(i + 4, arm.hand)
+      leg.hip = bone(i + 6, leg.hip)
+      leg.knee = bone(i + 8, leg.knee)
+      const ankle = at(i + 10),
+        toe = at(i + 12)
+      const old = leg.ankle
+      leg.ankle = bone(i + 10, old)
+      const shoe = (q, f) =>
+        [0, 1].map((j) => leg.ankle[j] + (q[j] - old[j]) * (1 - rig.weight) + f * (toe[j] - ankle[j]) * rig.weight)
+      const ground = rig.project((u, v, z) => [...p(u, v).slice(0, 2), z / scale], scale, i + 10, x, y)
+      leg.foot = between(leg.foot, ground, rig.weight)
+      leg.lift += (ground[2] - 0.1 - leg.lift) * rig.weight
+      leg.heel = shoe(leg.heel, -0.32)
+      leg.toe = shoe(leg.toe, 1.15)
+    }
+  }
   // A single compound footprint avoids doubled density at joint overlaps.
   // Three nested silhouettes soften the penumbra without a canvas blur.
   const cast = (f, l, z) => p(x + (c * f - s * l + 0.39 * z) * scale, y + (s * f + c * l + 0.42 * z) * scale)
@@ -500,11 +536,13 @@ export function footballer(ctx, p, row, kit, ring, body, ball) {
     else oval(ctx, hand, unit * 0.05, unit * 0.066, skin)
   }
   arm(arms[0])
-  const waist = joint(0, 0, pelvis + 0.046)
-  const chest = joint(lean * 0.86, 0, shoulder - 0.13)
-  const neck = joint(lean, 0, shoulder + 0.034)
+  const hips = between(legs[0].hip, legs[1].hip, 0.5)
+  const shoulders = between(arms[0].a, arms[1].a, 0.5)
+  const waist = rig ? shift(hips, 0, -0.046) : joint(0, 0, pelvis + 0.046)
+  const chest = rig ? between(shoulders, hips, 0.25) : joint(lean * 0.86, 0, shoulder - 0.13)
+  const neck = rig ? shift(shoulders, 0, -0.034) : joint(lean, 0, shoulder + 0.034)
   const width = 0.148 + 0.073 * Math.abs(s * p.right[0] - c * p.right[1])
-  section(waist, joint(0, 0, pelvis - 0.104), 0.162, 0.196, shorts)
+  section(waist, rig ? shift(hips, 0, 0.104) : joint(0, 0, pelvis - 0.104), 0.162, 0.196, shorts)
   const shirt = [
     shift(neck, -0.085, 0),
     shift(neck, -width, 0.055),
@@ -545,7 +583,9 @@ export function footballer(ctx, p, row, kit, ring, body, ball) {
   limb(shift(neck, -width, 0.065), shift(neck, -0.08, 0.015), 0.038, '#fffbd6bf')
   limb(shift(neck, -0.068, 0.016), shift(neck, 0.068, 0.016), 0.064, shorts)
   arm(arms[1])
-  const head = joint(lean + 0.052, 0, shoulder + 0.219)
+  const head = rig
+    ? shift(shoulders, 0.052 * (c * p.right[0] + s * p.right[1]), -0.219)
+    : joint(lean + 0.052, 0, shoulder + 0.219)
   const face = c * p.right[0] + s * p.right[1]
   limb(neck, head, 0.122, skin)
   oval(ctx, head, 0.107 * unit, 0.136 * unit, skin)
